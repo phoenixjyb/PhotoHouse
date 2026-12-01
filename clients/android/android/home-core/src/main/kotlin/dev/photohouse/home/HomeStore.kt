@@ -51,7 +51,7 @@ class HomeStore(private val api: HomeApi, private val scope: CoroutineScope,
     private var work: Job? = null
     private var timer: Job? = null
     private var failures = 0
-    private var notBefore = 0L
+    private var notBefore = Long.MIN_VALUE
     val browseEnabled get() = api.browseEnabled
     var selection: BrowseSelection = BrowseSelection()
         private set
@@ -80,15 +80,15 @@ class HomeStore(private val api: HomeApi, private val scope: CoroutineScope,
     fun reconnect() {
         paused = false; visible = true; if (api.catalogVersion >= 2) { page = 1; revision = null }; loadPage(page)
     }
-    fun canRetry() = visible && !paused && !state.value.busy && now() >= notBefore
+    fun canRetry() = visible && !paused && !state.value.busy && millisUntil(notBefore) == 0L
     fun retry() { if (canRetry()) loadPage(page) }
     fun loadPage(target: Int = page) {
         if (!visible || paused || target !in 1..2000) return
         page = target; invalidate()
         val g = generation
-        mutable.value = HomeState(busy = now() >= notBefore, covered = false, collections = state.value.collections)
+        mutable.value = HomeState(busy = millisUntil(notBefore) == 0L, covered = false, collections = state.value.collections)
         work = scope.launch {
-            delay((notBefore - now()).coerceAtLeast(0))
+            delay(millisUntil(notBefore))
             if (!current(g)) return@launch
             mutable.value = HomeState(busy = true, covered = false, collections = state.value.collections)
             try {
@@ -165,16 +165,25 @@ class HomeStore(private val api: HomeApi, private val scope: CoroutineScope,
     private fun scheduleRefresh(g: Long) {
         timer?.cancel()
         timer = scope.launch {
-            delay(60000)
+            delay(60_000)
             if (!current(g)) return@launch
             try {
-                val freshCollections = if (api.catalogVersion == 3 && api.browseEnabled) api.collections() else state.value.collections
+                val changed = try {
+                    refreshChanged(g)
+                } catch (e: HomeFailure) {
+                    // Allow one short recheck when the catalog is busy during active playback.
+                    // The video reader still handles its own access and media failures.
+                    val activeVideo = state.value.video
+                    if (!current(g) || e.kind != HomeError.BUSY || activeVideo == null ||
+                        e.retryAfterMillis > BUSY_REFRESH_RETRY_MILLIS) throw e
+                    recordBusyRetryFloor(e)
+                    delay(BUSY_REFRESH_RETRY_MILLIS)
+                    if (!current(g)) return@launch
+                    if (state.value.video !== activeVideo) throw e
+                    withTimeoutOrNull(BUSY_REFRESH_TIMEOUT_MILLIS) { refreshChanged(g) } ?: throw e
+                }
                 if (!current(g)) return@launch
-                val fresh = api.feed(page, revision, selection)
-                if (!current(g)) return@launch
-                if (freshCollections != null && freshCollections.revision != fresh.revision) throw HomeFailure(HomeError.CHANGED)
-                val old = state.value.feed
-                if (fresh != old || freshCollections != state.value.collections) {
+                if (changed) {
                     if (api.catalogVersion >= 2) { page = 1; revision = null }
                     loadPage(page); return@launch
                 }
@@ -182,6 +191,34 @@ class HomeStore(private val api: HomeApi, private val scope: CoroutineScope,
             } catch (e: CancellationException) { throw e }
               catch (e: HomeFailure) { if (current(g)) failed(e) }
         }
+    }
+    private suspend fun refreshChanged(g: Long): Boolean {
+        val pinnedRevision = revision
+        val freshCollections = if (api.catalogVersion == 3 && api.browseEnabled) api.collections() else state.value.collections
+        if (!current(g)) return false
+        if (freshCollections != null && pinnedRevision != null && freshCollections.revision != pinnedRevision) {
+            throw HomeFailure(HomeError.CHANGED)
+        }
+        val fresh = api.feed(page, pinnedRevision, selection)
+        if (!current(g)) return false
+        if (freshCollections != null && freshCollections.revision != fresh.revision) throw HomeFailure(HomeError.CHANGED)
+        return fresh != state.value.feed || freshCollections != state.value.collections
+    }
+    private fun recordBusyRetryFloor(e: HomeFailure) {
+        notBefore = maxOf(notBefore, deadlineAfter(e.retryAfterMillis))
+    }
+    private fun deadlineAfter(waitMillis: Long): Long {
+        val stamp = now()
+        val wait = waitMillis.coerceAtLeast(0)
+        return if (stamp > Long.MAX_VALUE - wait) Long.MAX_VALUE else stamp + wait
+    }
+    private fun millisUntil(deadline: Long): Long {
+        // A saturated deadline cannot authorize a retry.
+        if (deadline == Long.MAX_VALUE) return Long.MAX_VALUE
+        val stamp = now()
+        if (deadline <= stamp) return 0
+        val remaining = deadline - stamp
+        return if (remaining > 0) remaining else Long.MAX_VALUE
     }
     private fun failed(e: HomeFailure) {
         if (e.kind in listOf(HomeError.DENIED, HomeError.CHANGED, HomeError.TLS)) playbackProgress.clear()
@@ -192,14 +229,13 @@ class HomeStore(private val api: HomeApi, private val scope: CoroutineScope,
         val base = delays[failures.coerceAtMost(4)]
         val wait = (base + (base * .2 * jitter().coerceIn(0.0, 1.0)).toLong()).coerceAtMost(60000)
         failures++
-        val floor = e.retryAfterMillis.coerceAtMost(Long.MAX_VALUE - now())
-        if (e.kind == HomeError.BUSY) notBefore = maxOf(notBefore, now() + floor)
-        val retryAt = maxOf(now() + wait, notBefore)
+        if (e.kind == HomeError.BUSY) recordBusyRetryFloor(e)
+        val retryAt = maxOf(deadlineAfter(wait), notBefore)
         mutable.value = HomeState(covered = false, problem = e.kind, retryAtMillis = retryAt)
         if (retryable) {
             val g = generation
             timer = scope.launch {
-                delay((retryAt - now()).coerceAtLeast(0))
+                delay(millisUntil(retryAt))
                 if (current(g)) loadPage(page)
             }
         }
@@ -278,5 +314,9 @@ class HomeStore(private val api: HomeApi, private val scope: CoroutineScope,
         mutable.value = state.value.copy(selected = null, display = null, busy = false, displayMissing = false, originalQuality = false, video = null, videoFailed = false, mediaProblem = null)
         retryPreviews()
     }
-    companion object { const val GRID_CACHE_BYTES = 16 * 1024 * 1024 }
+    companion object {
+        const val GRID_CACHE_BYTES = 16 * 1024 * 1024
+        private const val BUSY_REFRESH_RETRY_MILLIS = 2_000L
+        private const val BUSY_REFRESH_TIMEOUT_MILLIS = 5_000L
+    }
 }

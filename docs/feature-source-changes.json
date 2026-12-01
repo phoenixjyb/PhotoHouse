@@ -40707,6 +40707,24 @@
         }
       ],
       "notes": "Record the Web media upload and receipt progress, bilingual Jude result selection, TV viewing shortcuts, and their local checks."
+    },
+    {
+      "feature": "home-video-busy-catalog-refresh-retry",
+      "schema_changed": false,
+      "production_activation": false,
+      "files": [
+        {
+          "path": "clients/android/android/home-core/src/main/kotlin/dev/photohouse/home/HomeStore.kt",
+          "before_sha256": "5540fc49b38a338d61eb92dec2aa4b13c278bb949250bf7ba0b7f50444ebd38b",
+          "sha256": "a8978eba2c07ac3cdb6d121ce9970007e845d526a8d260e3f962236096b5baeb"
+        },
+        {
+          "path": "clients/android/android/home-core/src/test/kotlin/dev/photohouse/home/CatalogTest.kt",
+          "before_sha256": "5626863030fed9ef4f753eb5b4e51f148f1819fb66f056ed5ac3c9c95310df5b",
+          "sha256": "a0e40d48ee4f3697fd4e5006ba8bc5ebce36c48d1afac1e232a145778bd8d1c3"
+        }
+      ],
+      "notes": "Retry a short busy response once during active Home video playback, with a bounded recheck and generated catalog and lifecycle tests."
     }
   ]
 }

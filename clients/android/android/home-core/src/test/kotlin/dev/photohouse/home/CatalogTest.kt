@@ -217,18 +217,30 @@ class CatalogHttpTest {
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CatalogStoreTest {
-    private class Api(private val poster: Boolean = false) : HomeApi {
-        override val catalogVersion = 2
+    private class Api(private val poster: Boolean = false, override val catalogVersion: Int = 2) : HomeApi {
+        override val browseEnabled get() = catalogVersion == 3
         val calls = mutableListOf<Pair<Int, Int?>>()
         var error: HomeFailure? = null
+        var collectionReads = 0
+        var collectionRevision = 1
+        var collectionError: HomeFailure? = null
         var callback: ((Exception) -> Unit)? = null
+        var videoReadError: HomeFailure? = null
         val sources = mutableListOf<HomeVideoReader>()
         var displayGate: CompletableDeferred<Unit>? = null
+        var feedGate: CompletableDeferred<Unit>? = null
+        override suspend fun collections(): HomeCollections {
+            collectionReads++
+            collectionError?.let { throw it }
+            return HomeCollections(collectionRevision, emptyList())
+        }
         override suspend fun feed(page: Int): HomeFeed = error("Revision-aware method required")
         override suspend fun feed(page: Int, revision: Int?): HomeFeed {
-            calls += page to revision; error?.let { throw it }
+            calls += page to revision
+            feedGate?.await()
+            error?.let { throw it }
             val fixture = catalogFixture()
-            return fixture.copy(page = page, total = 51, hasMore = page == 1,
+            return fixture.copy(page = page, total = 51, hasMore = page == 1, version = catalogVersion,
                 items = if (poster) fixture.items.map { if (it.kind == AssetKind.VIDEO) it.copy(display = fixture.items[1].display) else it } else fixture.items)
         }
         override suspend fun preview(asset: HomeAsset, variant: Variant, revision: Int): ByteArray {
@@ -237,7 +249,10 @@ class CatalogStoreTest {
         }
         override fun video(asset: HomeAsset, revision: Int, failed: (Exception) -> Unit): HomeVideoSource {
             callback = failed
-            return HomeVideoReader(4, 4, { _, n -> ByteArray(n) }, failed).also { sources += it }
+            return HomeVideoReader(4, 4, { _, n ->
+                videoReadError?.let { throw it }
+                ByteArray(n)
+            }, failed).also { sources += it }
         }
     }
     @Test fun adjacentMediaSkipsUnavailableCatalogEntriesInBothDirections() {
@@ -274,6 +289,236 @@ class CatalogStoreTest {
         assertEquals(listOf(1 to null, 2 to 1), a.calls)
         s.background(); s.foreground(); runCurrent()
         assertEquals(1 to null, a.calls.last())
+    }
+    private fun TestScope.openPlayingPage(api: Api, now: () -> Long = { testScheduler.currentTime }): HomeStore {
+        val store = HomeStore(api, backgroundScope, now, { 0.0 })
+        store.foreground(); runCurrent()
+        store.loadPage(2); runCurrent()
+        store.openAsset(store.state.value.feed!!.items.first(), openPlayer = true); runCurrent()
+        return store
+    }
+    @Test fun oneBusyPollKeepsVideoAndRetriesWithoutReopeningIt() = runTest {
+        val api = Api(poster = true)
+        val store = openPlayingPage(api)
+        val before = store.state.value
+        val source = api.sources.single()
+        val bookmark = requireNotNull(before.videoBookmark)
+        api.error = HomeFailure(HomeError.BUSY, 2_000)
+
+        advanceTimeBy(60_000); runCurrent()
+        assertSame(source, store.state.value.video)
+        assertFalse(source.isClosed)
+        assertNull(store.state.value.problem)
+        api.error = null
+        advanceTimeBy(1_999); runCurrent()
+        assertEquals(listOf(1 to null, 2 to 1, 2 to 1), api.calls)
+        advanceTimeBy(1); runCurrent()
+
+        assertEquals(listOf(1 to null, 2 to 1, 2 to 1, 2 to 1), api.calls)
+        assertSame(before.feed, store.state.value.feed)
+        assertSame(before.display, store.state.value.display)
+        assertSame(bookmark, store.state.value.videoBookmark)
+        assertSame(source, store.state.value.video)
+        assertFalse(source.isClosed)
+    }
+    @Test fun busyCollectionsPollRechecksCollectionsAndThePinnedPage() = runTest {
+        val api = Api(catalogVersion = 3)
+        val store = openPlayingPage(api)
+        val source = api.sources.single()
+        api.collectionError = HomeFailure(HomeError.BUSY, 2_000)
+        advanceTimeBy(60_000); runCurrent()
+        assertSame(source, store.state.value.video)
+        assertEquals(3, api.collectionReads)
+        assertEquals(listOf(1 to null, 2 to 1), api.calls)
+
+        api.collectionError = null
+        advanceTimeBy(2_000); runCurrent()
+        assertEquals(4, api.collectionReads)
+        assertEquals(listOf(1 to null, 2 to 1, 2 to 1), api.calls)
+        assertSame(source, store.state.value.video)
+        assertFalse(source.isClosed)
+    }
+    @Test fun knownCollectionsRevisionDriftSkipsThePinnedFeedOnPollAndRetry() = runTest {
+        for (driftOnRetry in listOf(false, true)) {
+            val api = Api(catalogVersion = 3)
+            val store = openPlayingPage(api)
+            api.error = HomeFailure(HomeError.BUSY, 2_000)
+            if (!driftOnRetry) api.collectionRevision++
+
+            advanceTimeBy(60_000); runCurrent()
+            if (driftOnRetry) {
+                assertSame(api.sources.single(), store.state.value.video)
+                api.collectionRevision++
+                advanceTimeBy(2_000); runCurrent()
+            }
+
+            assertEquals(if (driftOnRetry) 4 else 3, api.collectionReads)
+            assertEquals(if (driftOnRetry) 3 else 2, api.calls.size)
+            assertEquals(HomeError.CHANGED, store.state.value.problem)
+            assertNull(store.state.value.feed)
+            assertTrue(api.sources.single().isClosed)
+            store.background()
+        }
+    }
+    @Test fun busyPollRetryRequiresTheSameReaderAfterTheWait() = runTest {
+        val endPlayback = listOf<(HomeStore) -> Unit>(
+            HomeStore::closeVideo,
+            HomeStore::backToPhotos,
+            HomeStore::videoPlaybackFailed,
+            { store ->
+                val earlier = store.state.value.video
+                store.closeVideo()
+                store.openVideo()
+                assertNotNull(store.state.value.video)
+                assertNotSame(earlier, store.state.value.video)
+            },
+        )
+        for (end in endPlayback) {
+            val api = Api()
+            val store = openPlayingPage(api)
+            api.error = HomeFailure(HomeError.BUSY, 2_000)
+            advanceTimeBy(60_000); runCurrent()
+            assertFalse(api.sources.single().isClosed)
+
+            end(store)
+            api.error = null
+            advanceTimeBy(2_000); runCurrent()
+
+            assertEquals(3, api.calls.size)
+            assertEquals(HomeError.BUSY, store.state.value.problem)
+            assertNull(store.state.value.video)
+            assertTrue(api.sources.all { it.isClosed })
+            store.background()
+        }
+    }
+    @Test fun readerRefusalDuringBusyPollRecoveryClearsSavedProgress() = runTest {
+        for (kind in listOf(HomeError.DENIED, HomeError.CHANGED, HomeError.TLS)) {
+            for (retryInFlight in listOf(false, true)) {
+                val api = Api()
+                val store = openPlayingPage(api)
+                val source = api.sources.single()
+                requireNotNull(store.state.value.videoBookmark).record(12_000, 60_000)
+                api.error = HomeFailure(HomeError.BUSY, 2_000)
+                advanceTimeBy(60_000); runCurrent()
+                assertFalse(source.isClosed)
+
+                api.error = null
+                if (retryInFlight) {
+                    api.feedGate = CompletableDeferred()
+                    advanceTimeBy(2_000); runCurrent()
+                    assertEquals(4, api.calls.size)
+                }
+                api.videoReadError = HomeFailure(kind)
+                assertThrows(IOException::class.java) { source.readAt(0, ByteArray(4), 0, 4) }
+                runCurrent()
+
+                assertEquals(kind, store.state.value.problem)
+                assertNull(store.state.value.feed)
+                assertNull(store.state.value.video)
+                assertTrue(source.isClosed)
+                val readsBeforeRecovery = api.calls.size
+                api.feedGate?.complete(Unit)
+                api.feedGate = null
+                api.videoReadError = null
+                store.reconnect()
+                advanceTimeBy(2_000); runCurrent()
+                assertEquals(listOf(1 to null), api.calls.drop(readsBeforeRecovery))
+                store.openAsset(store.state.value.feed!!.items.first(), openPlayer = true); runCurrent()
+                assertEquals(0, requireNotNull(store.state.value.videoBookmark).positionMillis)
+                store.background()
+            }
+        }
+    }
+    @Test fun busyPollHonorsServerFloorWithANegativeMonotonicClock() = runTest {
+        val api = Api()
+        val store = openPlayingPage(api) { testScheduler.currentTime - 120_000 }
+        api.error = HomeFailure(HomeError.BUSY, 10_000)
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(-50_000L, store.state.value.retryAtMillis)
+
+        api.error = null
+        advanceTimeBy(9_999); runCurrent()
+        assertEquals(3, api.calls.size)
+        advanceTimeBy(1); runCurrent()
+        assertEquals(listOf(1 to null), api.calls.drop(3))
+        store.background()
+    }
+    @Test fun busyPollRetryDeadlineSaturatesNearLongMax() = runTest {
+        val api = Api()
+        val store = openPlayingPage(api) { Long.MAX_VALUE - 61_000 + testScheduler.currentTime }
+        api.error = HomeFailure(HomeError.BUSY, Long.MAX_VALUE)
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(Long.MAX_VALUE, store.state.value.retryAtMillis)
+        assertTrue(api.sources.single().isClosed)
+        api.error = null
+        advanceTimeBy(1_000); runCurrent()
+        assertFalse(store.canRetry())
+        store.reconnect(); runCurrent()
+        assertEquals(3, api.calls.size)
+        store.background()
+    }
+    @Test fun busyPollRetryFailsClosedOnAnotherFailure() = runTest {
+        for (kind in listOf(HomeError.BUSY, HomeError.DENIED, HomeError.CHANGED, HomeError.TLS)) {
+            val api = Api()
+            val store = openPlayingPage(api)
+            api.error = HomeFailure(HomeError.BUSY, 2_000)
+            advanceTimeBy(60_000); runCurrent()
+            assertFalse(api.sources.single().isClosed)
+
+            api.error = HomeFailure(kind)
+            advanceTimeBy(2_000); runCurrent()
+
+            assertEquals(kind, store.state.value.problem)
+            assertNull(store.state.value.feed)
+            assertNull(store.state.value.video)
+            assertTrue(api.sources.single().isClosed)
+            store.background()
+        }
+    }
+    @Test fun backgroundCancelsBusyPollRetryAndClearsMedia() = runTest {
+        val api = Api(poster = true)
+        val store = openPlayingPage(api)
+        api.error = HomeFailure(HomeError.BUSY, 2_000)
+        advanceTimeBy(60_000); runCurrent()
+        assertFalse(api.sources.single().isClosed)
+
+        store.background()
+        advanceTimeBy(2_000); runCurrent()
+        assertEquals(3, api.calls.size)
+        assertTrue(store.state.value.covered)
+        assertNull(store.state.value.display)
+        assertNull(store.state.value.video)
+        assertTrue(api.sources.single().isClosed)
+    }
+    @Test fun busyPollDoesNotKeepVideoWhileWaitingForLongServerBackoff() = runTest {
+        val api = Api()
+        val store = openPlayingPage(api)
+        api.error = HomeFailure(HomeError.BUSY, 10_000)
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(HomeError.BUSY, store.state.value.problem)
+        assertTrue(api.sources.single().isClosed)
+        advanceTimeBy(9_999); runCurrent()
+        assertEquals(3, api.calls.size)
+        api.error = null
+        advanceTimeBy(1); runCurrent()
+        assertEquals(1 to null, api.calls.last())
+        assertEquals(4, api.calls.size)
+    }
+    @Test fun stalledBusyPollRetryClearsVideoWhenGracePeriodExpires() = runTest {
+        val api = Api()
+        val store = openPlayingPage(api)
+        api.error = HomeFailure(HomeError.BUSY, 2_000)
+        advanceTimeBy(60_000); runCurrent()
+        assertFalse(api.sources.single().isClosed)
+        api.error = null
+        api.feedGate = CompletableDeferred()
+        advanceTimeBy(2_000); runCurrent()
+        assertEquals(4, api.calls.size)
+        advanceTimeBy(4_999); runCurrent()
+        assertFalse(api.sources.single().isClosed)
+        advanceTimeBy(1); runCurrent()
+        assertEquals(HomeError.BUSY, store.state.value.problem)
+        assertTrue(api.sources.single().isClosed)
     }
     @Test fun revisionOrDenialStopsVideoAndClearsAllOldMedia() = runTest {
         for (kind in listOf(HomeError.CHANGED, HomeError.DENIED)) {
