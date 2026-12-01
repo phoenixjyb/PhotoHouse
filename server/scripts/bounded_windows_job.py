@@ -23,6 +23,8 @@ CREATE_NO_WINDOW = 0x08000000
 CREATE_UNICODE_ENVIRONMENT = 0x00000400
 EXTENDED_STARTUPINFO_PRESENT = 0x00080000
 JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
+JOB_OBJECT_CPU_RATE_CONTROL_INFORMATION = 15
+JOB_OBJECT_CPU_RATE_HARD_CAP_FLAGS = 0x00000005
 JOB_OBJECT_BASIC_ACCOUNTING_INFORMATION = 1
 JOB_OBJECT_LIMIT_ACTIVE_PROCESS = 0x00000008
 JOB_OBJECT_LIMIT_JOB_MEMORY = 0x00000200
@@ -475,7 +477,7 @@ class WindowsAPI:
                     raise CheckRefused('job_proof_close_failed') from None
             raise
 
-    def consume_job_proof(self) -> dict[str, int]:
+    def consume_job_proof(self, *, cpu_rate=None) -> dict[str, int]:
         """Consume a supervisor-owned query handle, verify membership, then close it."""
         raw = os.environ.pop(BOUNDED_JOB_QUERY_ENV, None)
         if type(raw) is not str:
@@ -516,6 +518,12 @@ class WindowsAPI:
             if not self.k32.QueryInformationJobObject(query, JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
                     ctypes.byref(limits), ctypes.sizeof(limits), None):
                 raise CheckRefused('job_proof_query_failed')
+            if cpu_rate is not None:
+                rate = (ctypes.c_uint32 * 2)()
+                if (not self.k32.QueryInformationJobObject(query, JOB_OBJECT_CPU_RATE_CONTROL_INFORMATION,
+                        ctypes.byref(rate), ctypes.sizeof(rate), None)
+                        or tuple(rate) != (JOB_OBJECT_CPU_RATE_HARD_CAP_FLAGS, cpu_rate)):
+                    raise CheckRefused('job_proof_cpu_rate_mismatch')
             return {'flags': int(limits.BasicLimitInformation.LimitFlags),
                     'memory_limit': int(limits.JobMemoryLimit),
                     'process_limit': int(limits.BasicLimitInformation.ActiveProcessLimit)}
