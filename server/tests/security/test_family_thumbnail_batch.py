@@ -2,6 +2,8 @@
 import hashlib
 from contextlib import closing
 from pathlib import Path
+import subprocess
+import sys
 from threading import Barrier
 from unittest.mock import patch
 import unittest
@@ -54,6 +56,11 @@ class FamilyThumbnailBatchTests(unittest.TestCase):
                               derived=self.derived, staging=self.stage, stop_file=self.stop,
                               scope=self.scope, renderer=self.renderer)
 
+    def test_cli_loads_in_isolated_python(self):
+        result = subprocess.run([sys.executable, '-I', '-B', batch.__file__, '--help'],
+                                capture_output=True, text=True, check=True, timeout=10)
+        self.assertIn('--renderer-sha256', result.stdout)
+
     def test_parallel_render_and_scoped_publication(self):
         first = self.task('thumb')
         second = self.add_photo(2)
@@ -97,6 +104,14 @@ class FamilyThumbnailBatchTests(unittest.TestCase):
         self.assertEqual(result['completed'], 0)
         self.assertEqual(self.db.execute('SELECT state FROM tasks WHERE id=?', (task,)).fetchone(), ('pending',))
         self.assertFalse((self.derived / 'thumbnails').exists())
+
+    def test_ineligible_rows_do_not_consume_batch_slots(self):
+        for asset_id in range(2, 2 + batch.BATCH_SIZE):
+            self.add_photo(asset_id)
+            self.db.execute('INSERT INTO access_asset_libraries VALUES (?,?)', (asset_id, 'other'))
+        self.task('thumb', payload={'asset_id': 1, 'extra': True})
+        valid = self.task('thumb')
+        self.assertEqual([row[0] for row in batch.candidates(self.db, self.scope)], [valid])
 
     def test_failed_native_output_falls_back_before_publication(self):
         self.task('thumb')

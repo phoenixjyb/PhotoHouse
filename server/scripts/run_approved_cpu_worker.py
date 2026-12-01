@@ -150,7 +150,7 @@ def eligible(db):
       ORDER BY t.priority,t.id''').fetchall()
 
 
-def matching_candidates(db, task_rows=None):
+def matching_candidates(db, task_rows=None, *, limit=None):
     result = []
     for row in (eligible(db) if task_rows is None else task_rows):
         try:
@@ -168,6 +168,8 @@ def matching_candidates(db, task_rows=None):
             (payload['asset_id'],)).fetchone()
         if asset:
             result.append((*row, *asset))
+            if len(result) == limit:
+                break
     return result
 
 

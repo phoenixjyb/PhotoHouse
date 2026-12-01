@@ -13,6 +13,7 @@ import sys
 from tempfile import TemporaryDirectory
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bounded_windows_job import WindowsAPI
 import run_approved_cpu_worker as cpu
 
@@ -35,8 +36,9 @@ def candidates(db, scope, task_id=None):
           AND u.state='assigned' AND u.approval_mode='automatic'
           AND a.status='active' AND a.mime IN ('image/jpeg','image/png')
           AND (? IS NULL OR t.id=?)
-        ORDER BY t.priority,t.id LIMIT ?''', (*scope, task_id, task_id, BATCH_SIZE)).fetchall()
-    return cpu.matching_candidates(db, [row[:4] for row in rows])
+        ORDER BY t.priority,t.id''', (*scope, task_id, task_id))
+    # Count only rows that meet the approved worker's payload and mapping rules.
+    return cpu.matching_candidates(db, (row[:4] for row in rows), limit=BATCH_SIZE)
 
 
 def assert_dispatch_available(db):
