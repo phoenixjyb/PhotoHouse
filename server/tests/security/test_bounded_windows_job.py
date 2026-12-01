@@ -283,6 +283,8 @@ class WindowsJobControllerTests(unittest.TestCase):
         expected_flags = (JOB_OBJECT_LIMIT_ACTIVE_PROCESS | JOB_OBJECT_LIMIT_JOB_MEMORY
                           | JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)
         class Kernel:
+            hard_cpu_rate = 2000
+
             def OpenProcess(self, access, inherit, pid):
                 events.append(('open-parent', access, inherit, pid, BOUNDED_JOB_QUERY_ENV in os.environ))
                 return 10
@@ -302,6 +304,10 @@ class WindowsJobControllerTests(unittest.TestCase):
                 return True
             def QueryInformationJobObject(self, job, info, address, size, returned):
                 self.assert_query = (job.value, info)
+                if info == 15:
+                    rate = ctypes.cast(address, ctypes.POINTER(ctypes.c_uint32 * 2)).contents
+                    rate[:] = (5, self.hard_cpu_rate)
+                    return True
                 limits = ctypes.cast(address, ctypes.POINTER(__import__(
                     'bounded_windows_job')._ExtendedLimits)).contents
                 limits.BasicLimitInformation.LimitFlags = expected_flags
@@ -319,6 +325,13 @@ class WindowsJobControllerTests(unittest.TestCase):
         self.assertEqual(proof, {'flags': expected_flags, 'memory_limit': 2 * 1024**3, 'process_limit': 8})
         self.assertIn(('open-parent', 0x1040, False, 42, False), events)
         self.assertIn(('duplicate', 10, 55, 0x0004, False, 0), events)
+        self.assertEqual(events[-2:], [('close', 33), ('close', 10)])
+        with patch.dict(os.environ, {BOUNDED_JOB_QUERY_ENV: '42:777:55'}):
+            self.assertEqual(native.consume_job_proof(cpu_rate=2000), proof)
+        native.k32.hard_cpu_rate = 3000
+        with patch.dict(os.environ, {BOUNDED_JOB_QUERY_ENV: '42:777:55'}):
+            with self.assertRaisesRegex(CheckRefused, 'job_proof_cpu_rate_mismatch'):
+                native.consume_job_proof(cpu_rate=2000)
         self.assertEqual(events[-2:], [('close', 33), ('close', 10)])
 
     def test_consume_job_proof_refuses_missing_bad_parent_identity_and_nonmembership(self):

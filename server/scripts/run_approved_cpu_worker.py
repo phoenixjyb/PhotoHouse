@@ -150,9 +150,9 @@ def eligible(db):
       ORDER BY t.priority,t.id''').fetchall()
 
 
-def matching_candidates(db):
+def matching_candidates(db, task_rows=None):
     result = []
-    for row in eligible(db):
+    for row in (eligible(db) if task_rows is None else task_rows):
         try:
             payload = json.loads(row[2])
         except (TypeError, ValueError):
@@ -370,25 +370,12 @@ def process_task(row, database, originals, derived, stop_file):
     sha_and_verify(path, size, digest, derived, stop_file, deadline)
     stage = Path(tempfile.mkdtemp(prefix='.approved-cpu-', dir=derived))
     try:
-        outputs = {}
+        value = None
         pending_publish = []
         if kind == 'thumb':
-            outputs = run_child([sys.executable, '-I', '-B', str(MEDIA_CHILD), 'photo', str(path),
-                json.dumps(POLICY, separators=(',', ':')), str(stage), json.dumps(LIMITS, separators=(',', ':'))],
-                ROOT, derived, stop_file, deadline)
-            if outputs.get('reason'):
-                raise ValueError('decoder_profile:' + str(outputs['reason']))
+            render_pillow_thumbnail(path, stage, derived, stop_file, deadline)
             sha_and_verify(path, size, digest, derived, stop_file, deadline)
-            for variant, (edge, _pixels, maximum) in LIMITS.items():
-                candidate = stage / f'{variant}.jpg'
-                if not candidate.is_file() or candidate.is_symlink() or candidate.stat().st_size > maximum:
-                    raise ValueError('thumbnail_validation')
-                from PIL import Image
-                with Image.open(candidate) as image:
-                    image.verify()
-                    if image.format != 'JPEG' or max(image.size) > edge:
-                        raise ValueError('thumbnail_validation')
-                pending_publish.append((candidate, variant))
+            pending_publish = validate_thumbnails(stage)
         elif kind == 'phash':
             one = {'512': (512, 512**2, MAX_OUTPUT)}
             outputs = run_child([sys.executable, '-I', '-B', str(MEDIA_CHILD), 'photo', str(path),
@@ -400,38 +387,70 @@ def process_task(row, database, originals, derived, stop_file):
             if len(value) != 16:
                 raise ValueError('phash_validation')
             sha_and_verify(path, size, digest, derived, stop_file, deadline)
-        if identity(path) != (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns):
-            raise ValueError('source_changed_during_processing')
-        with closing(connect(database, readonly=False)) as db:
-            db.execute('BEGIN IMMEDIATE')
-            validate_schema(db)
-            if not approved_mapping(db, asset_id, size, digest):
-                db.execute("UPDATE tasks SET state='pending',started_at=NULL,scheduled_at=CURRENT_TIMESTAMP,last_error='approval_scope_changed' WHERE id=? AND state='running'", (task_id,))
-                db.commit(); return False
-            current_asset = db.execute('SELECT path,hash_sha256,file_size,status FROM assets WHERE id=?', (asset_id,)).fetchone()
-            if current_asset != (str(path), digest, size, 'active'):
-                db.rollback(); raise ValueError('asset_record_changed')
-            if os.path.lexists(stop_file):
-                db.rollback(); raise RuntimeError('operator_stop')
-            # Keep the approval mapping locked through publication so revocation
-            # or unassignment cannot race derivative exposure.
-            for candidate, variant in pending_publish:
-                target = safe_output_dir(derived, 'thumbnails', variant) / f'{asset_id}.jpg'
-                os.replace(candidate, target)
-            if kind == 'phash':
-                changed_asset = db.execute('UPDATE assets SET perceptual_hash=? WHERE id=? AND hash_sha256=? AND file_size=?', (value, asset_id, digest, size)).rowcount
-                if changed_asset != 1:
-                    db.rollback(); raise ValueError('asset_record_changed')
-            done = db.execute("UPDATE tasks SET state='finished',finished_at=CURRENT_TIMESTAMP,last_error=NULL WHERE id=? AND state='running'", (task_id,)).rowcount
-            if done != 1:
-                db.rollback(); raise ValueError('task_ownership_lost')
-            db.commit()
-        return True
+        return publish_task(row, database, path, before, derived, stop_file,
+                            pending_publish, value)
     finally:
         shutil.rmtree(stage, ignore_errors=True)
 
 
-def record_failure(database, task_id, retries, error):
+def render_pillow_thumbnail(path, stage, derived, stop_file, deadline):
+    result = run_child([sys.executable, '-I', '-B', str(MEDIA_CHILD), 'photo', str(path),
+        json.dumps(POLICY, separators=(',', ':')), str(stage),
+        json.dumps(LIMITS, separators=(',', ':'))], ROOT, derived, stop_file, deadline)
+    if result.get('reason'):
+        raise ValueError('decoder_profile:' + str(result['reason']))
+
+
+def validate_thumbnails(stage):
+    from PIL import Image
+    pending = []
+    for variant, (edge, _pixels, maximum) in LIMITS.items():
+        candidate = stage / f'{variant}.jpg'
+        if not candidate.is_file() or candidate.is_symlink() or candidate.stat().st_size > maximum:
+            raise ValueError('thumbnail_validation')
+        with Image.open(candidate) as image:
+            image.verify()
+            if image.format != 'JPEG' or max(image.size) > edge:
+                raise ValueError('thumbnail_validation')
+        pending.append((candidate, variant))
+    return pending
+
+
+def publish_task(row, database, path, before, derived, stop_file, pending_publish,
+                 value=None, *, claim_pending=None):
+    task_id, kind, _, _, asset_id, _, size, digest, _, _ = row
+    if identity(path) != (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns):
+        raise ValueError('source_changed_during_processing')
+    with closing(connect(database, readonly=False)) as db:
+        db.execute('BEGIN IMMEDIATE')
+        validate_schema(db)
+        if claim_pending is not None and not claim_pending(db):
+            return False
+        if not approved_mapping(db, asset_id, size, digest):
+            db.execute("UPDATE tasks SET state='pending',started_at=NULL,scheduled_at=CURRENT_TIMESTAMP,last_error='approval_scope_changed' WHERE id=? AND state='running'", (task_id,))
+            db.commit(); return False
+        current_asset = db.execute('SELECT path,hash_sha256,file_size,status FROM assets WHERE id=?', (asset_id,)).fetchone()
+        if current_asset != (str(path), digest, size, 'active'):
+            db.rollback(); raise ValueError('asset_record_changed')
+        if os.path.lexists(stop_file):
+            db.rollback(); raise RuntimeError('operator_stop')
+        # Keep the approval mapping locked through publication so revocation
+        # or unassignment cannot race derivative exposure.
+        for candidate, variant in pending_publish:
+            target = safe_output_dir(derived, 'thumbnails', variant) / f'{asset_id}.jpg'
+            os.replace(candidate, target)
+        if kind == 'phash':
+            changed_asset = db.execute('UPDATE assets SET perceptual_hash=? WHERE id=? AND hash_sha256=? AND file_size=?', (value, asset_id, digest, size)).rowcount
+            if changed_asset != 1:
+                db.rollback(); raise ValueError('asset_record_changed')
+        done = db.execute("UPDATE tasks SET state='finished',finished_at=CURRENT_TIMESTAMP,last_error=NULL WHERE id=? AND state='running'", (task_id,)).rowcount
+        if done != 1:
+            db.rollback(); raise ValueError('task_ownership_lost')
+        db.commit()
+    return True
+
+
+def record_failure(database, task_id, retries, error, *, check_pending=None):
     retry = retries + 1
     state = 'pending' if retry < MAX_TASK_RETRIES else 'failed'
     if isinstance(error, Refused):
@@ -453,10 +472,13 @@ def record_failure(database, task_id, retries, error):
         code = 'worker_error'
     with closing(connect(database, readonly=False)) as db:
         db.execute('BEGIN IMMEDIATE')
+        if check_pending is not None and not check_pending(db):
+            return
+        expected_state = 'running' if check_pending is None else 'pending'
         db.execute('''UPDATE tasks SET state=?,retry_count=?,last_error=?,started_at=NULL,
           finished_at=CASE WHEN ?='failed' THEN CURRENT_TIMESTAMP ELSE NULL END,
           scheduled_at=CASE WHEN ?='pending' THEN datetime('now','+60 seconds') ELSE scheduled_at END
-          WHERE id=? AND state='running' ''', (state, retry, code, state, state, task_id))
+          WHERE id=? AND state=? ''', (state, retry, code, state, state, task_id, expected_state))
         db.commit()
 
 
