@@ -39879,6 +39879,654 @@
       "notes": "Record the overnight feature changes in the bilingual source and regenerate the packaged roadmap."
     },
     {
+      "feature": "reconcile-pr-143-album-editor-source",
+      "source_commit": "38c7b65cd757cc720d8ef7cc8dbe8f90511b03dd",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "29dc10343ba83758f6d49eadc4c9f2275ce3a254678fedcc113f15a21305fcfd",
+          "sha256": "d886015b26058fd844855f7defc1c888970c3bea6e4da78effaae364b131b527"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "f58228aab158b88bb60db0b2d52e8c562c42c912194c4f71496410a6ada384b4",
+          "sha256": "0a4522f64f1bc7f6f261b52f29d33544fe86c6e10ce7d0c5de2085c21e847b17"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "40fc807f0794cd5664ecb8dc8397ac462a7a0ae9e7222e29d6a021658876adb4",
+          "sha256": "06be8063ef7ee0d95593e8be241c519493db135b7b140cc41936e5b1806c440f"
+        }
+      ],
+      "notes": "Record the PhotoHouse album editor source from the PR #143 merge."
+    },
+    {
+      "feature": "reconcile-pr-144-jude-match-selections-source",
+      "source_commit": "25d22f7f7b3dabcb404067eefb8129b34882a44a",
+      "files": [
+        {
+          "path": "docs/SEARCH_TO_STORY.md",
+          "before_sha256": "76a840518b45453b5c7598116769729ad0e98c0d5b5c0cd69a234588a3eade49",
+          "sha256": "454797364ea237650c4ce26ab0c43d2e5c629f407fcc6a16629282cd0010cd05"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "d886015b26058fd844855f7defc1c888970c3bea6e4da78effaae364b131b527",
+          "sha256": "35e9d801f1cdd3f2a6823628457e5e5e9e950fb54d8a78419f7eaa44c917d963"
+        },
+        {
+          "path": "server/backend/app/ui/access/assistant-private-workspace.js",
+          "before_sha256": "316bd1c8d6b7f78dbf851b0aee9464e4651c6163e507645e65665e8413feda47",
+          "sha256": "3f00ac32b8f493413d9d04c09ed3f8237faf61b4989650b87368b9a25f927f5e"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection.cjs",
+          "before_sha256": "d388e19d6d9f1c48bca1c67113eaabfa4a53b0331b11e4b8d706c8d1b4183ec4",
+          "sha256": "ae4bb428b3e78a064b5144fa402192ea2e9e28da321e597531e22af72a00bbb6"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "06be8063ef7ee0d95593e8be241c519493db135b7b140cc41936e5b1806c440f",
+          "sha256": "007464a62b73d5ba940ae0eff5740876636280627890fc32df14cb9c6960dff7"
+        }
+      ],
+      "notes": "Record the PR #144 merge source for retaining Jude selections through match explanations."
+    },
+    {
+      "feature": "reconcile-pr-145-story-item-limits-source",
+      "source_commit": "b735e70339162f923cab1e01063be47c9403b26f",
+      "files": [
+        {
+          "path": "clients/android/android/connected/src/main/java/dev/photohouse/connected/GroupedStoryAlbumPicker.kt",
+          "before_sha256": "b6d49441fb8f564e16f7f4ef2fc35c514e842a60a05b62b54816523a524edc6f",
+          "sha256": "3622e041295bbaa8c331c7880110748397b4fd2a5158fb827c92a81fcb32fd53"
+        },
+        {
+          "path": "clients/android/android/connected/src/main/java/dev/photohouse/connected/GroupedStoryCreationDialog.kt",
+          "before_sha256": "37ebb9823665a8a441585cc8a1baa2a82261b22ca9563be6d77bb54160861b2b",
+          "sha256": "3564cfb86b7e4992f3bc47b5d7dc9ad30afc4e590db9ebac58dc4ad002713945"
+        },
+        {
+          "path": "clients/android/android/connected/src/main/java/dev/photohouse/connected/GroupedStoryReview.kt",
+          "before_sha256": "c72afa5c27f40b710f24eeca00d74a88cce200e9d0d5570a9b667986108fcaff",
+          "sha256": "26f80e8e333d42c31f385b705459526bb369c1a9e7916a713f0eb9f19c5bec47"
+        },
+        {
+          "path": "clients/android/android/live-core/src/main/kotlin/dev/photohouse/connected/core/ConnectedStore.kt",
+          "before_sha256": "0068598952e95d2dcf663e0cb79e493fd58350bf7b8ec34084efef65c2ef8c0b",
+          "sha256": "fe866ac8421e492495d432120a92cb6811bdc181a22af4bf72dfe0a3a98769d3"
+        },
+        {
+          "path": "clients/android/android/live-core/src/main/kotlin/dev/photohouse/connected/core/HttpsPhotoHouseApi.kt",
+          "before_sha256": "3a4250e1a27b510a0907f007742b48770422e91caaa052c4c94158b4ca56212e",
+          "sha256": "717ccc8ff34eb3f0cb84d007aa6d032e248695d7e20f0c7f11044f6291579a69"
+        },
+        {
+          "path": "clients/android/android/live-core/src/main/kotlin/dev/photohouse/connected/core/MemoryBookEditionSources.kt",
+          "before_sha256": "ecbadb11b90bbdfbb66731a3540e54be7df0ad8fcfb7dced7d7150c40d51fb90",
+          "sha256": "35c44aac0ef6a734854ed9e40a0b0a439a9b95bda1c82ce4de727e2c4cad0004"
+        },
+        {
+          "path": "clients/android/android/live-core/src/main/kotlin/dev/photohouse/connected/core/MemoryBookEditorial.kt",
+          "before_sha256": "8198dc8825dc2fb411e1f725618bbb0a67bec283ff4a263bcab93d690ffeb20d",
+          "sha256": "ee6d7d32948b111a32167ffda0a533f9093b4fc4837e7a51d0368fbdc4e8dbd5"
+        },
+        {
+          "path": "clients/android/android/live-core/src/main/kotlin/dev/photohouse/connected/core/MemoryBookPlanning.kt",
+          "before_sha256": "543ef653840ac953753d0c4168ebeb99910a490e428a51291f0fbd5089cfd560",
+          "sha256": "86231c050a469e35859d6be81bd1547e48a320a59b7da1ce56b22f348e4863f7"
+        },
+        {
+          "path": "clients/android/android/live-core/src/main/kotlin/dev/photohouse/connected/core/MemoryBookReaderPosition.kt",
+          "before_sha256": "8db91adc9787a3011eb8baa10d0b64286e44833d833dbdd260e0ffdf5924386e",
+          "sha256": "c0f8d4d5d96a005061dc45ab22ac64bb9296d8b3410d389f48af32cc4e8276c0"
+        },
+        {
+          "path": "clients/android/android/live-core/src/main/kotlin/dev/photohouse/connected/core/ProtectedMemoryCommunity.kt",
+          "before_sha256": "911913d926ce245af3f50b1419577276b8f8d33202fa910c3be5f00c3bbe43d7",
+          "sha256": "c43ef32c3d9625a8b507f5b9e6cd80557e5f41d13a7c888e2f13498daa1da358"
+        },
+        {
+          "path": "clients/android/android/live-core/src/main/kotlin/dev/photohouse/connected/core/ProtectedMemoryStories.kt",
+          "before_sha256": "5dd55bfde1a9a6fd1de1db11a311ed5a85b80ef1b5d52d41d4c3131cf2a139bb",
+          "sha256": "c13db5c47bae6a1f048f1593130f2d2fae1a470e295134169f0063d84d84bb3b"
+        },
+        {
+          "path": "clients/android/android/live-core/src/main/kotlin/dev/photohouse/connected/core/ProtectedStoryWorkspace.kt",
+          "before_sha256": "ee5faf1c5c192789d03ddc0edcc7d5d31805ba25d07524bd4889222869449617",
+          "sha256": "cfb627527c135a834667527e0190bf8c5cbaeaf6bfb1f24ff1e524336a3a9947"
+        },
+        {
+          "path": "clients/android/android/live-core/src/main/kotlin/dev/photohouse/connected/core/ProtectedStoryWorkspaceCreate.kt",
+          "before_sha256": "13d834432861a7d17acd75d5faffff441097e4c1a9e16ffd50068b577b860d30",
+          "sha256": "e9ef6638cbc6ce76a8446854a5258ef4648880a46ad265f457d8ec36279f85cf"
+        },
+        {
+          "path": "clients/android/android/live-core/src/main/kotlin/dev/photohouse/connected/core/SavedStoryReaderPosition.kt",
+          "before_sha256": "52c38f01133913221f4bb534c81cfcd54aee92ee5c72b6486557cd46cbf0b183",
+          "sha256": "ba388cbd0bf38f6afa9fd6f35e2b95a009bb7b32d33494e95306e7245aad3212"
+        },
+        {
+          "path": "clients/android/android/live-core/src/main/kotlin/dev/photohouse/connected/core/StoryChapterDictationStore.kt",
+          "before_sha256": "1b87a3f612efc173a1930d3c61f7b8fd408e02178d03f99dc0041a2f71fbe7ca",
+          "sha256": "692b19794f3f0ff615a4bb3f2ff87ec0693b60661dce7730fe80c068f602ba1e"
+        },
+        {
+          "path": "clients/android/android/live-core/src/main/kotlin/dev/photohouse/connected/core/StoryChapterFrameSearch.kt",
+          "before_sha256": "4de0da355cdfd5df501e7a54f9d27ef1c7dcb282f68336bbd0a33063aeddbaa5",
+          "sha256": "2e93970413a770eb217ab84b50eafbd3833de1502d2f1ff2ed08ed8140733fc6"
+        },
+        {
+          "path": "clients/android/android/live-core/src/main/kotlin/dev/photohouse/connected/core/StoryDraftPersistence.kt",
+          "before_sha256": "88efa425a3b9444d38964a3d363e3973314221b290bdca20b6b4af9162a67d5d",
+          "sha256": "389f8fc18debeb51e941f907c8818de64b3c434539850053ae90e22ba21e5263"
+        },
+        {
+          "path": "clients/android/android/live-core/src/main/kotlin/dev/photohouse/connected/core/StoryLimits.kt",
+          "before_sha256": null,
+          "sha256": "493a02b0583a673467bec72c9f5d899c40960da46d398af76c9b84ee5e2fd3b1"
+        },
+        {
+          "path": "clients/android/android/live-core/src/main/kotlin/dev/photohouse/connected/core/StoryRelatedMedia.kt",
+          "before_sha256": "3e7ef259a83f3358ccb68db8b25534f9f01d44ae6932db5e959cbae18aff3eac",
+          "sha256": "861ce5d2b26fd85ffd51b918cd9479241ef6872d43e684891c8ad38c62fc3944"
+        },
+        {
+          "path": "clients/android/android/live-core/src/main/kotlin/dev/photohouse/connected/core/StoryWorkspaceRepository.kt",
+          "before_sha256": "7c0ffa873cd30b3108f461fb065cac11e1e136bb348cb334369b3134be9c0393",
+          "sha256": "9ec1e250a67cebd4e9408a09d20944fb1adb2b15c150d62fb8abef0c92848155"
+        },
+        {
+          "path": "clients/android/android/live-core/src/main/kotlin/dev/photohouse/connected/core/StoryWorkspaceStore.kt",
+          "before_sha256": "46c32c7ef0005b0108b40588207efd30e3557c30e4ecc0d08be062e3ba567546",
+          "sha256": "935d3340b12defeffb988674fa1ca4b436fbaa8296ed2f8993dedb99213936be"
+        },
+        {
+          "path": "clients/android/android/live-core/src/test/kotlin/dev/photohouse/connected/core/GroupedStoryAlbumSelectionTest.kt",
+          "before_sha256": "ca297751692316a62c3f8963b626189116bca6c5adda586ddcd6784a3f293341",
+          "sha256": "13d120fdaf601e7bde61d604a7af7aad20a09a9ace2fe5dc3635296f028be488"
+        },
+        {
+          "path": "clients/android/android/live-core/src/test/kotlin/dev/photohouse/connected/core/StoryChapterFrameSearchTest.kt",
+          "before_sha256": "c635e775f7d6af2e22b83d3b9d6264d76abb0e292616c3a88fbcf9bdeb588081",
+          "sha256": "2a82f06f0288527c651dc828f9b793739a5203ea999ca2e0adabfb3bb7285157"
+        },
+        {
+          "path": "clients/android/android/live-core/src/test/kotlin/dev/photohouse/connected/core/StoryWorkspaceStoreTest.kt",
+          "before_sha256": "d71d667a89370df8ee39b30ff5f471d6feb7fac2a2ab156386632da705a363fd",
+          "sha256": "d22f4ac3186d065a2df21d9a8747f08b0f30e8f7cfb9e79c2aa38a0a9d2881fe"
+        },
+        {
+          "path": "clients/android/docs/GROUPED_STORY_CREATION_ARCHITECTURE_2026-10-09.md",
+          "before_sha256": "37c6f95378b0f850df9c0f6bd12dc193c42c954b2ba4ec8ccf1433969abc9d20",
+          "sha256": "8b53e643aa5855e1bb97ba3ce9317d88a5f4e5688b671c534143c54a32e80ab5"
+        },
+        {
+          "path": "clients/android/docs/PHONE_FIRST_STORY_GUIDE.md",
+          "before_sha256": "bd75173163b6b5c72bc276532dc64756c88358bc6d1a7989c68de76934fb1269",
+          "sha256": "9d5929ff9e7b26cc23db506a8e24a4cbcdfc1f4f020e863be2ed1e1c15806d8b"
+        },
+        {
+          "path": "docs/ARCHITECTURE.md",
+          "before_sha256": "0eb6f7727cfeed37fdd6e0dbe96290b8d0e437b96c3d5201a55b173755555290",
+          "sha256": "ed8e99c5e0b1b31aaac9c7618ef79e0290396c2d6902a7f73fb9f17eb696ceac"
+        },
+        {
+          "path": "docs/SELECTED_SOURCE_STORY_DRAFT_CONTRACT.md",
+          "before_sha256": "92d4941e97e290e0b191dbbdf6ce6dad6f73349b38d0a44a71bb570fa8aac82b",
+          "sha256": "e7c12b2bd1dc3f1a3c5835c992641be64eb07b7029aaf30c84975b9e4e2fba69"
+        },
+        {
+          "path": "docs/SELECTED_SOURCE_STORY_UI.md",
+          "before_sha256": "5c4e389d4202c433c02a798e827aa654181ba8af75a870aa65b3c0872e5cb52c",
+          "sha256": "86d9310dd67c4d9470bc4e7959a8d215edc6a58cbbd05f389837dba299de34ff"
+        },
+        {
+          "path": "docs/STORY_READER_NAVIGATION.md",
+          "before_sha256": "aca76d1324d5881b366ab7a18d63e084f93406f8f64508b3d3f4af4da1c9572c",
+          "sha256": "941b10436692ed115435d0c85ea7d00d3ed0d4fd34815ee9f76a3ff2b93ab9e4"
+        },
+        {
+          "path": "server/backend/app/access/memory_book_edition_provenance.py",
+          "before_sha256": "9c82e8761f187cf1898c00385ca05eac3d5f11f70de34e2e6fbd5e52893cfa61",
+          "sha256": "45806d69dc1ad54ac053b24a73030ed69dfaecb7b823b41eb89c2f995edd4021"
+        },
+        {
+          "path": "server/backend/app/access/memory_book_edition_sources.py",
+          "before_sha256": "78f0633b865716070939f832f1ffa82107ce2197e8d3eb5f5b21d427a63655f3",
+          "sha256": "d20990c6446143f9d8b04e5d483544eb3a7f2da72cb42fa6b8ddd8fe4457d704"
+        },
+        {
+          "path": "server/backend/app/access/memory_contributions.py",
+          "before_sha256": "a0fb0194819f8d49e605e99a41e2dfb30203e3fc8d99de8135c41930f4b17bc7",
+          "sha256": "9606d5f9e015739e7fadfe3aa64cd92971009c24be29e89c610a913e0f8439ca"
+        },
+        {
+          "path": "server/backend/app/access/memory_narrative.py",
+          "before_sha256": "ffc49a6c20eaf2a94b7d4389b2014bb4de044e17c8a47b888620892d8920e3b8",
+          "sha256": "71ab1758f696e43ffb21413d67c8c5540eb76ee60301c75bd9835a54147cd3ad"
+        },
+        {
+          "path": "server/backend/app/access/memory_source_refs.py",
+          "before_sha256": "f79c031a4bcd144f411756a2de9ff0e9a4685a9d0f3d2e9310618a90a9c52de3",
+          "sha256": "f8b349d6ad6f4d80b316684bed1d2df4db10ff6af2e349076f970feec505dcbc"
+        },
+        {
+          "path": "server/backend/app/access/memory_stories.py",
+          "before_sha256": "aa85b911a4081e50b704f483324e288b46589ae6dc66c0b389d5a41066a9a319",
+          "sha256": "503ebf835e12db652bc5f9ebdac0e0a087e33674f211d31b3ccc5cbc62c73f0e"
+        },
+        {
+          "path": "server/backend/app/access/selected_story_snapshot.py",
+          "before_sha256": "1353947899b723080abd5d45d734b415251879c8e9f8cbd929a2f206d8851a6d",
+          "sha256": "f29751e4fb8c52c124d6cb64c0dc04f57e8c59bb9ad1416cc61bbe667b1acf8f"
+        },
+        {
+          "path": "server/backend/app/access/story_cloud_proofreading.py",
+          "before_sha256": "ba60f83401a85ba327b00b772e3367b2d1a88d3798a033e7a2d452795e8357da",
+          "sha256": "bd5a1b1326aaad1e85650cf56d2fa9534d7d8e74448cc305c47cff42b0c6bff5"
+        },
+        {
+          "path": "server/backend/app/access/story_outline.py",
+          "before_sha256": "ef8e5f8138d1a4ba6827bf4834e0f3a4f50fd37a68d11387e7fd1a4bc1034efd",
+          "sha256": "39623d27c0d5dc45d1b3981c9e67930b391f559059a5b57f792417ceb57a1ee1"
+        },
+        {
+          "path": "server/backend/app/access/story_workspace.py",
+          "before_sha256": "df9aa7eb7eb9e9473bb0b2c2d28b617a7df254c0ff0bbfe0453d00ac16f5e651",
+          "sha256": "13f1cceba72b5b4c43d72a7818f4a51cd6f7abc759248c03ba52dbadedf16a5b"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "f36f784210f272958437f012b4a4df24f2247ea2f02a1ca41a5bd4695fe92c2e",
+          "sha256": "afc753b4543a58ea1a9bb0cee638ca8f70e5b888ed6c14eab3e7fa75a5bab914"
+        },
+        {
+          "path": "server/backend/app/ui/access/memory-community.js",
+          "before_sha256": "cb6d2b4e1636718b233e4d9c9279defb2c3e3181dfdc212039b7fbdee35d01e9",
+          "sha256": "9b970e9d5523b4ae3ca8037fb41305582f254eaeea5feb28ecce5976cc737943"
+        },
+        {
+          "path": "server/backend/app/ui/access/story-workspace.js",
+          "before_sha256": "08b2cf948bd78ae70e40d77250e2852f7c3ebb4f3b02dff71d62c59471352fc2",
+          "sha256": "0387155afa2075c6902daf4f4a0fd908ba1fd9e16e7ff1b6dcb5eb95f77e219f"
+        },
+        {
+          "path": "server/tests/security/browser_bridge.py",
+          "before_sha256": "59f9210f5d02c826e404a900068162a43dbd79e2b89e75d9ba88b1397712a711",
+          "sha256": "c3a8e22bd0a76a15f24f64dd82e3aec0780eb125e0241fad1695e4d318d5b063"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "007464a62b73d5ba940ae0eff5740876636280627890fc32df14cb9c6960dff7",
+          "sha256": "f22af19d1c10a65f51eb087a50207986fb55a61fde629e29126bac1e69b2bd71"
+        },
+        {
+          "path": "server/tests/security/test_memory_contribution_refs.py",
+          "before_sha256": "38ad8a522791c81e30a446f9850934d68a5860a3593522230d0b9cdee753dbfc",
+          "sha256": "8bd576df1f41bd0f4757f45617295120cdce81cd109b1facffb7e25280c43f37"
+        },
+        {
+          "path": "server/tests/security/test_memory_stories.py",
+          "before_sha256": "5b91d2d8e6233e9c592ef3fef128884f0606b62723f8e4d9866af63a806e080c",
+          "sha256": "4bea0dfa2bf3769400bf1ff56a1096b24e681432bfd974f3f3fe692287870dc2"
+        },
+        {
+          "path": "server/tests/security/test_selected_story_narrative.py",
+          "before_sha256": "cd8c6ca633f6abb2355c7aa98de29da6366862ed36efe58cb480fcdea423bca2",
+          "sha256": "657adacbcd2d76664546e8f347b724c74837dc63de9ee0b29783fbff7bc734fe"
+        },
+        {
+          "path": "server/tests/security/test_story_draft_resume_browser.cjs",
+          "before_sha256": "2c83ce9500c8355f85c818aeccb4705b6776bd224d27a526c350d1ba4787ebde",
+          "sha256": "14dd63a6c144a1db3a4807d691cffab5ec94bf208a26608679c53c81f2f88b44"
+        },
+        {
+          "path": "server/tests/security/test_story_outline.py",
+          "before_sha256": "76b9e05a7620703ce6d9cad54a8502d7d7a0c0a13a7610bf1ad296624a0d0dfa",
+          "sha256": "0429a33fc7d9efbd5b92025ca0b693e6e07d2ed2f3f89d5f3369792bca95b0ca"
+        },
+        {
+          "path": "server/tests/security/test_story_related_media.py",
+          "before_sha256": "fb656889858ac1099d51494f6098526a21f1b45c5f9cd9ee0c7dedffd428dde7",
+          "sha256": "a7b0a41a8b3f799db4dff55f82af3c30d1436afe90406ecde491531760a0dd0a"
+        },
+        {
+          "path": "server/tests/security/test_story_workspace.py",
+          "before_sha256": "cf19fa6b772e6aaeb8a191247bdb8eec6a813e185cd0395e990a876ba4d5e659",
+          "sha256": "f55456cca1b0e2ef74d93a6fb0d4f81ffb02145601ddcae5595e0573863751a7"
+        },
+        {
+          "path": "server/tests/security/test_story_workspace_browser.cjs",
+          "before_sha256": "5bc4637528ea5134a6222f4fda8da94cc23345f82d5250a63b018ef786d1fb02",
+          "sha256": "e18d7d27e7780ea76fe9f1a7f9a539dfc62a261962830337d7a48a2ee99b6ac4"
+        }
+      ],
+      "notes": "Record the PR #145 merge source for expanding stories to 48 items."
+    },
+    {
+      "feature": "reconcile-pr-146-jude-media-follow-ups-and-roadmap-source",
+      "source_commit": "22de68fadf8c3db7abce900eb26b8e322faa1c98",
+      "files": [
+        {
+          "path": "docs/product-roadmap/data.js",
+          "before_sha256": "07dde74e899ecb9c3277f8dd3b4bde66d029f8a35349b83c611c05a3f38b1372",
+          "sha256": "8aa5307142ffbcfdbaf887a60b233195f0973960d835756d72d59b7a4706aa1c"
+        },
+        {
+          "path": "docs/product-roadmap/roadmap.md",
+          "before_sha256": "05cc2941aed20e75e0212563b99efe64ecb68014bc0afc3e1cdd0f5f2c6d3759",
+          "sha256": "6ce05ca4c4343571c63f0ccf94966e5ecd3c93359f6e8da59b52a1f049bc0acf"
+        },
+        {
+          "path": "server/backend/app/access/assistant_query_plan.py",
+          "before_sha256": "c4624bc6b184f0458134a06ecddb4f7ab02def44496d5ce5ef08acc79ce62cee",
+          "sha256": "db0770cb425676e95d729cf12db76c677c4d0d22e7ed36d30f225fdd8cbf6e47"
+        },
+        {
+          "path": "server/tests/security/test_assistant_workspace_turn_http.py",
+          "before_sha256": "2796dc16e733123cf03e23331bf00e029f0a99bc2e316f4309de608bc082b78a",
+          "sha256": "7a47d1dbb2b06522fb00e7045f743c0f1b5e2a294ff69b9d64067f1e339b94ff"
+        },
+        {
+          "path": "server/tests/security/test_search_refinement.py",
+          "before_sha256": "1eecd4889e0c7e6834d4a17763a4f493d08a2705e0e2eb6630912692dce50142",
+          "sha256": "cb5d1a06dbeffcc41cb34895188b96843335db4d1304e419278ae6ed863cc0cb"
+        }
+      ],
+      "notes": "Record the Jude media follow-up fixes and bilingual roadmap source from the PR #146 merge."
+    },
+    {
+      "feature": "reconcile-pr-147-jude-follow-ups-and-expanded-stories-source",
+      "source_commit": "6cc6846e95de62bf14aff822b06a33d54e7c1b65",
+      "files": [
+        {
+          "path": "clients/android/android/connected/src/androidTest/java/dev/photohouse/connected/GroupedStoryCreationUiTest.kt",
+          "before_sha256": "1fa921a9a8b2ebb49aa7118ca89ffa19a53a68788572b40bc5c74c61e80a28d2",
+          "sha256": "ace09664a08eb8e1f6f048ed6776b3876e80be5934db6f754b4bd844fe378e48"
+        },
+        {
+          "path": "clients/android/android/live-core/src/main/kotlin/dev/photohouse/connected/core/StoryProposalAdoption.kt",
+          "before_sha256": "5e3547bf63dcd037d7b6d706c9f0874006651d1d814585497fac27d4aac62e22",
+          "sha256": "1921c47aca49adb5aac039453ba008d7bec7b68f5471cb3f341fd4b6bc6f20fb"
+        },
+        {
+          "path": "clients/android/android/live-core/src/test/kotlin/dev/photohouse/connected/core/StoryProposalAdoptionTest.kt",
+          "before_sha256": "1b9b38039206b058fe90c007ea81f05261e3a257542d092a81a0a6d22c4f4a37",
+          "sha256": "bb8844030048271cc9806114b40bceca65d027955795841d70603fa03006c887"
+        },
+        {
+          "path": "docs/product-roadmap/data.js",
+          "before_sha256": "8aa5307142ffbcfdbaf887a60b233195f0973960d835756d72d59b7a4706aa1c",
+          "sha256": "30771852442b869cad80879c6b8d6fbea1f1a1aaf5f9c388a5c7b7013d956c3a"
+        },
+        {
+          "path": "docs/product-roadmap/roadmap.md",
+          "before_sha256": "6ce05ca4c4343571c63f0ccf94966e5ecd3c93359f6e8da59b52a1f049bc0acf",
+          "sha256": "fb4810d9d3c75684755d7d35d85c225fd7fb2ea36beba5f1319fb797e191c1e0"
+        },
+        {
+          "path": "server/backend/app/access/assistant_query_plan.py",
+          "before_sha256": "db0770cb425676e95d729cf12db76c677c4d0d22e7ed36d30f225fdd8cbf6e47",
+          "sha256": "8050da0f1cb291137f1ad4d75b9fcd6dd9ddf6aba0def39822e2710a141ce19c"
+        },
+        {
+          "path": "server/backend/app/access/memory_books.py",
+          "before_sha256": "1c9c587764e3bcfbfec6a572c1478860db0f0ab56bb3113b7923f13bc4254a47",
+          "sha256": "a5def2d028972ab96f9362beedd6eec2ad82a9ee430459efb8366d7d2f52a3d0"
+        },
+        {
+          "path": "server/backend/app/access/memory_narrative.py",
+          "before_sha256": "71ab1758f696e43ffb21413d67c8c5540eb76ee60301c75bd9835a54147cd3ad",
+          "sha256": "3680741fd7ee55baff144f7bf9af53d2829a1012556702f8e5a4cee378155dd2"
+        },
+        {
+          "path": "server/backend/app/access/search_explanation.py",
+          "before_sha256": "9d69247ba31c0e50e6930e435b3b5020ed177608b9df99a3cd263a3be52f5f27",
+          "sha256": "c7b4d630ed196003e91d3038ec35ffd4f8e3c9de194f259584acd47bca885a94"
+        },
+        {
+          "path": "server/backend/app/access/search_refinement.py",
+          "before_sha256": "0327e0bc0cfbdebf97534bfbc70d49064860a3c6c3cc6d3bf3c29c8048fba7d7",
+          "sha256": "56bad648e0b81c7338893b9007d85a5a6dfc046c1f4d0d2c4a61e9962ea271f8"
+        },
+        {
+          "path": "server/backend/app/access/story_name_grounding.py",
+          "before_sha256": "16ad04cb3cbe69c8c3308c0f38d1bc68c97630e27d79f36bade9d7b362ef5f8f",
+          "sha256": "a0b4342af435b3f96587d879198452a68fcdbc68e0452ccc99fbac7a162d009f"
+        },
+        {
+          "path": "server/backend/app/ui/access/memory-community.js",
+          "before_sha256": "9b970e9d5523b4ae3ca8037fb41305582f254eaeea5feb28ecce5976cc737943",
+          "sha256": "90d0b6e55b33f18c8f757b441392bea26fb1aeb9524c2882346d9f00b8bda15c"
+        },
+        {
+          "path": "server/backend/app/ui/access/story-workspace.js",
+          "before_sha256": "0387155afa2075c6902daf4f4a0fd908ba1fd9e16e7ff1b6dcb5eb95f77e219f",
+          "sha256": "e3527d0f6e99709978f92fd031a3c7fb5aaa3bf029b7b65bd2b62388de0730e1"
+        },
+        {
+          "path": "server/tests/security/test_assistant_workspace_turn_http.py",
+          "before_sha256": "7a47d1dbb2b06522fb00e7045f743c0f1b5e2a294ff69b9d64067f1e339b94ff",
+          "sha256": "ffdb39879f44a23406862e8801938ce9f727a928cc58dedd5102cbb6da19d786"
+        },
+        {
+          "path": "server/tests/security/test_memory_book_edition_browser.cjs",
+          "before_sha256": "6cd21742521446882424c78d14cdd70f2aa04febb4b5f39fcf1f5963d2fe8cb8",
+          "sha256": "5956321924925fd67f505e71569d189db10cd6e473303b2653f2e1a1aad3cc0a"
+        },
+        {
+          "path": "server/tests/security/test_memory_books.py",
+          "before_sha256": "01d0943b099bf3766bb99fc311f2584497fe80fa61b4efb6694c10c980af026f",
+          "sha256": "0557af7f89ebcb6a46d6579cde99ef7dd078b15ce70515c59a485b8791f02b8c"
+        },
+        {
+          "path": "server/tests/security/test_memory_refinement_editorial.py",
+          "before_sha256": "fdd13534751fc71b9c43c3883b441d03a1f5da2764510704b8f21e5ae86ee037",
+          "sha256": "b2d05d2c8dd7d6563c0a6858a34ed5d2908237f397a0a496d8ab970fa097578a"
+        },
+        {
+          "path": "server/tests/security/test_search_explanation.py",
+          "before_sha256": "ade067b918aeb54918ecb92e9f12bfc99c4d494577d7865863e38555a324241b",
+          "sha256": "52ca87fed067d93c7dfe78c88770d06c261e341328f32594dbdc5423776e2fe2"
+        },
+        {
+          "path": "server/tests/security/test_search_refinement.py",
+          "before_sha256": "cb5d1a06dbeffcc41cb34895188b96843335db4d1304e419278ae6ed863cc0cb",
+          "sha256": "a6d2d32b9e0667405fe70bdd53434445b45dd8aaf774047ec06a246c18a94fbc"
+        },
+        {
+          "path": "server/tests/security/test_story_workspace_browser.cjs",
+          "before_sha256": "e18d7d27e7780ea76fe9f1a7f9a539dfc62a261962830337d7a48a2ee99b6ac4",
+          "sha256": "53e8134d988912fda525a44def71d0d9af223a00c3190930b375dbfcb3d92253"
+        }
+      ],
+      "notes": "Record the Jude follow-up and expanded story fixes, including the bilingual roadmap, from the PR #147 merge."
+    },
+    {
+      "feature": "reconcile-pr-148-chapter-sources-and-jude-call-view-source",
+      "source_commit": "dfb09aebc099330ba374fa5b0b0d27931c39c405",
+      "files": [
+        {
+          "path": "server/backend/app/access/memory_contributions.py",
+          "before_sha256": "9606d5f9e015739e7fadfe3aa64cd92971009c24be29e89c610a913e0f8439ca",
+          "sha256": "32c3a91ab66dcad4a8fc82f1af10aeb2db7f65be6de404b806c79e466a790f2a"
+        },
+        {
+          "path": "server/backend/app/access/memory_source_refs.py",
+          "before_sha256": "f8b349d6ad6f4d80b316684bed1d2df4db10ff6af2e349076f970feec505dcbc",
+          "sha256": "1c7cb0bbdc557c7eee93dda78afdcbe355fe65b1e0630fdc8f318064b9a409e2"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "35e9d801f1cdd3f2a6823628457e5e5e9e950fb54d8a78419f7eaa44c917d963",
+          "sha256": "be11f4b8ae5501dabcaaab15e2f7829abafbf0ee8ce7befbcee4b48560c1e974"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "afc753b4543a58ea1a9bb0cee638ca8f70e5b888ed6c14eab3e7fa75a5bab914",
+          "sha256": "ebc3713acf40f55a764ad117e0441838eab7b0d70338c49e0f54fc1c3064aa4a"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "0a4522f64f1bc7f6f261b52f29d33544fe86c6e10ce7d0c5de2085c21e847b17",
+          "sha256": "64826cab94ea48a0376a721bdbcd37e7cb56f27aaade1b0dea8e511436a771d9"
+        },
+        {
+          "path": "server/scripts/apply_story_chapter_source_schema.py",
+          "before_sha256": null,
+          "sha256": "a329fd463e02313872973d9ed07caaa9e2f22c72a2c4771407cac0d15c303a7c"
+        },
+        {
+          "path": "server/tests/security/test_assistant_voice_session_browser.cjs",
+          "before_sha256": "3df17a065ec209d3265a18e97bd2818515ef756732a77ba5146868823141642a",
+          "sha256": "84544b05d53980912abcdb747bbc917befc6fbd5a34fd6fec37e5753df3d5167"
+        },
+        {
+          "path": "server/tests/security/test_memory_contribution_candidates.py",
+          "before_sha256": "dcdf3181a6e1735a2d1486c4e242257a55d71145711c42ea6580cfcb4992dc6c",
+          "sha256": "fe3675dc21ecce896586e1f2b142119b191050c7293c3b509eb4611aec5ea2e4"
+        },
+        {
+          "path": "server/tests/security/test_memory_contribution_refs.py",
+          "before_sha256": "8bd576df1f41bd0f4757f45617295120cdce81cd109b1facffb7e25280c43f37",
+          "sha256": "4157da5a0eca53198b1cff5d7b5ff28e8a9d05be11cd16da9ead413f6dbfe598"
+        }
+      ],
+      "notes": "Record the PR #148 merge source for chapter references and the Jude call view. This merge adds an explicit SQLite CHECK-constraint update script and leaves the Alembic migrations unchanged."
+    },
+    {
+      "feature": "reconcile-pr-149-jude-spoken-year-search-and-reply-cards-source",
+      "source_commit": "31fd636ba4dec30f7fe5c95663b5636c52565cc6",
+      "files": [
+        {
+          "path": "server/backend/app/access/assistant.py",
+          "before_sha256": "e73d665955b57a56d6cb759b38bd19713d62687ccbbb3e5b49b65cece89e2655",
+          "sha256": "50b02198baad334073677741bfaef4773426e6d8f93c6c7421a4fcfc4d109698"
+        },
+        {
+          "path": "server/backend/app/access/assistant_query_plan.py",
+          "before_sha256": "8050da0f1cb291137f1ad4d75b9fcd6dd9ddf6aba0def39822e2710a141ce19c",
+          "sha256": "d090b59c8dbad8f1d55bc858635aac3672a01402bbb135ef250d3b1686bb6ba1"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "be11f4b8ae5501dabcaaab15e2f7829abafbf0ee8ce7befbcee4b48560c1e974",
+          "sha256": "6a6a7e0350850ce29ec22d3c38e1f7d6677aef046a7f34432e5609c0a0768a36"
+        },
+        {
+          "path": "server/tests/security/test_assistant_http.py",
+          "before_sha256": "02f110d611a87c1f2497e53b4f3a693692191987b29a7f076eadfb530b716a35",
+          "sha256": "6e32077cafaf56e4339b6e5045fa144295996b36113ffc4c90a15e29f01ff1b6"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_search.py",
+          "before_sha256": "79f2d3e3a4177bb1b1775abbbf45f7dca67bc7549217ea968a106009dd72b00e",
+          "sha256": "65e27aa8842de6e32a02c7449d7b75738a4ac9f788255083a1fcbeebd7b7915c"
+        },
+        {
+          "path": "server/tests/security/test_assistant_voice_session_browser.cjs",
+          "before_sha256": "84544b05d53980912abcdb747bbc917befc6fbd5a34fd6fec37e5753df3d5167",
+          "sha256": "fbec1f74a466ff65da350f338862fae9dc17246a4577b14c26b70965af728d0a"
+        }
+      ],
+      "notes": "Record the Jude spoken year search and reply card source from the PR #149 merge."
+    },
+    {
+      "feature": "reconcile-pr-150-jude-thumbnails-and-restart-free-ui-source",
+      "source_commit": "87018ddfac7ff95cf38761baaafc325b180b2d99",
+      "files": [
+        {
+          "path": "docs/OPERATIONS.md",
+          "before_sha256": "b085aff0a9751f5ba947ccbf4a33dc6661a7acc91279ffc039a989670e63f2f5",
+          "sha256": "7d27b692a2282f28d3a96b5799f1e15525a3405cbf0a4e56fc668338f7d32bc4"
+        },
+        {
+          "path": "server/backend/app/routers/ui.py",
+          "before_sha256": "c0f31a6b4adc457cced3493f73fb7d16539c88aea35ce1ae1ed99c91e27b0335",
+          "sha256": "fbbcee2fb94fbc7d7fd4f1ac7f8c706635118110d5485bfbe4fb111fe3c265a7"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "6a6a7e0350850ce29ec22d3c38e1f7d6677aef046a7f34432e5609c0a0768a36",
+          "sha256": "3a5e83536737b0b4ae4861e970ada16d2969b09677c5c955ae9eb0c3b96c40ab"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "ebc3713acf40f55a764ad117e0441838eab7b0d70338c49e0f54fc1c3064aa4a",
+          "sha256": "3039c6f885d0c43a60b45fafaf2517f7678e3f2aed6adf99c00899e3c97f6ab1"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "64826cab94ea48a0376a721bdbcd37e7cb56f27aaade1b0dea8e511436a771d9",
+          "sha256": "7cf89ae78fd227fbab5f9592f4a1935bf1cb6bb51373427df7badd0611944425"
+        },
+        {
+          "path": "server/scripts/access_ui_overlay.py",
+          "before_sha256": "b8df04b19cc9487316411dcdc5ae2611cebdb798ec6e4ec739da0aed0043487e",
+          "sha256": "ba0d708d611139bb5b535966f10d18ee04fa6e7d8b38d7e4da685a5aec8e51c7"
+        },
+        {
+          "path": "server/scripts/select_access_ui_overlay.py",
+          "before_sha256": null,
+          "sha256": "28174b8f84321d9713e9dc972070b182488419952453540e54999167886b9ed7"
+        },
+        {
+          "path": "server/tests/security/test_access_ui_overlay.py",
+          "before_sha256": "f0de9142060b6e145d48fc9a52254f0c508b194e5fd3391fc7717c7a03e5a283",
+          "sha256": "3d106d6031a5139c6ef7329ce0f51299e7329656a7c7e42e1bd5b1f891de7fa1"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "f22af19d1c10a65f51eb087a50207986fb55a61fde629e29126bac1e69b2bd71",
+          "sha256": "9ccffae6ddb5bacc954326bf0bb0abb36367debfbed61768295d2e4eef9590d8"
+        },
+        {
+          "path": "server/tests/security/test_assistant_voice_session_browser.cjs",
+          "before_sha256": "fbec1f74a466ff65da350f338862fae9dc17246a4577b14c26b70965af728d0a",
+          "sha256": "f4557fb1d920addb73b208521e4ce7474c8f40b0202145df67b3c726a1fc0f5f"
+        }
+      ],
+      "notes": "Record the Jude thumbnail and restart-free UI release source from the PR #150 merge."
+    },
+    {
+      "feature": "reconcile-november-27-jude-paged-voice-and-bilingual-roadmap-source",
+      "source_commit": "505d052c4d7373ff33b3a58f2dbb29687583aebc",
+      "files": [
+        {
+          "path": "docs/product-roadmap/data.js",
+          "before_sha256": "30771852442b869cad80879c6b8d6fbea1f1a1aaf5f9c388a5c7b7013d956c3a",
+          "sha256": "763ecdc08431dbd4536e00bf9075ca8bcd4ecfbfdb695d6ca04f73ff9e6a39f9"
+        },
+        {
+          "path": "docs/product-roadmap/roadmap.md",
+          "before_sha256": "fb4810d9d3c75684755d7d35d85c225fd7fb2ea36beba5f1319fb797e191c1e0",
+          "sha256": "9a3a43792e90d2895d9a79f7e04fbd5603fd270c03cb871a8683ba0fb2693194"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "3a5e83536737b0b4ae4861e970ada16d2969b09677c5c955ae9eb0c3b96c40ab",
+          "sha256": "d6a829572d29a9d2c792cef17d9a194eabd3660e239ae5b05201098bddeef452"
+        },
+        {
+          "path": "server/backend/app/ui/access/voice-session-control.js",
+          "before_sha256": "678814bf1b35c7c34f3ada49bbbc13de1a86a2e4a05a64a142d47ee2a62aaad1",
+          "sha256": "bf61f3443ff6dc209ade9f82ec252fd4d394118ef4c4330d76fdf9da71efa300"
+        },
+        {
+          "path": "server/tests/security/test_assistant_voice_session_browser.cjs",
+          "before_sha256": "f4557fb1d920addb73b208521e4ce7474c8f40b0202145df67b3c726a1fc0f5f",
+          "sha256": "ec36514581fbc74a63f27dd46fdd1052f034bebed70efb20c623d3817c06c2ce"
+        },
+        {
+          "path": "server/tests/ui/voice-session-control.test.mjs",
+          "before_sha256": "c299b44c0f05ea52336f8b9ba07ba4d70c733e23eee4a2e47369d1a373e0561a",
+          "sha256": "0102ee023379d9dab7643afdfb882059bd2169ee0157d1d104a3b82c3e3c4189"
+        }
+      ],
+      "notes": "Record the Jude paged voice and bilingual roadmap source from the November 27 merge."
+    },
+    {
       "feature": "windows-development-dependency-storage",
       "schema_changed": false,
       "production_activation": false,
@@ -39950,25 +40598,6 @@
       "notes": "Report bounded Windows dependency setup refusal stages and document the shared work root permissions."
     },
     {
-      "feature": "reconcile-november-27-bilingual-roadmap-source",
-      "source_commit": "505d052c4d7373ff33b3a58f2dbb29687583aebc",
-      "schema_changed": false,
-      "production_activation": false,
-      "files": [
-        {
-          "path": "docs/product-roadmap/data.js",
-          "before_sha256": "07dde74e899ecb9c3277f8dd3b4bde66d029f8a35349b83c611c05a3f38b1372",
-          "sha256": "763ecdc08431dbd4536e00bf9075ca8bcd4ecfbfdb695d6ca04f73ff9e6a39f9"
-        },
-        {
-          "path": "docs/product-roadmap/roadmap.md",
-          "before_sha256": "05cc2941aed20e75e0212563b99efe64ecb68014bc0afc3e1cdd0f5f2c6d3759",
-          "sha256": "9a3a43792e90d2895d9a79f7e04fbd5603fd270c03cb871a8683ba0fb2693194"
-        }
-      ],
-      "notes": "Record the exact bilingual roadmap source and export already present from the November 27 merge."
-    },
-    {
       "feature": "november-28-bilingual-roadmap-and-delivery-status",
       "schema_changed": false,
       "production_activation": false,
@@ -39995,39 +40624,6 @@
         }
       ],
       "notes": "Update the bilingual roadmap with Windows photo thumbnails, current delivery and remaining household checks."
-    },
-    {
-      "feature": "december-1-web-jude-baseline-for-touched-paths",
-      "schema_changed": false,
-      "production_activation": false,
-      "files": [
-        {
-          "path": "server/backend/app/ui/access/app.js",
-          "before_sha256": "29dc10343ba83758f6d49eadc4c9f2275ce3a254678fedcc113f15a21305fcfd",
-          "sha256": "d6a829572d29a9d2c792cef17d9a194eabd3660e239ae5b05201098bddeef452"
-        },
-        {
-          "path": "server/backend/app/ui/access/index.html",
-          "before_sha256": "f36f784210f272958437f012b4a4df24f2247ea2f02a1ca41a5bd4695fe92c2e",
-          "sha256": "3039c6f885d0c43a60b45fafaf2517f7678e3f2aed6adf99c00899e3c97f6ab1"
-        },
-        {
-          "path": "server/backend/app/ui/access/voice-session-control.js",
-          "before_sha256": "678814bf1b35c7c34f3ada49bbbc13de1a86a2e4a05a64a142d47ee2a62aaad1",
-          "sha256": "bf61f3443ff6dc209ade9f82ec252fd4d394118ef4c4330d76fdf9da71efa300"
-        },
-        {
-          "path": "server/tests/security/test_assistant_voice_session_browser.cjs",
-          "before_sha256": "3df17a065ec209d3265a18e97bd2818515ef756732a77ba5146868823141642a",
-          "sha256": "ec36514581fbc74a63f27dd46fdd1052f034bebed70efb20c623d3817c06c2ce"
-        },
-        {
-          "path": "server/tests/ui/voice-session-control.test.mjs",
-          "before_sha256": "c299b44c0f05ea52336f8b9ba07ba4d70c733e23eee4a2e47369d1a373e0561a",
-          "sha256": "0102ee023379d9dab7643afdfb882059bd2169ee0157d1d104a3b82c3e3c4189"
-        }
-      ],
-      "notes": "Record the existing GitHub main bytes from 4856fc37660464d2e73178f118ae9fbb2fba7e23 for the five edited paths with inherited ledger drift. This entry changes no historical source bytes."
     },
     {
       "feature": "family-web-media-upload-progress-jude-and-tv-explore",
