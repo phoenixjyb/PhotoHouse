@@ -104,10 +104,12 @@ async def upload_preparation(request: Request):
     upload = runtime(request, allow_query=True)
     token, _mode = credentials_from_request(request, allow_query=True)
     pairs = list(request.query_params.multi_items())
-    if len(pairs) != len(dict(pairs)) or set(dict(pairs)) - {'page'}:
+    if len(pairs) != len(dict(pairs)) or set(dict(pairs)) - {'page', 'version'}:
         raise TransportError(400, 'Invalid request')
-    page = _integer(dict(pairs).get('page', '1'), 100000)
-    result = await run_in_threadpool(UploadPreparation(upload).page, token, page=page)
+    query = dict(pairs)
+    page = _integer(query.get('page', '1'), 100000)
+    version = _integer(query.get('version', '1'), 2)
+    result = await run_in_threadpool(UploadPreparation(upload).page, token, page=page, version=version)
     return JSONResponse(result)
 
 # Two bounded body/finalization slots per worker; one serialized transfer on disk.

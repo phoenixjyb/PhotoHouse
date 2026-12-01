@@ -31,11 +31,15 @@ test('paged results recognize complete bilingual numbered commands', () => {
     ['打开第一百零二项', 102], ['打开第一千零一十项', 1010], ['Open item 21.', 21],
     ['open item twenty-one', 21], ['open result number eighty six', 86],
     ['open the 21st result', 21], ['open the 112th result', 112],
+    ['Open the twenty-second result.', 22], ['open the forty first item', 41],
+    ['open the twentieth result', 20], ['open the ninth result', 9],
+    ['打开第二十二张。', 22], ['打开第２２条结果', 22],
   ]) assert.equal(number(input), expected, input);
   for (const input of [
     '打开第一百二项', '打开第一百零二十项', '打开第零项', '不要打开第21项',
     '打开第21项，然后找视频', '打开编号21', '“打开第21项”', 'open item 0',
     'open item 021', 'open item 21 or 22', 'do not open item 21', 'open the 21th result',
-    'open item twenty thirteen', 'open item\n21', null,
+    'open item twenty thirteen', 'open item\n21', 'open the twenty-twelfth item', 'open the second photo',
+    'open the second result and search again', '打开第二十二张和第二十三张', null,
   ]) assert.equal(number(input), null, input);
 });

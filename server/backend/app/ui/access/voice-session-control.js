@@ -14,6 +14,11 @@
   const smallEnglish = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight',
     'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
   const tensEnglish = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+  const englishOrdinals = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh',
+    'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth', 'thirteenth', 'fourteenth', 'fifteenth',
+    'sixteenth', 'seventeenth', 'eighteenth', 'nineteenth'];
+  const tensOrdinals = ['', '', 'twentieth', 'thirtieth', 'fortieth', 'fiftieth',
+    'sixtieth', 'seventieth', 'eightieth', 'ninetieth'];
   const chineseDigits = '零一二三四五六七八九';
   function readItemNumber(value) {
     if (/^[1-9][0-9]{0,7}$/u.test(value)) return Number(value);
@@ -42,16 +47,30 @@
     }
     return number > 0 && canonical === value ? number : null;
   }
+  function readEnglishOrdinal(value) {
+    const whole = /^([a-z]+)(?:[ -]([a-z]+))?$/u.exec(value);
+    if (!whole) return null;
+    const units = englishOrdinals.indexOf(whole[2] || whole[1]);
+    if (whole[2]) {
+      const tens = tensEnglish.indexOf(whole[1]);
+      return tens >= 2 && units >= 1 && units <= 9 ? tens * 10 + units : null;
+    }
+    const tens = tensOrdinals.indexOf(whole[1]);
+    return units > 0 ? units : tens >= 2 ? tens * 10 : null;
+  }
   root.PhotoHouseVoiceResultNumber = text => {
     if (typeof text !== 'string' || text.length > 128) return null;
     const value = text.trim().replace(/[０-９]/gu, c => String(c.charCodeAt(0) - 0xFF10))
       .toLowerCase().replace(/[.!?。！？]+$/u, '');
-    const chinese = /^打开第[ ]*([一二三四五六七八九十百千零0-9]+)[ ]*(?:项|个结果)$/u.exec(value);
+    const chinese = /^打开第[ ]*([一二三四五六七八九十百千零0-9]+)[ ]*(?:项|张|个结果|条结果)$/u.exec(value);
     if (chinese) return readItemNumber(chinese[1]);
     const english = /^open (?:result|item)(?: number)? ([a-z0-9 -]+)$/u.exec(value);
     if (english) return readItemNumber(english[1]);
     const ordinal = /^open the ([1-9][0-9]{0,7})(st|nd|rd|th) (?:result|item)$/u.exec(value);
-    if (!ordinal) return null;
+    if (!ordinal) {
+      const spoken = /^open the ([a-z]+(?:[ -][a-z]+)?) (?:result|item)$/u.exec(value);
+      return spoken ? readEnglishOrdinal(spoken[1]) : null;
+    }
     const number = Number(ordinal[1]);
     const suffix = number % 100 >= 11 && number % 100 <= 13 ? 'th' : ({1:'st',2:'nd',3:'rd'}[number % 10] || 'th');
     return ordinal[2] === suffix ? number : null;

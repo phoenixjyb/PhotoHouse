@@ -5,6 +5,7 @@ import sys
 from contextlib import closing
 
 from test_upload import BATCH, UploadTests, png
+from app.access.upload_review import UploadReviewRuntime
 
 fixture = UploadTests()
 UploadTests.setUpClass()
@@ -18,12 +19,18 @@ try:
     # Promote only generated records inside the isolated fixture so the v1
     # contract legitimately includes processing for available receipts.
     with closing(fixture.connection()) as db:
-        ids=[row[0] for row in db.execute('SELECT asset_id FROM access_uploads').fetchall()]
+        ids=[row[0] for row in db.execute('SELECT asset_id FROM access_uploads ORDER BY id').fetchall()]
         db.executemany("UPDATE assets SET status='active' WHERE id=?", [(asset_id,) for asset_id in ids])
         db.executemany("UPDATE access_uploads SET state='assigned' WHERE asset_id=?", [(asset_id,) for asset_id in ids])
         db.executemany("INSERT INTO access_asset_libraries(asset_id,library_id) VALUES (?,'family-a')", [(asset_id,) for asset_id in ids])
+        db.execute("""UPDATE access_uploads SET approval_mode='automatic',destination_library_id='family-a'
+            WHERE asset_id=?""", (ids[-1],))
+        db.execute("UPDATE assets SET perceptual_hash='0000000000000000' WHERE id=?", (ids[-1],))
+        db.execute("""UPDATE tasks SET state='finished' WHERE type IN ('thumb','phash')
+            AND json_extract(payload_json,'$.asset_id')=?""", (ids[-1],))
         db.commit()
     client = fixture.client()
+    client.app.state.upload_review_runtime = UploadReviewRuntime(fixture.runtime)
     print(json.dumps({'ready': True, 'account_id': fixture.member_id,
                       'owner_asset_id': owner_receipt['asset_id'],
                       'asset_ids': [row[0] for row in fixture.rows(

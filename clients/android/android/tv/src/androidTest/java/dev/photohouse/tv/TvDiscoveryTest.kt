@@ -64,6 +64,7 @@ class TvDiscoveryTest {
     }
     @Test fun bilingualShortcutSubmitsStableIdentityWithNativeOk() {
         install()
+        reveal("quick-person-person-1")
         rule.onNodeWithText("示例 1", useUnmergedTree = true).assertExists()
         capture("discovery-home")
         rule.onNodeWithTag("quick-person-person-1").performSemanticsAction(SemanticsActions.RequestFocus)
@@ -71,6 +72,26 @@ class TvDiscoveryTest {
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf(DiscoveryDraft(people = setOf("person-1"))), applied)
         assertFalse(closed)
+    }
+    @Test fun viewingShortcutUsesRemoteOkAndKeepsExistingFilters() {
+        val initial = DiscoveryDraft(people = setOf("person-1"), from = "2025-01-01", through = "2025-01-31")
+        install(zh = true, initial = initial)
+        rule.onNodeWithTag("watch-photo").assertTextContains("只看照片")
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        rule.onNodeWithTag("watch-video").assertIsFocused()
+        key(KeyEvent.KEYCODE_DPAD_LEFT)
+        rule.onNodeWithTag("watch-photo").assertIsFocused()
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        rule.onNodeWithTag("watch-video").assertIsFocused()
+        capture("discovery-watch-zh")
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf(initial.copy(media = AssetKind.VIDEO)), applied)
+    }
+    @Test fun viewingShortcutsRequireTheMediaCapability() {
+        install(options.copy(fields = options.fields - DiscoveryField.MEDIA))
+        rule.onNodeWithTag("watch-photo").assertDoesNotExist()
+        rule.onNodeWithTag("watch-video").assertDoesNotExist()
+        assertTrue(applied.isEmpty())
     }
     @Test fun advancedCombinesCriteriaAndBlocksInvalidDatesUntilExplicitApply() {
         install(); click("advanced-search")

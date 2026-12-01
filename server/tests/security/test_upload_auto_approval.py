@@ -111,6 +111,25 @@ class UploadAutoApprovalTests(unittest.TestCase):
         self.assertEqual([], self.rows('SELECT * FROM access_asset_libraries WHERE asset_id=?',
                                        (asset_id,)))
 
+    def test_automatic_photo_progress_is_read_only_and_limited_to_its_owner(self):
+        self.assertEqual(200, self.set_policy(self.fixture.owner_token, 'family-a').status_code)
+        posted = self.upload(promotion_fixture.png(601, 479))
+        self.assertEqual(201, posted.status_code, posted.text)
+        asset_id = posted.json()['asset_id']
+        path = '/admin/automatic-photo-progress?library=family-a'
+        authorized = self.client.get(path, headers=self.headers(self.fixture.owner_token))
+        self.assertEqual(200, authorized.status_code, authorized.text)
+        self.assertEqual('no-store', authorized.headers['cache-control'])
+        item, = authorized.json()['items']
+        self.assertEqual(dict(asset_id=asset_id, created_at=item['created_at'], thumbnail='pending',
+                              hash_task='pending', hash_recorded=False, waiting_for_hash=True), item)
+        self.assertEqual({'version', 'library_id', 'items'}, set(authorized.json()))
+        for token in (self.fixture.member_token, self.fixture.other_token):
+            self.assertIn(self.client.get(path, headers=self.headers(token)).status_code, (401, 403))
+        self.assertIn(self.client.post(path, headers=self.headers(self.fixture.owner_token)).status_code,
+                      (403, 405))
+        self.assertEqual(5, len(self.rows("SELECT 1 FROM tasks WHERE state='pending'")))
+
     def test_identical_bytes_can_target_two_libraries_with_distinct_batches(self):
         self.grant_member_family_b()
         data = promotion_fixture.png(640, 482)
