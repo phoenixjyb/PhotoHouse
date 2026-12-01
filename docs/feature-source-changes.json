@@ -40743,6 +40743,24 @@
         }
       ],
       "notes": "Allow verified derivative cache hits while the bounded decoder runs, preserving cache-file serialization and route authorization checks."
+    },
+    {
+      "feature": "access-kdf-release-sqlite-busy-retry",
+      "schema_changed": false,
+      "production_activation": false,
+      "files": [
+        {
+          "path": "server/backend/app/access/admission.py",
+          "before_sha256": "12d77f6193298bafd67cc888412638d85a495028c5c809e17afdb611709f448c",
+          "sha256": "23a7f329936295236560cae1f530520512382297f9b2217e32ccf31db450f7d8"
+        },
+        {
+          "path": "server/tests/security/test_access_transport.py",
+          "before_sha256": "389b73bb639204360b7b122d607b1b05fbff1107a39388c3a623219e68f99c6f",
+          "sha256": "42af224f2b2d1f34da28c6a6fa48a225f0130fb56704e4b5072a3b95c18d0c94"
+        }
+      ],
+      "notes": "Retry the exact KDF claim release once on a coded SQLite busy failure, retaining durable offline recovery for stranded claims."
     }
   ]
 }
