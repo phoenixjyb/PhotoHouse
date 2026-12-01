@@ -93,6 +93,33 @@ class UploadPreparationTests(unittest.TestCase):
             self.assertNotIn(private, result.text)
         self.assertEqual('no-store', result.headers['cache-control'])
 
+    def test_v2_photo_progress_distinguishes_runnable_hash_and_saved_record(self):
+        aid = self.accepted()
+        own_path = '/upload-preparation?version=2'
+        self.assertIsNone(self.get(own_path).json()['items'][0]['processing'])
+        self.available(aid)
+        self.add_task('thumb', aid, 'finished')
+
+        def progress():
+            result = self.get(own_path)
+            self.assertEqual(200, result.status_code, result.text)
+            self.assertEqual(2, result.json()['version'])
+            self.assertNotIn('0000000000000000', result.text)
+            return result.json()['items'][0]['processing']['photo_progress']
+
+        self.assertEqual(dict(thumbnail='finished', hash_task='pending', hash_recorded=False,
+                              waiting_for_hash=True), progress())
+        self.mutate("UPDATE tasks SET scheduled_at=datetime('now','+1 hour') WHERE type='phash'")
+        self.assertFalse(progress()['waiting_for_hash'])
+        self.mutate("UPDATE tasks SET state='running' WHERE type='phash'")
+        self.assertTrue(progress()['waiting_for_hash'])
+        self.mutate("UPDATE tasks SET state='finished' WHERE type='phash'")
+        self.assertFalse(progress()['hash_recorded'])
+        self.mutate("UPDATE assets SET perceptual_hash='0000000000000000' WHERE id=?", (aid,))
+        self.assertEqual(dict(thumbnail='finished', hash_task='finished', hash_recorded=True,
+                              waiting_for_hash=False), progress())
+        self.assertNotIn('photo_progress', self.get().json()['items'][0]['processing'])
+
     def test_malformed_payload_extra_fields_and_unknown_states_fail_closed(self):
         aid = self.accepted(); self.available(aid)
         self.add_task('thumb', aid, 'mystery')
@@ -130,7 +157,8 @@ class UploadPreparationTests(unittest.TestCase):
 
     def test_page_query_is_closed_and_duplicate_refused(self):
         for suffix in ('?page=0', '?page=-1', '?page=100001', '?page=x',
-                       '?page=1&page=2', '?account_id=other', '?library=family-a', '?token=secret'):
+                       '?page=1&page=2', '?version=3', '?version=2&version=2',
+                       '?account_id=other', '?library=family-a', '?token=secret'):
             self.assertEqual(400, self.get('/upload-preparation' + suffix).status_code, suffix)
         self.assertEqual(401, self.get(headers={}).status_code)
         self.assertEqual(403, self.client.post('/upload-preparation', headers=self.headers).status_code)

@@ -117,6 +117,42 @@
   Object.assign(words.en,{tagReviewTitle:'Review suggested tags',tagReviewHelp:'Review suggestions for uploads already added to this library. The original and polished words stay visible; accepted tags can be found in memory search.',tagReviewEmpty:'No tags are waiting for review in this library.',tagReviewAccept:'Accept tag',tagReviewReject:'Reject tag',tagReviewSuggested:'Suggested tag',tagReviewSaved:'Tag decision saved.',tagReviewConflict:'This suggestion changed. Review the refreshed list.',tagReviewUncertain:'The decision could not be confirmed. Refresh before trying again.',tagReviewUnavailable:'Suggested tags could not load. Try Refresh.'});
   Object.assign(words.zh,{tagReviewTitle:'审核建议标签',tagReviewHelp:'审核已加入此相册库的上传内容所生成的标签建议。原文和润色文字仍可查看；接受的标签可在回忆搜索中找到。',tagReviewEmpty:'此相册库没有待审核的标签。',tagReviewAccept:'接受标签',tagReviewReject:'拒绝标签',tagReviewSuggested:'建议标签',tagReviewSaved:'标签审核结果已保存。',tagReviewConflict:'此建议已更新，请查看刷新的列表。',tagReviewUncertain:'暂时无法确认审核结果，请先刷新再重试。',tagReviewUnavailable:'暂时无法加载建议标签，请点击刷新。'});
   const myUploadsState={page:1,total:0,load:0,busy:false,preparationController:null,preparationLoad:0};
+  const webUploadState={plan:null,operation:null,status:null};
+  // Web Crypto hashes the complete file before the server opens a transfer.
+  const WEB_UPLOAD_PHOTO_LIMIT=25*1024*1024, WEB_UPLOAD_VIDEO_LIMIT=128*1024*1024;
+  const WEB_UPLOAD_FILE_COUNT=100, WEB_UPLOAD_CHUNK=4*1024*1024;
+  Object.assign(words.en,{
+    myUploadsHelp:'Only you can see your upload history. Refresh to check for an update.',
+    myUploadsEmpty:'No uploads yet. Send photos or videos here or from the PhotoHouse phone app.',
+    webUploadLabel:'Choose photos or videos',webUploadFolderLabel:'Or choose a folder',
+    webUploadHelp:'Send up to 100 files. JPEG and PNG photos can be up to 25 MiB each. MP4 and MOV videos can be up to 128 MiB each. Files stay private until a library owner approves them.',
+    webUploadSend:'Send for review',webUploadResume:'Resume upload',webUploadPause:'Pause upload',webUploadCancel:'Stop batch',
+    webUploadSelected:'Selected {count} to send. Skipped {skipped} unsupported or oversized files.',
+    webUploadCountLimit:'This selection contains more than 100 eligible files. Choose fewer files or a smaller folder.',
+    webUploadChecking:'Checking file {number} of {total}…',
+    webUploadWorking:'Uploading file {number} of {total} · {percent}%',
+    webUploadInterrupted:'Upload interrupted. Resume in this tab or stop the batch.',
+    webUploadPaused:'Upload paused. Resume in this tab or stop the batch.',
+    webUploadDone:'{received} received for review. {rejected} rejected by the server.',
+    webUploadStopped:'Batch stopped. {received} already received for review.',
+    webUploadStopUnknown:'The stop could not be confirmed. Try stopping again or resume to check the transfer.',
+  });
+  Object.assign(words.zh,{
+    myUploadsHelp:'只有你能查看自己的上传记录，点击刷新查看最新状态。',
+    myUploadsEmpty:'暂无上传记录。可在此处或通过 PhotoHouse 手机应用发送照片和视频。',
+    webUploadLabel:'选择照片或视频',webUploadFolderLabel:'或选择文件夹',
+    webUploadHelp:'最多发送 100 个文件。JPEG 和 PNG 照片每张不超过 25 MiB，MP4 和 MOV 视频每个不超过 128 MiB。相册库主人审核通过前，文件将保持私密。',
+    webUploadSend:'提交审核',webUploadResume:'继续上传',webUploadPause:'暂停上传',webUploadCancel:'停止本批上传',
+    webUploadSelected:'已选 {count} 个可上传的文件。已跳过 {skipped} 个格式不支持或过大的文件。',
+    webUploadCountLimit:'选中的可上传文件超过 100 个。请减少所选文件，或选择较小的文件夹。',
+    webUploadChecking:'正在检查第 {number} / {total} 个文件…',
+    webUploadWorking:'正在上传第 {number} / {total} 个文件 · {percent}%',
+    webUploadInterrupted:'上传中断。请在当前标签页继续上传，或停止本批上传。',
+    webUploadPaused:'上传已暂停。请在当前标签页继续上传，或停止本批上传。',
+    webUploadDone:'已收到 {received} 个待审核文件。服务器拒绝了 {rejected} 个。',
+    webUploadStopped:'已停止本批上传。已收到 {received} 个待审核文件。',
+    webUploadStopUnknown:'暂时无法确认是否已停止。请重试停止操作，或继续上传以检查当前进度。',
+  });
   Object.assign(words.en,{annotationRecord:'Record with microphone',annotationStop:'Stop recording',annotationRecording:'Recording… up to 60 seconds',annotationReady:'Recording ready. Save it to this batch or item.',annotationCaptureError:'Microphone recording is unavailable. You can choose a WAV file instead.'});
   Object.assign(words.zh,{annotationRecord:'使用麦克风录音',annotationStop:'结束录音',annotationRecording:'正在录音，最长 60 秒',annotationReady:'录音已就绪，可以保存到此批次或项目。',annotationCaptureError:'无法使用麦克风录音，可以选择 WAV 文件。'});
   Object.assign(words.en,{annotationOriginalAudio:'Original recording',annotationAcceptedTags:'Accepted tags',annotationMore:'More notes',annotationHeld:'Original saved. Local processing was not requested.',annotationQueued:'Original saved. Local processing is pending.',annotationProcessing:'Original saved. Local processing is underway.',annotationDerivationFailed:'Original saved. Local processing did not finish.'});
@@ -260,6 +296,170 @@
     myUploadsState.load++;myUploadsState.page=1;myUploadsState.total=0;myUploadsState.busy=false;
     cancelUploadPreparation();$('my-uploads-panel').open=false;$('my-uploads-list').replaceChildren();$('my-uploads-status').textContent='';$('my-uploads-pages').hidden=true;$('my-uploads-refresh').disabled=false;annotationState.pending.clear();
   }
+  function renderWebUpload(){
+    const {plan,operation,status:message}=webUploadState;
+    const file=$('web-upload-file'),folder=$('web-upload-folder');
+    $('web-upload-upload').hidden=!window.crypto?.subtle;
+    $('web-upload-folder-field').hidden=!('webkitdirectory' in folder);
+    file.disabled=folder.disabled=Boolean(operation||plan?.batch);
+    const send=$('web-upload-send');
+    send.disabled=!plan||Boolean(operation);
+    send.textContent=t(plan?.batch?'webUploadResume':'webUploadSend');
+    $('web-upload-pause').hidden=!operation||operation.cancel;
+    $('web-upload-pause').disabled=Boolean(operation?.controller.signal.aborted);
+    $('web-upload-cancel').hidden=!plan?.batch||Boolean(operation);
+    $('web-upload-status').textContent=message?t(message.key).replace(/\{([a-z]+)\}/g,(_,key)=>String(message.values[key])):'';
+  }
+  function webUploadStatus(key,values={}){
+    webUploadState.status=key?{key,values}:null;
+    renderWebUpload();
+  }
+  function clearWebUpload(){
+    webUploadState.operation?.controller.abort();
+    webUploadState.operation=null;
+    webUploadState.plan=null;
+    $('web-upload-file').value='';
+    $('web-upload-folder').value='';
+    webUploadStatus(null);
+  }
+  function selectWebMedia(input){
+    if(webUploadState.operation||webUploadState.plan?.batch)return;
+    $(input.id==='web-upload-file'?'web-upload-folder':'web-upload-file').value='';
+    webUploadState.plan=null;
+    const files=[];
+    let skipped=0;
+    for(const file of input.files){
+      const kind=/\.(?:mp4|mov)$/i.test(file.name)?'video':/\.(?:jpe?g|png)$/i.test(file.name)?'image':null;
+      const limit=kind==='video'?WEB_UPLOAD_VIDEO_LIMIT:WEB_UPLOAD_PHOTO_LIMIT;
+      if(!kind||file.size<1||file.size>limit||
+          Array.from(file.name).length>200||/[\x00-\x1f/\\]/.test(file.name)){
+        skipped++;
+        continue;
+      }
+      if(files.length===WEB_UPLOAD_FILE_COUNT){
+        input.value='';
+        webUploadStatus('webUploadCountLimit');
+        return;
+      }
+      files.push({file,kind});
+    }
+    if(files.length)webUploadState.plan={files,batch:null,index:0,current:null,receipts:new Set(),rejected:0};
+    webUploadStatus('webUploadSelected',{count:files.length,skipped});
+  }
+  function webUploadRequestId(){return crypto.randomUUID().replaceAll('-','');}
+  async function webUploadDigest(blob){
+    const digest=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());
+    return Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
+  }
+  function readWebUploadReceipt(data,attempt,file){
+    if(!preparationKeys(data,'upload_id,bytes,offset,chunk_bytes,state,asset_id')||
+        typeof data.upload_id!=='string'||!/^[0-9a-f]{32}$/.test(data.upload_id)||
+        (attempt.id&&data.upload_id!==attempt.id)||data.bytes!==file.size||
+        data.chunk_bytes!==WEB_UPLOAD_CHUNK||!Number.isInteger(data.offset)||
+        data.offset<0||data.offset>file.size||!['uploading','complete','cancelled'].includes(data.state)||
+        (data.state==='complete'?(data.offset!==file.size||typeof data.asset_id!=='string'||
+          !/^[1-9][0-9]{0,18}$/.test(data.asset_id)):data.asset_id!==null)){
+      throw new Error('Invalid upload receipt');
+    }
+    attempt.id=data.upload_id;
+    if(data.state==='complete')attempt.assetId=data.asset_id;
+    return data;
+  }
+  async function runWebUpload(cancel=false){
+    const plan=webUploadState.plan;
+    if(!plan||webUploadState.operation||state.locked||state.busy||!state.library||
+        !state.csrf||!state.profile||!$('my-uploads-panel').open)return;
+    plan.batch??=webUploadRequestId();
+    const controller=new AbortController(),operation={controller,cancel};
+    const epoch=state.generation,library=state.library,account=state.profile.account_id;
+    webUploadState.operation=operation;
+    const current=()=>!stale(epoch)&&!state.locked&&state.library===library&&
+      state.profile?.account_id===account&&webUploadState.operation===operation;
+    const check=()=>{if(!current()||controller.signal.aborted)throw new DOMException('Upload paused','AbortError');};
+    const transfer=async(path,options,attempt,file)=>{
+      check();
+      const data=await request(path,{...options,epoch,signal:controller.signal});
+      check();
+      return readWebUploadReceipt(data,attempt,file);
+    };
+    const cancelFile=async(attempt,file)=>{
+      const path='/upload-sessions/'+attempt.id;
+      try{
+        const result=await transfer(path,{method:'DELETE'},attempt,file);
+        if(result.state!=='cancelled')throw new Error('Invalid cancellation receipt');
+        return false;
+      }catch(error){
+        if(error.status!==409)throw error;
+        const result=await transfer(path,{},attempt,file);
+        if(result.state!=='complete')throw error;
+        return true;
+      }
+    };
+    const progress=offset=>webUploadStatus('webUploadWorking',{
+      number:plan.index+1,total:plan.files.length,
+      percent:Math.floor(100*offset/plan.files[plan.index].file.size),
+    });
+    renderWebUpload();
+    try{
+      if(cancel){
+        if(plan.current?.id&&await cancelFile(plan.current,plan.files[plan.index].file))plan.receipts.add(plan.current.assetId);
+      }else{
+        for(;plan.index<plan.files.length;plan.index++,plan.current=null){
+          check();
+          const {file,kind}=plan.files[plan.index];
+          const attempt=plan.current??={requestId:webUploadRequestId(),id:null,digest:null,rejected:false};
+          if(!attempt.rejected){
+            if(!attempt.digest){
+              webUploadStatus('webUploadChecking',{number:plan.index+1,total:plan.files.length});
+              attempt.digest=await webUploadDigest(file);
+            }
+            progress(0);
+            // Unassigned receipts continue through the existing manual owner review.
+            const body={request_id:attempt.requestId,batch:plan.batch,filename:file.name,
+              bytes:file.size,sha256:attempt.digest,kind};
+            let result=await transfer('/upload-sessions',{method:'POST',body},attempt,file);
+            const path='/upload-sessions/'+attempt.id;
+            if(result.state!=='uploading'&&result.state!=='complete')throw new Error('Upload unavailable');
+            while(result.state==='uploading'&&result.offset<file.size){
+              progress(result.offset);
+              const offset=result.offset,part=file.slice(offset,offset+WEB_UPLOAD_CHUNK);
+              const digest=await webUploadDigest(part);
+              result=await transfer(path,{method:'PUT',rawBody:part,extraHeaders:{
+                'Content-Type':'application/octet-stream','Upload-Offset':String(offset),'X-Chunk-SHA256':digest,
+              }},attempt,file);
+              if(result.state!=='uploading'||result.offset!==offset+part.size)throw new Error('Invalid upload offset');
+            }
+            if(result.state!=='complete'){
+              progress(file.size);
+              try{
+                const completed=await transfer(path+'/complete',{method:'POST',body:{}},attempt,file);
+                if(completed.state!=='complete')throw new Error('Invalid completion receipt');
+              }catch(error){
+                if(error.status!==415)throw error;
+                attempt.rejected=true;
+              }
+            }
+          }
+          if(attempt.rejected&&!(await cancelFile(attempt,file)))plan.rejected++;
+          else plan.receipts.add(attempt.assetId);
+        }
+      }
+      check();
+      clearWebUpload();
+      webUploadStatus(cancel?'webUploadStopped':'webUploadDone',{received:plan.receipts.size,rejected:plan.rejected});
+      myUploadsState.page=1;
+      void loadMyUploads();
+    }catch(error){
+      if(!current())return;
+      if(error.status===401||error.status===403)await failure(error,epoch);
+      else webUploadStatus(controller.signal.aborted?'webUploadPaused':cancel?'webUploadStopUnknown':'webUploadInterrupted');
+    }finally{
+      if(current()){
+        webUploadState.operation=null;
+        renderWebUpload();
+      }
+    }
+  }
   function receiptPageValid(data,page){
     const keys=(value,names)=>value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).sort().join(',')===names.split(',').sort().join(',');
     if(!keys(data,'page,page_size,total,items')||data.page!==page||data.page_size!==10||!Number.isInteger(data.total)||data.total<0||data.total>2147483647||!Array.isArray(data.items)||data.items.length!==Math.min(10,Math.max(0,data.total-(page-1)*10)))return false;
@@ -378,10 +578,26 @@
   }
   const preparationStages=['preview','index','faces','caption','video_probe'];
   const preparationStates=new Set(['awaiting_review','pending','running','finished','failed','dead','unknown','not_applicable']);
+  const photoProgressKeys='thumbnail,hash_task,hash_recorded,waiting_for_hash';
+  Object.assign(words.en,{photoHashTask:'Photo hash task',photoGrouping:'Grouping',photoHashReady:'Hash saved for grouping',
+    photoHashWaiting:'Waiting on this photo’s hash',photoHashMissing:'No usable hash saved',thumbnailTask:'Thumbnail task',
+    automaticPhotoProgress:'Recent automatic photo approvals',automaticPhotoEmpty:'No automatically approved photos in this library yet.',
+    automaticPhotoUnavailable:'Automatic photo progress is unavailable.'});
+  Object.assign(words.zh,{photoHashTask:'照片指纹任务',photoGrouping:'相似照片分组',photoHashReady:'指纹已保存，可供分组使用',
+    photoHashWaiting:'正在等这张照片的指纹',photoHashMissing:'暂无可用的指纹',thumbnailTask:'缩略图任务',
+    automaticPhotoProgress:'最近自动通过的照片',automaticPhotoEmpty:'此相册库暂无自动通过的照片。',
+    automaticPhotoUnavailable:'暂时无法查看自动通过照片的处理进度。'});
+  function preparationKeys(value,names){
+    return value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).sort().join(',')===names.split(',').sort().join(',');
+  }
+  function photoProgressValid(value,names=photoProgressKeys){
+    return preparationKeys(value,names)&&[value.thumbnail,value.hash_task].every(status=>
+      status!=='not_applicable'&&preparationStates.has(status))&&typeof value.hash_recorded==='boolean'&&typeof value.waiting_for_hash==='boolean';
+  }
   function preparationStateLabel(value){return ({awaiting_review:'preparationAwaiting',pending:'preparationPending',running:'preparationRunning',finished:'preparationFinished',failed:'preparationFailed',dead:'preparationDead',unknown:'preparationUnknown',not_applicable:'preparationNA'})[value]||'preparationUnknown';}
   function preparationPageValid(data,page,history,profile){
-    const keys=(value,names)=>value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).sort().join(',')===names.split(',').sort().join(',');
-    if(!keys(data,'version,page,page_size,total,items')||data.version!==1||data.page!==page||data.page_size!==10||data.total!==history.total||!Array.isArray(data.items)||data.items.length!==history.items.length)return false;
+    const keys=preparationKeys;
+    if(!keys(data,'version,page,page_size,total,items')||![1,2].includes(data.version)||data.page!==page||data.page_size!==10||data.total!==history.total||!Array.isArray(data.items)||data.items.length!==history.items.length)return false;
     const receipts=new Map(history.items.map(item=>[item.asset_id,item]));
     if(receipts.size!==history.items.length)return false;
     const preparations=new Map();
@@ -392,7 +608,9 @@
       if(item.processing===null){if(item.state==='available')return false;preparations.set(item.asset_id,item);continue;}
       if(item.state!=='available'||!availableLibraries(profile).some(member=>member.library_id===item.library_id))return false;
       const prep=item.processing;
-      if(!keys(prep,'stages,records,availability')||!keys(prep.stages,'preview,index,faces,caption,video_probe')||!keys(prep.records,'image_vector,caption,face_detections')||!keys(prep.availability,'preview,playback'))return false;
+      const photoProgress=data.version===2&&item.kind==='image';
+      if(!keys(prep,photoProgress?'stages,records,availability,photo_progress':'stages,records,availability')||!keys(prep.stages,'preview,index,faces,caption,video_probe')||!keys(prep.records,'image_vector,caption,face_detections')||!keys(prep.availability,'preview,playback'))return false;
+      if(photoProgress&&(!photoProgressValid(prep.photo_progress)||prep.photo_progress.thumbnail!==prep.stages.preview))return false;
       if(!preparationStages.every(stage=>preparationStates.has(prep.stages[stage])))return false;
       // v1 has only two kind-specific NA stages. Availability is deliberately
       // conservative: this endpoint never verifies that preview/playback works.
@@ -405,16 +623,24 @@
     return preparations.size===receipts.size;
   }
   function preparationRow(label,value){const row=document.createElement('div');row.className='preparation-row';const name=document.createElement('span');name.textContent=t(label);const status=document.createElement('span');status.textContent=t(value);row.append(name,status);return row;}
+  function appendPhotoProgress(rows,progress){
+    rows.append(preparationRow('photoHashTask',preparationStateLabel(progress.hash_task)));
+    const grouping=progress.waiting_for_hash?'photoHashWaiting':progress.hash_recorded?'photoHashReady':'photoHashMissing';
+    rows.append(preparationRow('photoGrouping',grouping));
+  }
   function setPreparation(card,item,processing,unavailable=false,unsupported=false,loading=false){
     const box=card.querySelector('.upload-preparation');if(!box)return;
     const summary=box.querySelector('summary');summary.replaceChildren();const title=document.createElement('span');title.textContent=t('preparationTitle');const compact=document.createElement('span');compact.className='preparation-compact';
-    const stages=processing?.stages;const values=stages?preparationStages.map(key=>stages[key]):[];const needs=values.some(value=>value==='failed'||value==='dead');const running=values.includes('running');const pending=values.includes('pending');const applicable=values.filter(value=>value!=='not_applicable');const finished=applicable.length>0&&applicable.every(value=>value==='finished');
+    const stages=processing?.stages;const values=stages?preparationStages.map(key=>stages[key]):[];
+    if(processing?.photo_progress)values.push(processing.photo_progress.hash_task);
+    const needs=values.some(value=>value==='failed'||value==='dead');const running=values.includes('running');const pending=values.includes('pending');const applicable=values.filter(value=>value!=='not_applicable');const finished=applicable.length>0&&applicable.every(value=>value==='finished');
     compact.textContent=loading?t('preparationLoading'):unsupported?t('preparationUnsupported'):unavailable?t('preparationUnavailable'):needs?t('preparationFailed'):running?t('preparationRunning'):pending?t('preparationPending'):finished?t('preparationTasksFinished'):t('preparationUnknown');summary.append(title,compact);
     const body=box.querySelector('.preparation-body');body.replaceChildren();
     if(unavailable||unsupported||!processing){const status=document.createElement('p');status.className='fine';status.textContent=loading?t('preparationLoading'):unsupported?t('preparationUnsupported'):unavailable?t('preparationUnavailable'):t('preparationUnknown');body.append(status);return;}
     const rows=document.createElement('div');rows.className='preparation-rows';
     const names={preview:'preparationStagePreview',index:'preparationStageIndex',faces:'preparationStageFaces',caption:'preparationStageCaption',video_probe:'preparationStageVideoProbe'};
     for(const stage of preparationStages)rows.append(preparationRow(names[stage],preparationStateLabel(stages[stage])));
+    if(processing.photo_progress)appendPhotoProgress(rows,processing.photo_progress);
     const heading=document.createElement('h4');heading.textContent=t('preparationRecords');rows.append(heading);
     for(const [key,label] of [['image_vector','preparationVector'],['caption','preparationCaptionRecord'],['face_detections','preparationFacesRecord']])rows.append(preparationRow(label,processing.records[key]?'preparationPresent':'preparationAbsent'));
     const avail=document.createElement('h4');avail.textContent=t('preparationAvailability');rows.append(avail);
@@ -429,7 +655,15 @@
     const library=state.library;const current=()=>!stale(epoch)&&account===state.profile?.account_id&&library===state.library&&load===myUploadsState.load&&operation===myUploadsState.preparationLoad&&$('my-uploads-panel').open&&!controller.signal.aborted;
     const cards=[...$('my-uploads-list').querySelectorAll('.receipt-card')];for(const card of cards)setPreparation(card,history.items.find(item=>item.asset_id===card.dataset.asset),null,false,false,true);
     try{
-      const data=await request(`/upload-preparation?page=${page}`,{epoch,signal:controller.signal});if(!current())return;
+      const options={epoch,signal:controller.signal};
+      const path=`/upload-preparation?page=${page}`;
+      let data;
+      try{data=await request(path+'&version=2',options);}
+      catch(error){
+        if(error.status!==400||!current())throw error;
+        data=await request(path,options);
+      }
+      if(!current())return;
       if(!preparationPageValid(data,page,history,state.profile)){for(const card of cards)setPreparation(card,null,null,true);return;}
       const receipts=new Map(history.items.map(item=>[item.asset_id,item]));
       for(const item of data.items){const card=cards.find(candidate=>candidate.dataset.asset===item.asset_id);setPreparation(card,receipts.get(item.asset_id),item.processing);}
@@ -563,6 +797,7 @@
   Object.assign(words.en,{placeSearchLabel:'Search places',placeSearch:'Search',placeSearchHelp:'Search the local place catalogue in Chinese or English. Choose a result, then apply your filters.',placeSearchNone:'No matching place in this library’s local catalogue. Try another name.',placeSearchTooLong:'Keep the place name within 128 UTF-8 bytes.',placeRemove:'Remove place'});
   Object.assign(words.zh,{placeSearchLabel:'搜索地点',placeSearch:'搜索',placeSearchHelp:'支持中文、英文及常用别名。请先从本地地点目录选择结果，再应用筛选。',placeSearchNone:'本库的本地地点目录暂无匹配结果，请尝试其他名称。',placeSearchTooLong:'地点名称请勿超过 128 个 UTF-8 字节。',placeRemove:'移除地点'});
   const uploadState={page:1,total:0,load:0,items:[],plans:new Map(),dialogItem:null,dialogEpoch:0,previewQueue:{token:0,pending:[],active:false}};
+  let automaticPhotoProgressLoad=0;
   const tagReviewState={page:1,total:0,load:0,busy:false};
   function storyStatus(key){$('story-status').textContent=key?t(key):'';}
   function abandonStory(){return !storyState.busy&&(!storyState.dirty||window.confirm(t('unsavedStory')))&&(storyWorkspace?.canLeave()??true)&&(memoryGroups?.canLeave()??true);}
@@ -624,6 +859,7 @@
   function translate() {
     document.documentElement.lang = state.language === 'zh' ? 'zh-CN' : 'en';
     document.querySelectorAll('[data-i18n]').forEach(node => {node.textContent=t(node.dataset.i18n);});
+    renderWebUpload();
     $('assistant-text').placeholder=t('assistantComposerPlaceholder');
     $('assistant-strip-back').setAttribute('aria-label',t('assistantStripBack'));
     $('assistant-strip-forward').setAttribute('aria-label',t('assistantStripForward'));
@@ -704,6 +940,7 @@
   function clearUploadReview(){
     uploadState.load++;uploadState.page=1;uploadState.items=[];uploadState.total=0;uploadState.plans.clear();uploadState.dialogItem=null;uploadState.dialogEpoch=0;uploadState.previewQueue.token++;uploadState.previewQueue.pending=[];uploadState.previewQueue.cancel?.();
     $('uploads-count').textContent='';$('uploads-count').removeAttribute('aria-label');$('uploads-status').textContent='';$('uploads-list').replaceChildren();$('uploads-pages').hidden=true;
+    clearAutomaticPhotoProgress();
     clearProposedTags();
     const dialog=$('upload-review-dialog');if(dialog.open)dialog.close();$('upload-review-preview').replaceChildren();$('upload-review-copy').textContent='';$('upload-review-status').textContent='';$('upload-review-approve').textContent=t('approveUpload');
   }
@@ -714,6 +951,7 @@
     closeAssistantWorkspace({restoreFocus:false,restoreScroll:false});
     stopAssistantSpeech();
     state.generation++;
+    clearWebUpload();
     privateAssistantOperation++;
     privateAssistantBusy=false;
     privateCreationRetryId=null;
@@ -3020,7 +3258,7 @@
     resetAssistant();$('assistant-form').hidden=true;
     albumState.draft=null;albumState.page=1;$('album-archived-panel').hidden=true;$('album-archived-panel').open=false;$('album-archived-list').replaceChildren();
     storyState.search=null;storyState.suspended=null;$('search-text').value='';$('search-source').value='all';
-    clearMyUploads();$('my-uploads-open').hidden=true;$('my-uploads-panel').hidden=true;
+    clearWebUpload();clearMyUploads();$('my-uploads-open').hidden=true;$('my-uploads-panel').hidden=true;
     state.profile=null;state.csrf=null;state.library=null;state.catalogue=null;state.locked=false;clearUploadReview();$('uploads-panel').hidden=true;$('uploads-open').hidden=true;$('uploads-panel').open=false;$('tag-review-panel').hidden=true;$('tag-review-panel').open=false;updateTransferUI();
     $('account-label').textContent='';$('library-select').replaceChildren();$('owner-panel').hidden=true;$('members-panel').hidden=true;$('people-panel').hidden=true;
     peopleState.page=1;peopleState.query='';peopleState.named='all';$('people-query').value='';$('people-named').value='all';
@@ -4479,6 +4717,49 @@
   function closeUploadDialog(){
     const dialog=$('upload-review-dialog');if(dialog.open)dialog.close();uploadState.dialogItem=null;uploadState.dialogEpoch=0;$('upload-review-preview').replaceChildren();$('upload-review-copy').textContent='';$('upload-review-status').textContent='';$('upload-review-approve').textContent=t('approveUpload');
   }
+  function clearAutomaticPhotoProgress(){
+    automaticPhotoProgressLoad++;
+    const panel=$('automatic-photo-progress');
+    panel.open=false;panel.hidden=true;
+    $('automatic-photo-list').replaceChildren();
+    $('automatic-photo-status').textContent='';
+    $('automatic-photo-refresh').disabled=false;
+  }
+  async function loadAutomaticPhotoProgress(){
+    const panel=$('automatic-photo-progress'),refresh=$('automatic-photo-refresh');
+    if(state.locked||panel.hidden||!panel.open||!$('uploads-panel').open||!state.library)return;
+    const epoch=state.generation,library=state.library,load=++automaticPhotoProgressLoad;
+    const list=$('automatic-photo-list'),status=$('automatic-photo-status');
+    const current=()=>!stale(epoch)&&load===automaticPhotoProgressLoad&&library===state.library&&
+      !panel.hidden&&panel.open&&$('uploads-panel').open;
+    refresh.disabled=true;list.replaceChildren();status.textContent=t('loading');
+    try{
+      const data=await request(libraryPath('/admin/automatic-photo-progress'),{epoch});
+      if(!current())return;
+      if(!preparationKeys(data,'version,library_id,items')||data.version!==1||data.library_id!==library||
+          !Array.isArray(data.items)||data.items.length>10||!data.items.every(item=>
+            photoProgressValid(item,'asset_id,created_at,'+photoProgressKeys)&&
+            typeof item.asset_id==='string'&&/^[1-9][0-9]{0,18}$/.test(item.asset_id)&&
+            Number.isInteger(item.created_at)&&item.created_at>=0&&item.created_at<=253402300799)||
+          new Set(data.items.map(item=>item.asset_id)).size!==data.items.length)throw new Error('Invalid photo progress');
+      const dates=new Intl.DateTimeFormat(state.language==='zh'?'zh-CN':'en',{dateStyle:'medium',timeStyle:'short'});
+      for(const item of data.items){
+        const card=document.createElement('article');card.className='receipt-card';
+        const date=document.createElement('h3');date.textContent=dates.format(item.created_at*1000);
+        const rows=document.createElement('div');rows.className='preparation-rows';
+        rows.append(preparationRow('thumbnailTask',preparationStateLabel(item.thumbnail)));
+        appendPhotoProgress(rows,item);
+        const open=document.createElement('button');open.className='quiet';open.type='button';open.textContent=t('receiptOpen');
+        open.addEventListener('click',()=>{if(current())void openAsset({id:item.asset_id,kind:'image'});});
+        card.append(date,rows,open);list.append(card);
+      }
+      status.textContent=data.items.length?'':t('automaticPhotoEmpty');
+    }catch(error){
+      if(!current()||error.name==='AbortError')return;
+      status.textContent=t('automaticPhotoUnavailable');
+      if(error.status===401)await failure(error,epoch);
+    }finally{if(current())refresh.disabled=false;}
+  }
   async function loadUploads(notice=null){
     if(state.locked||$('uploads-panel').hidden||!$('uploads-panel').open||!state.library)return;
     const epoch=state.generation,library=state.library,load=++uploadState.load;
@@ -4490,7 +4771,9 @@
       const pages=Math.max(1,Math.ceil(uploadState.total/10));
       if(uploadState.page>pages){uploadState.page=pages;return await loadUploads(notice);}
       $('uploads-count').textContent=result.can_review?`(${uploadState.total})`:'';if(result.can_review)$('uploads-count').setAttribute('aria-label',String(uploadState.total));
-      if(!result.can_review){$('uploads-status').textContent=t('uploadRestricted');return;}
+      if(result.can_review!==true){clearAutomaticPhotoProgress();$('uploads-status').textContent=t('uploadRestricted');return;}
+      $('automatic-photo-progress').hidden=false;
+      if($('automatic-photo-progress').open)void loadAutomaticPhotoProgress();
       $('uploads-status').textContent=notice?t(notice):(uploadState.total?'':t('uploadEmpty'));
       for(const item of uploadState.items){
         const card=document.createElement('article');card.className='upload-card';card.dataset.uploadId=item.id;
@@ -5797,11 +6080,23 @@
   $('member-next').addEventListener('click',()=>{if(state.memberPage*25<state.memberTotal){state.memberPage++;void loadMembers();}});
   $('my-uploads-open').addEventListener('click',()=>{if(state.locked||state.busy)return;$('my-uploads-panel').open=true;$('my-uploads-panel').scrollIntoView({block:'start'});});
   $('my-uploads-panel').addEventListener('toggle',()=>{if($('my-uploads-panel').open)void loadMyUploads();else clearMyUploads();});
+  $('web-upload-file').addEventListener('change',event=>selectWebMedia(event.target));
+  $('web-upload-folder').addEventListener('change',event=>selectWebMedia(event.target));
+  $('web-upload-upload').addEventListener('submit',event=>{event.preventDefault();void runWebUpload();});
+  $('web-upload-pause').addEventListener('click',()=>{
+    const operation=webUploadState.operation;
+    if(!operation||operation.cancel||!$('my-uploads-panel').open)return;
+    operation.controller.abort();
+    renderWebUpload();
+  });
+  $('web-upload-cancel').addEventListener('click',()=>void runWebUpload(true));
   $('my-uploads-refresh').addEventListener('click',()=>{if(!myUploadsState.busy){myUploadsState.page=1;void loadMyUploads();}});
   $('my-uploads-previous').addEventListener('click',()=>{if(!myUploadsState.busy&&myUploadsState.page>1){myUploadsState.page--;void loadMyUploads();}});
   $('my-uploads-next').addEventListener('click',()=>{if(!myUploadsState.busy&&myUploadsState.page*10<myUploadsState.total){myUploadsState.page++;void loadMyUploads();}});
   $('uploads-open').addEventListener('click',()=>{if(state.locked||state.busy)return;$('uploads-panel').open=true;$('uploads-panel').scrollIntoView({block:'start'});$('uploads-panel').querySelector('summary').focus();});
-  $('uploads-panel').addEventListener('toggle',()=>{if($('uploads-panel').open)void loadUploads();});
+  $('uploads-panel').addEventListener('toggle',()=>{if($('uploads-panel').open)void loadUploads();else clearAutomaticPhotoProgress();});
+  $('automatic-photo-progress').addEventListener('toggle',()=>{if($('automatic-photo-progress').open)void loadAutomaticPhotoProgress();});
+  $('automatic-photo-refresh').addEventListener('click',()=>void loadAutomaticPhotoProgress());
   $('uploads-refresh').addEventListener('click',()=>{if(!state.busy&&!state.locked){uploadState.page=1;void loadUploads();}});
   $('uploads-previous').addEventListener('click',()=>{if(!state.busy&&uploadState.page>1){uploadState.page--;void loadUploads();}});
   $('uploads-next').addEventListener('click',()=>{if(!state.busy&&uploadState.page*10<uploadState.total){uploadState.page++;void loadUploads();}});

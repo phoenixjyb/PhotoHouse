@@ -1,10 +1,11 @@
-"""Read-only processing evidence for the current account's own upload receipts."""
+"""Read-only processing evidence for upload receipts."""
 import json
 import sqlite3
 
 from .service import AccessDenied, AccessService
 from .transport import TransportError
 from .resumable import MAX_IMAGE_BYTES, MAX_VIDEO_BYTES
+from .photo_stacks import _hash
 
 
 PAGE_SIZE = 10
@@ -50,6 +51,64 @@ def _task_state(latest, asset_id, task_type, *, required_payload=None):
     if required_payload is not None and set(payload) != required_payload:
         return 'unknown'
     return state
+
+
+def _latest_tasks(connection, asset_ids, types):
+    if not asset_ids:
+        return {}
+    marks = ','.join('?' for _ in asset_ids)
+    query = f'''WITH matched AS (
+        SELECT id,type,payload_json,state,
+          CASE WHEN json_valid(payload_json)
+               THEN json_extract(payload_json,'$.asset_id') END AS asset_id
+        FROM tasks
+        WHERE type IN ({','.join('?' for _ in types)})
+          AND CASE WHEN json_valid(payload_json)
+                   THEN json_extract(payload_json,'$.asset_id') END IN ({marks})
+    ), ranked AS (
+        SELECT id,type,payload_json,state,asset_id,
+          row_number() OVER (PARTITION BY asset_id,type ORDER BY id DESC) AS rank
+        FROM matched
+    )
+    SELECT id,type,payload_json,state,asset_id FROM ranked
+    WHERE rank=1 ORDER BY id DESC'''
+    rows = connection.execute(query, types + tuple(asset_ids)).fetchall()
+    return _task_evidence(rows, set(asset_ids))
+
+
+def _photo_progress(connection, asset_ids, latest):
+    if not asset_ids:
+        return {}
+    marks = ','.join('?' for _ in asset_ids)
+    rows = connection.execute(f'''SELECT a.id,a.perceptual_hash,a.id IN (
+        SELECT CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.asset_id') END
+        FROM tasks WHERE type='phash' AND cancel_requested=0
+          AND (state='running' OR (state='pending' AND
+             (scheduled_at IS NULL OR scheduled_at<=CURRENT_TIMESTAMP))))
+        FROM assets a WHERE a.id IN ({marks})''', tuple(asset_ids)).fetchall()
+    return {asset: dict(
+        thumbnail=_task_state(latest, asset, 'thumb', required_payload={'asset_id'}),
+        hash_task=_task_state(latest, asset, 'phash', required_payload={'asset_id'}),
+        hash_recorded=_hash(value) is not None,
+        waiting_for_hash=bool(waiting),
+    ) for asset, value, waiting in rows}
+
+
+def automatic_photo_progress(connection, library):
+    """Read the latest ten approved automatic photo receipts in an authorized library."""
+    rows = connection.execute('''SELECT a.id,u.created_at FROM access_uploads u
+        JOIN assets a ON a.id=u.asset_id
+        JOIN access_asset_libraries m ON m.asset_id=a.id AND m.library_id=?
+        WHERE u.destination_library_id=? AND u.state='assigned' AND u.approval_mode='automatic'
+          AND (a.status IS NULL OR a.status='active') AND a.mime IN ('image/jpeg','image/png')
+        ORDER BY u.id DESC LIMIT ?''', (library, library, PAGE_SIZE)).fetchall()
+    ids = [asset for asset, _ in rows]
+    progress = _photo_progress(connection, ids, _latest_tasks(connection, ids, ('thumb', 'phash')))
+    if any(type(created) is not int or not 0 <= created <= 253402300799 for _, created in rows):
+        raise TransportError(503, 'Upload progress unavailable')
+    return dict(version=1, library_id=library, items=[
+        dict(asset_id=str(asset), created_at=created, **progress[asset]) for asset, created in rows
+    ])
 
 
 def approved_video_probe_state(access, token, library, asset_id):
@@ -108,9 +167,11 @@ class UploadPreparation:
     def __init__(self, upload):
         self.upload = upload
 
-    def page(self, token, *, page=1):
+    def page(self, token, *, page=1, version=1):
         if type(page) is not int or not 1 <= page <= MAX_PAGE:
             raise ValueError('Invalid page')
+        if type(version) is not int or version not in (1, 2):
+            raise ValueError('Invalid version')
 
         access = self.upload.access
         with access.connection_factory() as connection:
@@ -172,31 +233,20 @@ class UploadPreparation:
                                 'playback': 'unknown' if kind == 'video' else 'not_applicable'}}
                     items.append(item)
 
-                latest = {}
-                if available_ids:
-                    marks = ','.join('?' for _ in available_ids)
-                    query = f'''WITH matched AS (
-                        SELECT id,type,payload_json,state,
-                          CASE WHEN json_valid(payload_json)
-                               THEN json_extract(payload_json,'$.asset_id') END AS asset_id
-                        FROM tasks
-                        WHERE type IN ({','.join('?' for _ in _TASK_TYPES)})
-                          AND CASE WHEN json_valid(payload_json)
-                                   THEN json_extract(payload_json,'$.asset_id') END IN ({marks})
-                    ), ranked AS (
-                        SELECT id,type,payload_json,state,asset_id,
-                          row_number() OVER (PARTITION BY asset_id,type ORDER BY id DESC) AS rank
-                        FROM matched
-                    )
-                    SELECT id,type,payload_json,state,asset_id FROM ranked
-                    WHERE rank=1 ORDER BY id DESC'''
-                    task_rows = connection.execute(query, _TASK_TYPES + tuple(available_ids)).fetchall()
-                    latest = _task_evidence(task_rows, set(available_ids))
+                task_types = _TASK_TYPES + ('phash',) if version == 2 else _TASK_TYPES
+                latest = _latest_tasks(connection, available_ids, task_types)
+                progress = {}
+                if version == 2:
+                    photo_ids = [int(item['asset_id']) for item in items
+                                 if item['state'] == 'available' and item['kind'] == 'image']
+                    progress = _photo_progress(connection, photo_ids, latest)
 
                 for item in items:
                     if item['processing'] is None:
                         continue
                     aid = int(item['asset_id'])
+                    if aid in progress:
+                        item['processing']['photo_progress'] = progress[aid]
                     stages = item['processing']['stages']
                     if item['kind'] == 'image':
                         stages['preview'] = _task_state(latest, aid, 'thumb', required_payload={'asset_id'})
@@ -216,4 +266,4 @@ class UploadPreparation:
                         # keyframe extraction; this reports only that task lifecycle.
                         stages['caption'] = _task_state(latest, aid, 'caption', required_payload={'asset_id'})
 
-                return dict(version=1, page=page, page_size=PAGE_SIZE, total=total, items=items)
+                return dict(version=version, page=page, page_size=PAGE_SIZE, total=total, items=items)

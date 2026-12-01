@@ -119,6 +119,7 @@ class ClosedBoundary:
         if method == 'GET' and (path == '/admin/uploads' or re.fullmatch(r'/admin/uploads/[0-9]+/preview', path)): return True
         if method == 'POST' and re.fullmatch(r'/admin/uploads/[0-9]+/(review|approve)', path): return True
         if method == 'GET' and path == '/admin/upload-auto-approval': return True
+        if method == 'GET' and path == '/admin/automatic-photo-progress': return True
         if method == 'PUT' and re.fullmatch(r'/admin/upload-auto-approval/[0-9a-f-]{36}', path): return True
         if method == 'POST' and path in ('/upload-annotations/text', '/upload-annotations/audio'): return True
         if method == 'POST' and path == '/admin/upload-annotation-tags/review': return True

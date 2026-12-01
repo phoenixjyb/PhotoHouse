@@ -39995,6 +39995,122 @@
         }
       ],
       "notes": "Update the bilingual roadmap with Windows photo thumbnails, current delivery and remaining household checks."
+    },
+    {
+      "feature": "december-1-web-jude-baseline-for-touched-paths",
+      "schema_changed": false,
+      "production_activation": false,
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "29dc10343ba83758f6d49eadc4c9f2275ce3a254678fedcc113f15a21305fcfd",
+          "sha256": "d6a829572d29a9d2c792cef17d9a194eabd3660e239ae5b05201098bddeef452"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "f36f784210f272958437f012b4a4df24f2247ea2f02a1ca41a5bd4695fe92c2e",
+          "sha256": "3039c6f885d0c43a60b45fafaf2517f7678e3f2aed6adf99c00899e3c97f6ab1"
+        },
+        {
+          "path": "server/backend/app/ui/access/voice-session-control.js",
+          "before_sha256": "678814bf1b35c7c34f3ada49bbbc13de1a86a2e4a05a64a142d47ee2a62aaad1",
+          "sha256": "bf61f3443ff6dc209ade9f82ec252fd4d394118ef4c4330d76fdf9da71efa300"
+        },
+        {
+          "path": "server/tests/security/test_assistant_voice_session_browser.cjs",
+          "before_sha256": "3df17a065ec209d3265a18e97bd2818515ef756732a77ba5146868823141642a",
+          "sha256": "ec36514581fbc74a63f27dd46fdd1052f034bebed70efb20c623d3817c06c2ce"
+        },
+        {
+          "path": "server/tests/ui/voice-session-control.test.mjs",
+          "before_sha256": "c299b44c0f05ea52336f8b9ba07ba4d70c733e23eee4a2e47369d1a373e0561a",
+          "sha256": "0102ee023379d9dab7643afdfb882059bd2169ee0157d1d104a3b82c3e3c4189"
+        }
+      ],
+      "notes": "Record the existing GitHub main bytes from 4856fc37660464d2e73178f118ae9fbb2fba7e23 for the five edited paths with inherited ledger drift. This entry changes no historical source bytes."
+    },
+    {
+      "feature": "family-web-media-upload-progress-jude-and-tv-explore",
+      "schema_changed": false,
+      "production_activation": false,
+      "files": [
+        {
+          "path": "clients/android/android/tv/src/androidTest/java/dev/photohouse/tv/TvDiscoveryTest.kt",
+          "before_sha256": "af762bd2a4647134f6d97a45f31cb8de2176f8b510a79b54f6738fc0ae9f08df",
+          "sha256": "2d0875f5dd7d736ee48af1a07e748761cf95b24ce50c49aa201de5f6e1af045e"
+        },
+        {
+          "path": "clients/android/android/tv/src/main/java/dev/photohouse/tv/TvDiscovery.kt",
+          "before_sha256": "ee676649c31b23a9e7dcd5fc8cc05b6ae15ff5defc2980e2aedf255c6d710db0",
+          "sha256": "c7681a1ecfa7039c8c0c0b69ee604d18be7a95b8319fd24f3a0269c5abf03174"
+        },
+        {
+          "path": "server/backend/app/access/boundary.py",
+          "before_sha256": "34e7375ab2cf63ee3ed2adb9aa2b1fcf131414142813dea33fb88f92c1662d37",
+          "sha256": "394f4d9ee210b4025c34432a7d691d13ce1effcf6fcbc877f12687d42f031623"
+        },
+        {
+          "path": "server/backend/app/access/upload_preparation.py",
+          "before_sha256": "36973718440bedd52b801df3fe8a801aaedd52dec59f92b6a76299a0e5060aee",
+          "sha256": "eec9218365920484315f654b54e671320f50b997c8049cf68fd86300c2933a6c"
+        },
+        {
+          "path": "server/backend/app/access/upload_review.py",
+          "before_sha256": "14316208689de2bbeec8f0a84d650b2acec9a1b8c4638900482007268e718cb5",
+          "sha256": "e5e4391c6af7af52b595d4e988dc39fc2de5b94cf721b9759adf5b2a64954834"
+        },
+        {
+          "path": "server/backend/app/access/upload_transport.py",
+          "before_sha256": "be40f74c36c83bdb4582a2201c3cd723e474e02c48fc03a1b5329d526707c43a",
+          "sha256": "96fb6d47a7401eb27443076e93ecbe0cdada2102b9ae8ffd5ec1f161bb954119"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "d6a829572d29a9d2c792cef17d9a194eabd3660e239ae5b05201098bddeef452",
+          "sha256": "04a281e579e3e55f80021e6e7d7acdfe17ef4d5b00f879d99d82c9e45f01b6b1"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "3039c6f885d0c43a60b45fafaf2517f7678e3f2aed6adf99c00899e3c97f6ab1",
+          "sha256": "3cc17c6edc49eb270e4ab15e37810fd27dbe84cbb59de0a5c55dc2c8f40d1d6c"
+        },
+        {
+          "path": "server/backend/app/ui/access/voice-session-control.js",
+          "before_sha256": "bf61f3443ff6dc209ade9f82ec252fd4d394118ef4c4330d76fdf9da71efa300",
+          "sha256": "265a002401f5ceb74bd8ca3b0a8857f2b253698098358a9ad9f6d3628e48a724"
+        },
+        {
+          "path": "server/tests/security/test_assistant_voice_session_browser.cjs",
+          "before_sha256": "ec36514581fbc74a63f27dd46fdd1052f034bebed70efb20c623d3817c06c2ce",
+          "sha256": "513ae9e2aeada6e2b40b299d8a51cb57b41e82c874433e937f36d38f13f33001"
+        },
+        {
+          "path": "server/tests/security/test_upload_auto_approval.py",
+          "before_sha256": "19633b3318a47e93c5e351e98370aee57e136b78352a2d4078d448a574562591",
+          "sha256": "ec1b59d7f6e142ff59dbfea14bed546ce6dc717d802a358b1a012484ef97bf05"
+        },
+        {
+          "path": "server/tests/security/test_upload_preparation.py",
+          "before_sha256": "1c74f7106899eff1364e4a149d7f1d3a7a07cd176fbc6739b70ca163ed805128",
+          "sha256": "5f5f4c7a82903774e8ae99200f3a22881a471e885e60ba4854e25fc8a6c11aba"
+        },
+        {
+          "path": "server/tests/security/test_upload_preparation_browser.cjs",
+          "before_sha256": "8b89660e6fa1841b32c89f883166bbe46952955aaeecf68fb936196a4c6a3a2b",
+          "sha256": "46960e566bc9977b151c887fe9a84a87528fcff136b8b38127d8b1609362eb44"
+        },
+        {
+          "path": "server/tests/security/upload_preparation_browser_bridge.py",
+          "before_sha256": "45b35b4d57cc0d3d186cac70c4fbeb7f588aa72aab17f1ef12a0a2edb3596a35",
+          "sha256": "aeded18cdcdf977ee2f6a6c493a18044e7bf96fb6058edd37179c74cf4f14a72"
+        },
+        {
+          "path": "server/tests/ui/voice-session-control.test.mjs",
+          "before_sha256": "0102ee023379d9dab7643afdfb882059bd2169ee0157d1d104a3b82c3e3c4189",
+          "sha256": "bcf733c774aab5ed8c1067f527ef603f6e505f391fc545bbcb07b6a6e2a5d251"
+        }
+      ],
+      "notes": "Record the Web media upload and receipt progress, bilingual Jude result selection, TV viewing shortcuts, and their local checks."
     }
   ]
 }

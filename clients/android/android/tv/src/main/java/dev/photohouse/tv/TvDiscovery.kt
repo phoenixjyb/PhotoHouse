@@ -74,6 +74,21 @@ import dev.photohouse.home.*
                 TvButton(t("Back", "返回"), Modifier.testTag("discovery-back").then(
                     if (editing || returnTag == "discovery-back") Modifier.focusRequester(first) else Modifier)) { back() }
             }
+            if (!editing && !loading && problem == null && onApply != null && options?.fields?.contains(DiscoveryField.MEDIA) == true) {
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    for (kind in listOf(AssetKind.PHOTO, AssetKind.VIDEO)) {
+                        val next = applied.copy(media = kind)
+                        if (next.issue(options) == null) {
+                            val label = if (kind == AssetKind.PHOTO) t("Photos only", "只看照片") else t("Videos only", "只看视频")
+                            DiscoveryCard(label, "", applied.media == kind,
+                                Modifier.weight(1f).heightIn(min = 64.dp).testTag("watch-" + kind.name.lowercase())) {
+                                onApply(next)
+                            }
+                        }
+                    }
+                }
+            }
         }
         if (loading || problem != null || options == null) item {
             Surface(color = Moss, shape = RoundedCornerShape(16.dp)) {

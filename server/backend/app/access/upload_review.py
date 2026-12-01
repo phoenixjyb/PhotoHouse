@@ -26,6 +26,7 @@ from .runtime import ExistingDatabase
 from .service import AccessDenied, AccessService
 from .transport import TransportError, _body, _runtime, credentials_from_request
 from .upload import UploadRuntime
+from .upload_preparation import automatic_photo_progress
 from .resumable import MAX_IMAGE_BYTES, MAX_VIDEO_BYTES
 from ..home_feed import Refused
 from ..photo_delivery import PhotoCache, source_pin
@@ -250,6 +251,15 @@ class UploadReviewRuntime:
                     preview_url=f'/admin/uploads/{r[0]}/preview?' + urlencode({'library': library})) for r in rows]
                 return result
 
+    def automatic_photo_progress(self, token, library):
+        with self._database(read_only=True)() as db:
+            deadline = time.monotonic() + 3
+            db.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
+            access = self._service(db)
+            with access._transaction():
+                self._owner(access, token, library)
+                return automatic_photo_progress(db, library)
+
     def review(self, token, library, asset):
         with self._database(read_only=True)() as db:
             access = self._service(db)
@@ -365,6 +375,15 @@ async def upload_inbox(request: Request):
     query = _query(request, {'library', 'page'})
     result = await run_in_threadpool(_call, _review_runtime(request), 'list', token,
         query['library'], _integer(query.get('page', '1'), 100000))
+    return JSONResponse(result)
+
+
+@router.get('/admin/automatic-photo-progress')
+async def upload_automatic_progress(request: Request):
+    token, _ = credentials_from_request(request, allow_query=True)
+    query = _query(request, {'library'})
+    result = await run_in_threadpool(_review_runtime(request).automatic_photo_progress,
+                                     token, query['library'])
     return JSONResponse(result)
 
 
