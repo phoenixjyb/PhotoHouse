@@ -45,6 +45,7 @@ class PhotoCache:
         if not 12*1024**2 <= budget_bytes <= 8*1024**3 or not 1 <= timeout <= 15: raise ValueError('Invalid cache budget')
         self.budget, self.timeout = budget_bytes, timeout
         self.slot = threading.Lock()
+        self._cache_lock = threading.Lock()
         self.guard_factory = guard_factory
 
     def render(self, source, roots, pin, variant):
@@ -66,26 +67,30 @@ class PhotoCache:
         if variant not in LIMITS or not 0 < pin[2] <= PHOTO_BYTES: raise Refused(404, 'unsupported_photo')
         key = hashlib.sha256(json.dumps([namespace, list(pin), variant, 'jpeg86-v1']).encode()).hexdigest()
         target = self.root/(key+'.jpg')
-        # One bounded worker, no unbounded pending queue. Cache hits need no decoder.
+
+        def require_source_pin():
+            info = os.fstat(opened.fileno())
+            if (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns) != tuple(pin):
+                raise Refused(409, 'source_changed')
+
+        require_source_pin()
+        with self._cache_lock:
+            raw = self._read_cached(target, variant)
+            if raw is not None:
+                require_source_pin()
+                return raw
+
+        # Misses alone reserve the decoder. Never hold the cache lock while
+        # snapshotting the source or waiting for the worker.
         if not self.slot.acquire(blocking=False): raise Refused(429, 'busy')
         try:
-            self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
-            if self.root.resolve(strict=True) != self.root: raise Refused()
-            marker = self.root/'.photohouse-photo-cache-v1'
-            if not marker.exists():
-                if any(self.root.iterdir()): raise Refused(503, 'cache_not_owned')
-                with marker.open('xb') as stream: stream.write(b'PhotoHouse photo cache v1\n')
-            if bounded_read(marker,128) != b'PhotoHouse photo cache v1\n': raise Refused()
-            if os.name != 'nt' and self.root.stat().st_mode & 0o077: raise Refused(503,'cache_permissions')
-            if target.exists():
-                try:
-                    raw = bounded_read(target, LIMITS[variant][2]); self.validate(raw, variant)
-                except (Refused, OSError):
-                    target.unlink(missing_ok=True)
-                else:
-                    os.utime(target, None)
+            with self._cache_lock:
+                # A previous decoder may have published between lookup and admission.
+                raw = self._read_cached(target, variant, initialize=True)
+                if raw is not None:
+                    require_source_pin()
                     return raw
-            self.evict(LIMITS[variant][2])
+                self.evict(LIMITS[variant][2])
             from importlib.util import spec_from_file_location, module_from_spec
             spec = spec_from_file_location('photohouse_owned_resources', self.worker.parent/'home_preparation_resources.py')
             module = module_from_spec(spec); spec.loader.exec_module(module)
@@ -97,10 +102,7 @@ class PhotoCache:
                 # Snapshot only this requested photo into the private temporary worker
                 # directory. This avoids path substitution between authorization and decode.
                 snapshot = output/'source'
-                def actual():
-                    info = os.fstat(opened.fileno())
-                    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
-                if actual() != tuple(pin): raise Refused(409, 'source_changed')
+                require_source_pin()
                 opened.seek(0)
                 with snapshot.open('xb') as target_stream:
                     remaining = pin[2]
@@ -108,7 +110,7 @@ class PhotoCache:
                         part = opened.read(min(65536, remaining))
                         if not part: raise Refused(409, 'source_changed')
                         target_stream.write(part); remaining -= len(part)
-                if actual() != tuple(pin): raise Refused(409, 'source_changed')
+                require_source_pin()
                 command = [str(self.interpreter), '-B', str(self.worker), 'photo', str(snapshot),
                            json.dumps(policy), str(output), json.dumps({variant: LIMITS[variant]})]
                 # Bounded files prevent pipe backpressure and terminal output. Worker is owned.
@@ -128,8 +130,9 @@ class PhotoCache:
                 produced = output/(variant+'.jpg')
                 if not produced.exists(): raise Refused(404, 'unsupported_photo')
                 raw = bounded_read(produced, LIMITS[variant][2]); self.validate(raw, variant)
-                if actual() != tuple(pin): raise Refused(409, 'source_changed')
-                produced.replace(target)
+                with self._cache_lock:
+                    require_source_pin()
+                    produced.replace(target)
                 return raw
         except Exception as error:
             if 'module' in locals() and isinstance(error, module.JobStopped):
@@ -137,6 +140,37 @@ class PhotoCache:
             raise
         finally:
             self.slot.release()
+
+    def _read_cached(self, target, variant, *, initialize=False):
+        """Read and touch an owned cache entry while holding the cache lock."""
+        if initialize:
+            self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        elif not self.root.exists():
+            return None
+        if self.root.resolve(strict=True) != self.root:
+            raise Refused()
+        marker = self.root / '.photohouse-photo-cache-v1'
+        if not marker.exists():
+            if not initialize:
+                return None
+            if any(self.root.iterdir()):
+                raise Refused(503, 'cache_not_owned')
+            with marker.open('xb') as stream:
+                stream.write(b'PhotoHouse photo cache v1\n')
+        if bounded_read(marker, 128) != b'PhotoHouse photo cache v1\n':
+            raise Refused()
+        if os.name != 'nt' and self.root.stat().st_mode & 0o077:
+            raise Refused(503, 'cache_permissions')
+        if not target.exists():
+            return None
+        try:
+            raw = bounded_read(target, LIMITS[variant][2])
+            self.validate(raw, variant)
+        except (Refused, OSError):
+            target.unlink(missing_ok=True)
+            return None
+        os.utime(target, None)
+        return raw
 
     def evict(self, reserve):
         files = []

@@ -40725,6 +40725,24 @@
         }
       ],
       "notes": "Retry a short busy response once during active Home video playback, with a bounded recheck and generated catalog and lifecycle tests."
+    },
+    {
+      "feature": "photo-cache-hits-during-derivative-decode",
+      "schema_changed": false,
+      "production_activation": false,
+      "files": [
+        {
+          "path": "server/backend/app/photo_delivery.py",
+          "before_sha256": "cbfd1841a6edd9259e28ff6a549eb6f465a6d319176e2faf56d7799956208803",
+          "sha256": "52a0e0658e9c24a58ba7b1b6d35b82654a6034cccedbcb61e8fdfa1e22ef6939"
+        },
+        {
+          "path": "server/tests/security/test_protected_photo_delivery.py",
+          "before_sha256": "03f698c3a25cee9ac3cca94b525b67b11a38062af677d4e94f292758b1cd6d4d",
+          "sha256": "729183c54b3e211caf9ad11e01d239cefe60012668265861a320cbbaace80c20"
+        }
+      ],
+      "notes": "Allow verified derivative cache hits while the bounded decoder runs, preserving cache-file serialization and route authorization checks."
     }
   ]
 }
