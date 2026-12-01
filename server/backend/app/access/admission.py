@@ -9,6 +9,7 @@ import hashlib
 import hmac
 import ipaddress
 import secrets
+import sqlite3
 
 from .credentials import phone_login
 from .service import AccessService
@@ -95,5 +96,14 @@ class Admission:
             yield
         finally:
             # No automatic stale-claim stealing: that would defeat the memory cap.
-            with service._transaction(write=True):
-                service.db.execute('DELETE FROM access_kdf_slot WHERE id=1 AND claim=?', (claim,))
+            # Give the exact release one more SQLite busy-timeout window.
+            for retrying in (False, True):
+                try:
+                    with service._transaction(write=True):
+                        service.db.execute('DELETE FROM access_kdf_slot WHERE id=1 AND claim=?', (claim,))
+                except sqlite3.OperationalError as error:
+                    code = getattr(error, 'sqlite_errorcode', None)
+                    if retrying or not isinstance(code, int) or (code & 0xff) != sqlite3.SQLITE_BUSY:
+                        raise
+                else:
+                    break

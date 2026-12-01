@@ -1,15 +1,20 @@
 """Protected on-demand reads retain membership checks without granting originals."""
+from concurrent.futures import ThreadPoolExecutor
+import json
+import os
 from pathlib import Path
 import sqlite3
 import subprocess
 import io
+from threading import Event
 REAL_POPEN = subprocess.Popen
 import unittest
 from unittest.mock import patch
 import test_closed_application as closed
 ROOT=closed.ROOT
 from app.access.media import MediaRuntime
-from app.photo_delivery import PhotoCache
+from app.home_feed import Refused
+from app.photo_delivery import PhotoCache, source_pin
 
 
 class ProtectedPhotoTests(unittest.TestCase):
@@ -48,6 +53,86 @@ class ProtectedPhotoTests(unittest.TestCase):
         with patch.object(PhotoCache,'render_opened',side_effect=render):
             response=self.e.client.get('/assets/101/display?library=family-a',headers=self.e.headers())
         self.assertEqual(response.status_code,401);self.assertNotIn(self.jpeg,response.content)
+
+    def fake_decoder(self, command, *, started=None, release=None):
+        variant, = json.loads(command[-1])
+        (Path(command[-2]) / f'{variant}.jpg').write_bytes(self.jpeg)
+
+        class Decoder:
+            returncode = 0
+
+            def poll(self):
+                if variant == 'grid' and started is not None and not release.is_set():
+                    started.set()
+                    return None
+                return self.returncode
+
+            def kill(self):
+                release.set()
+
+            def wait(self, timeout):
+                return self.returncode
+
+        return Decoder()
+
+    def test_verified_hits_complete_while_one_uncached_derivative_decodes(self):
+        self.cache = PhotoCache(self.cache.root, budget_bytes=12 * 1024**2,
+                                guard_factory=lambda root: lambda *args, **kwargs: None)
+        self.e.app.state.media_runtime = MediaRuntime((self.e.originals,), self.e.derived, self.cache)
+        (self.e.derived / 'thumbnails/256/101.jpg').unlink()
+        display = '/assets/101/display?library=family-a'
+        thumbnail = '/assets/101/thumbnail?library=family-a'
+        started, release = Event(), Event()
+        with patch('subprocess.Popen', side_effect=lambda command, **kwargs:
+                   self.fake_decoder(command, started=started, release=release)) as decoder:
+            self.assertEqual(self.e.client.get(display, headers=self.e.headers()).status_code, 200)
+            oldest = self.cache.root / ('0' * 64 + '.jpg')
+            with oldest.open('xb') as output:
+                output.truncate(11 * 1024**2)
+            os.utime(oldest, (1, 1))
+
+            with ThreadPoolExecutor(max_workers=3) as executor:
+                miss = executor.submit(self.e.client.get, thumbnail, headers=self.e.headers())
+                try:
+                    self.assertTrue(started.wait(5), 'Uncached thumbnail never reached its decoder')
+                    self.assertFalse(oldest.exists(), 'Miss should evict the oldest derivative before decoding')
+                    hits = [executor.submit(self.e.client.get, display, headers=self.e.headers())
+                            for _ in range(2)]
+                    for hit in hits:
+                        response = hit.result(timeout=5)
+                        self.assertEqual(response.status_code, 200, response.text[:100])
+                        self.assertEqual(response.content, self.jpeg)
+                        self.assertEqual(response.headers['cache-control'], 'no-store')
+                    self.assertFalse(miss.done(), 'Hits should finish before the decoder is released')
+                    pin = source_pin(self.photo, (self.e.originals,))
+                    with self.assertRaises(Refused) as busy:
+                        self.cache.render(self.photo, (self.e.originals,), pin, 'grid')
+                    self.assertEqual(busy.exception.status, 429)
+                finally:
+                    release.set()
+                self.assertEqual(miss.result(timeout=5).status_code, 200)
+            self.assertEqual(self.e.client.get(thumbnail, headers=self.e.headers()).content, self.jpeg)
+            self.assertEqual(decoder.call_count, 2)
+
+    def test_revocation_after_a_verified_cache_hit_discards_bytes(self):
+        display = '/assets/101/display?library=family-a'
+        self.cache.guard_factory = lambda root: lambda *args, **kwargs: None
+        with patch('subprocess.Popen', side_effect=lambda command, **kwargs: self.fake_decoder(command)):
+            self.assertEqual(self.e.client.get(display, headers=self.e.headers()).status_code, 200)
+
+        def revoke_after_validation(raw, variant):
+            PhotoCache.validate(raw, variant)
+            with self.e.connection() as connection:
+                connection.execute("UPDATE access_memberships SET status='revoked' WHERE account_id=?",
+                                   (self.e.member_id,))
+                connection.commit()
+
+        with patch.object(self.cache, 'validate', side_effect=revoke_after_validation) as validate:
+            response = self.e.client.get(display, headers=self.e.headers())
+        self.assertEqual(validate.call_count, 1)
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.headers['cache-control'], 'no-store')
+        self.assertNotIn(self.jpeg, response.content)
     def test_thumbnail_missing_generates_grid_without_original_fallback(self):
         (self.e.derived/'thumbnails/256/101.jpg').unlink()
         with patch.object(PhotoCache,'render_opened',return_value=self.jpeg) as render:

@@ -1,5 +1,5 @@
 """Real in-process account HTTP + SQLite tests. No app.main/runtime imports."""
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 import importlib.util
 import json
 from pathlib import Path
@@ -129,6 +129,71 @@ class AdmissionTests(unittest.TestCase):
                 with self.assertRaises(AdmissionDenied):
                     with Admission(AccessService(conn, clock=lambda: NOW + 99999)).attempt('192.0.2.3', OWNER):
                         self.fail('Crash must leave admission closed')
+
+    @contextmanager
+    def cleanup_connections(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'synthetic.sqlite'
+            with closing(sqlite3.connect(path, timeout=0)) as db, closing(sqlite3.connect(path)) as writer:
+                self.db.backup(db)
+                db.execute('PRAGMA foreign_keys=ON')
+                yield Admission(AccessService(db, clock=lambda: NOW)), db, writer
+
+    def test_cleanup_retries_sqlite_busy_after_the_kdf_finishes(self):
+        with self.cleanup_connections() as (admission, db, writer):
+            original = admission.service._transaction
+            errors = []
+
+            @contextmanager
+            def release_writer_after_busy(**kwargs):
+                try:
+                    with original(**kwargs):
+                        yield
+                except sqlite3.OperationalError as error:
+                    errors.append(error.sqlite_errorcode)
+                    writer.rollback()
+                    raise
+
+            with patch.object(admission.service, '_transaction', side_effect=release_writer_after_busy) as tx:
+                with self.assertRaises(AccessDenied):
+                    with admission.attempt('192.0.2.1', MEMBER):
+                        writer.execute('BEGIN IMMEDIATE')
+                        raise AccessDenied('Access denied')
+            self.assertEqual(errors, [sqlite3.SQLITE_BUSY])
+            self.assertEqual(tx.call_count, 3)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM access_kdf_slot').fetchone()[0], 0)
+            self.assertEqual(db.execute('SELECT MAX(attempts) FROM access_attempts').fetchone()[0], 1)
+            self.assertFalse(db.in_transaction)
+
+    def test_cleanup_retry_exhaustion_leaves_the_claim_closed(self):
+        with self.cleanup_connections() as (admission, db, writer):
+            with patch.object(admission.service, '_transaction', wraps=admission.service._transaction) as tx:
+                with self.assertRaises(sqlite3.OperationalError) as failed:
+                    with admission.attempt('192.0.2.1', MEMBER):
+                        claim, = db.execute('SELECT claim FROM access_kdf_slot').fetchone()
+                        writer.execute('BEGIN IMMEDIATE')
+            self.assertEqual(failed.exception.sqlite_errorcode, sqlite3.SQLITE_BUSY)
+            self.assertEqual(tx.call_count, 3)
+            writer.rollback()
+            self.assertEqual(db.execute('SELECT claim FROM access_kdf_slot').fetchone(), (claim,))
+            with self.assertRaises(AdmissionDenied):
+                with admission.attempt('192.0.2.2', NEW):
+                    self.fail('An unreleased claim must deny new KDF work')
+
+    def test_cleanup_does_not_retry_an_untagged_operational_error(self):
+        with patch.object(self.service, '_transaction', wraps=self.service._transaction) as tx:
+            with self.assertRaises(sqlite3.OperationalError):
+                with self.admission.attempt('192.0.2.1', MEMBER):
+                    tx.side_effect = sqlite3.OperationalError('database is locked')
+        self.assertEqual(tx.call_count, 2)
+        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM access_kdf_slot').fetchone()[0], 1)
+
+    def test_cleanup_only_deletes_its_own_claim(self):
+        with self.admission.attempt('192.0.2.1', MEMBER):
+            self.db.execute("UPDATE access_kdf_slot SET claim='synthetic-replacement' WHERE id=1")
+            self.db.commit()
+        self.assertEqual(self.db.execute('SELECT claim FROM access_kdf_slot').fetchone(),
+                         ('synthetic-replacement',))
 
     def test_missing_migration_fails_closed(self):
         self.db.execute('DROP TABLE access_admission_key')
