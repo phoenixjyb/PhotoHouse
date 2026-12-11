@@ -34,6 +34,7 @@
   "caption.write": "Any approved membership in the selected library. Deliberately not contributor-or-owner: an invitation creates a viewer and no route changes a role, so a contributor-gated write could never be reached. Matches the upload decision. Only where the asset has no current caption, so this cannot take a description away.",
   "upload.review": "Explicit enabled runtime AND current operator and approved owner of selected active library. Pending upload must belong to a current approved member of this library. Sealed single-photo approval moves bytes and maps the asset atomically; no TV publication or job control.",
   "upload.auto_policy.manage": "Current owner of the selected active library may read the default-off per-member policy; enabling additionally requires registered operator authority and a current approved target member. A policy only affects future destination-bound uploads, never anonymous TV publication.",
+  "upload.auto_progress.read": "Current registered operator and approved owner of the selected active library. Read-only access to automatic photo processing status.",
   "library.transfer": "Active system operator and approved owner of both source and destination. Sealed bounded review of assets, audiences, stories and albums; atomic mapping and story move, replay validation; no media bytes, person ownership or Home publication changes.",
   "upload.history.read": "Active account with at least one approved unexpired membership. Own receipts only; current destination read access required to disclose a library or open a photo.",
   "upload.annotations.write": "Current uploader and approved member of the selected destination library. Immutable authored text or bounded WAV tied to an owned batch and optional item; explicit local processing consent.",
@@ -3610,6 +3611,20 @@
    "scope": "One member in the selected active library; future destination-bound uploads only.",
    "current_control": "Authenticated owner; enable requires operator and current approved member; revision and enabling actor retained with audit.",
    "gap": "Source and synthetic tests; Windows schema and real family acceptance remain separate."
+  },
+  {
+   "source": "backend/app/access/upload_review.py",
+   "owner": "router",
+   "method": "GET",
+   "path": "/admin/automatic-photo-progress",
+   "handler": "upload_automatic_progress",
+   "surface": "photohouse",
+   "capabilities": [
+    "upload.auto_progress.read"
+   ],
+   "scope": "Up to ten recent automatically approved and assigned JPEG or PNG uploads still active in the selected library.",
+   "current_control": "Authenticated operator and current approved owner of that library, checked within a read-only transaction. Strict library query and no-store response. Returns asset IDs, receipt timestamps, thumbnail and perceptual hash status.",
+   "gap": "Reports recorded worker progress. Signed-in browser acceptance remains separate."
   },
   {
    "source": "backend/app/access/upload_review.py",

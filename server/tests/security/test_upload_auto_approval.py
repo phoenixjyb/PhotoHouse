@@ -111,7 +111,7 @@ class UploadAutoApprovalTests(unittest.TestCase):
         self.assertEqual([], self.rows('SELECT * FROM access_asset_libraries WHERE asset_id=?',
                                        (asset_id,)))
 
-    def test_automatic_photo_progress_is_read_only_and_limited_to_its_owner(self):
+    def test_automatic_photo_progress_is_read_only_and_requires_owner_and_operator(self):
         self.assertEqual(200, self.set_policy(self.fixture.owner_token, 'family-a').status_code)
         posted = self.upload(promotion_fixture.png(601, 479))
         self.assertEqual(201, posted.status_code, posted.text)
@@ -124,10 +124,29 @@ class UploadAutoApprovalTests(unittest.TestCase):
         self.assertEqual(dict(asset_id=asset_id, created_at=item['created_at'], thumbnail='pending',
                               hash_task='pending', hash_recorded=False, waiting_for_hash=True), item)
         self.assertEqual({'version', 'library_id', 'items'}, set(authorized.json()))
-        for token in (self.fixture.member_token, self.fixture.other_token):
-            self.assertIn(self.client.get(path, headers=self.headers(token)).status_code, (401, 403))
-        self.assertIn(self.client.post(path, headers=self.headers(self.fixture.owner_token)).status_code,
-                      (403, 405))
+        self.fixture.mutate('INSERT INTO access_operators(account_id) VALUES (?)',
+                            (self.fixture.member_id,))
+        for role, headers in (
+            ('anonymous', {}),
+            ('operator without owner membership', self.headers(self.fixture.member_token)),
+            ('operator from another library', self.headers(self.fixture.other_token)),
+        ):
+            with self.subTest(role=role):
+                denied = self.client.get(path, headers=headers)
+                self.assertEqual(401, denied.status_code)
+                self.assertEqual('no-store', denied.headers['cache-control'])
+                self.assertEqual({'detail': 'Access denied'}, denied.json())
+
+        owner_headers = self.headers(self.fixture.owner_token)
+        self.assertEqual(403, self.client.post(path, headers=owner_headers).status_code)
+        self.fixture.mutate('DELETE FROM access_operators WHERE account_id=?',
+                            (self.fixture.owner_id,))
+        self.assertEqual(200, self.client.get('/admin/upload-auto-approval?library=family-a',
+                                             headers=owner_headers).status_code)
+        denied = self.client.get(path, headers=owner_headers)
+        self.assertEqual(401, denied.status_code)
+        self.assertEqual('no-store', denied.headers['cache-control'])
+        self.assertEqual({'detail': 'Access denied'}, denied.json())
         self.assertEqual(5, len(self.rows("SELECT 1 FROM tasks WHERE state='pending'")))
 
     def test_identical_bytes_can_target_two_libraries_with_distinct_batches(self):
