@@ -40889,6 +40889,180 @@
       "schema_changed": false,
       "production_activation_changed": false,
       "notes": "Apply the existing polite Chinese and English refinement patch to current main, preserving unmentioned filters and unsupported-condition refusals. Retain current main roadmap content."
+    },
+    {
+      "feature": "android-reader-position-expanded-chapter-decode",
+      "source_commit": "9eb2233526503638ea8b9b6be2383a8301d57641",
+      "files": [
+        {
+          "path": "clients/android/android/live-core/src/main/kotlin/dev/photohouse/connected/core/MemoryBookReaderPosition.kt",
+          "before_sha256": "c0f8d4d5d96a005061dc45ab22ac64bb9296d8b3410d389f48af32cc4e8276c0",
+          "sha256": "0449a50184dc514c357a22c28868c8766774c86840889dd63c4269912e514a88"
+        },
+        {
+          "path": "clients/android/android/live-core/src/main/kotlin/dev/photohouse/connected/core/SavedStoryReaderPosition.kt",
+          "before_sha256": "ba388cbd0bf38f6afa9fd6f35e2b95a009bb7b32d33494e95306e7245aad3212",
+          "sha256": "f9c46cb97904a983aef4aefd5ada66a23730da121529ec7700fa5f39291488c1"
+        },
+        {
+          "path": "clients/android/android/live-core/src/main/kotlin/dev/photohouse/connected/core/StoryLimits.kt",
+          "before_sha256": "493a02b0583a673467bec72c9f5d899c40960da46d398af76c9b84ee5e2fd3b1",
+          "sha256": "d9e6c52f569f794c16df22231155a02fb87d94860e656fb76c5052bb9f07f9e6"
+        },
+        {
+          "path": "clients/android/android/live-core/src/test/kotlin/dev/photohouse/connected/core/MemoryBookReaderPositionTest.kt",
+          "before_sha256": "4a1b142729ecf3691a07c52ba163f6c767368dd6e7c6178d0b72809848c988e6",
+          "sha256": "6f4c648a88cb3ebedc6eb006b3211a0e321f80057fb586bf226597061aad36bc"
+        },
+        {
+          "path": "clients/android/android/live-core/src/test/kotlin/dev/photohouse/connected/core/SavedStoryReaderPositionTest.kt",
+          "before_sha256": "b25664bfe6c333971ba3cabf6d6eb235ce24ebc4c3a4939452f7a41092ec806b",
+          "sha256": "c7ebe7e95f1202f2d3150c69f0e95138207331117fbe3bf7b92d5d598c550483"
+        },
+        {
+          "path": "clients/android/android/live-core/src/test/kotlin/dev/photohouse/connected/core/StoryChapterDictationStoreTest.kt",
+          "before_sha256": "46de37d35dfc43434eb848f9ff78e6df8ad99e8c64f8481f090bd92bf6b2f57c",
+          "sha256": "ecc42d99cfd7d8b0b69a3a6de072cc06b7ae1443a8c592392a550bc003c8b6a5"
+        }
+      ],
+      "routes_added": false,
+      "schema_changed": false,
+      "installed_artifacts_changed": false,
+      "notes": "Restore saved story and memoir reader positions for existing chapter IDs 10 through 12, retaining canonical ID and account/revision checks. Record positive round trips and chapter-13 refusals; no APK installation or runtime migration."
+    },
+    {
+      "feature": "automatic-photo-progress-security-inventory",
+      "source_commit": "536d7b3b0c29c6c0da0db335660421a08aa8a7e6",
+      "imported_source_commit": "3276ab2c12a00f73bcd309893f56152866ebab0f",
+      "files": [
+        {
+          "path": "server/docs/security/route_capabilities.json",
+          "before_sha256": "d24adc78cefd5e88d425a25d92e611414c559e73a43c029b82392c71ffc63d76",
+          "sha256": "48fefb27a33f594cc494e7fbc946995d12a10ac318706c5f39c857ab4cb0adf6"
+        },
+        {
+          "path": "server/tests/security/test_closed_application.py",
+          "before_sha256": "2529c40f5caf4e188b34c0e38b2e80b988c35867bb0d9e1db08e52f503dac6ca",
+          "sha256": "975923bf70e2b8ac7890cee5951faa964182e6fa23af51b843b9c5b04375aae6"
+        },
+        {
+          "path": "server/tests/security/test_upload_auto_approval.py",
+          "before_sha256": "ec1b59d7f6e142ff59dbfea14bed546ce6dc717d802a358b1a012484ef97bf05",
+          "sha256": "a355adf4c1d2701cec411cdd381bf82313e69b2af5ae7e35d9b7ed08c94714cc"
+        }
+      ],
+      "routes_added": false,
+      "schema_changed": false,
+      "authorization_changed": false,
+      "notes": "Register the existing automatic-photo-progress GET route and exact operator-plus-owner requirement; align closed route inventory and exercise anonymous, owner-only and non-owner operator refusals without changing runtime authorization."
+    },
+    {
+      "feature": "explicit-package-inspection-schema-documentation",
+      "source_commit": "da4f7d97bf40dabdee610cd082806fdff24b61b1",
+      "files": [
+        {
+          "path": "docs/API_PACKAGE_INSPECTION.md",
+          "before_sha256": "f2d2c8e124259be3b9ad0c14c9b94ee832b6d70bf0a807693065037acb814abe",
+          "sha256": "ecf219db42c9b29854329867fdb7e7d77b31c2ece3864578b44dc377777f3f67"
+        }
+      ],
+      "runtime_changed": false,
+      "notes": "Show the explicit reviewed target schema in package inspector examples so F2 package checks use the same contract as the builder. Preserve mismatched-contract refusal and archive bytes."
+    },
+    {
+      "feature": "portable-package-tool-test-fixtures",
+      "source_commit": "a89113fa8efc84f5ef786311187219bb55065621",
+      "imported_source_commit": "f1746b3ff853ad755d41a4ee16b8a0c364329a65",
+      "files": [
+        {
+          "path": "tools/tests/test_inspect_api_package.py",
+          "before_sha256": "2dd681f173a1b13eec85d3c97ed0298af5469687d00393f6743962383fb6a0b1",
+          "sha256": "bec9e8466381c056acd4d3440f31070d3faba574e8c265d77d14691527197318"
+        },
+        {
+          "path": "tools/tests/test_package_source.py",
+          "before_sha256": "62d74d31a59fe03fc3af9d639242b56b9ac630973f46605274dfd8e7a625ebeb",
+          "sha256": "b97d2aa73636313fb8b5184f65e41fd607da72b8d3fb8ab99fa0d49e1063add8"
+        }
+      ],
+      "runtime_changed": false,
+      "guard_policy_changed": false,
+      "notes": "Restore the generated mapped-source package fixture and use a canonical temporary parent on macOS, preserving strict reparse-path refusal in production packaging."
+    },
+    {
+      "feature": "android-late-chapter-keystore-resume-qa",
+      "source_commit": "e2885a62ebecedfb592cb66d1b1858e33ce41ca0",
+      "imported_source_commit": "7bf94eab62f6530f4827034ab1c402827f1e8fd6",
+      "files": [
+        {
+          "path": "clients/android/android/connected/src/androidTest/java/dev/photohouse/connected/GeneratedMemoirReaderApi.kt",
+          "before_sha256": "df7f8f87e3389fcbdb994f52d21a14b4ea6a78c9c44c6f69bf8bd9c39ec8f174",
+          "sha256": "579b30bda97c45cadeea8c1cd1594b845f06b3770448a8ccea4f5b85ff25a8a0"
+        },
+        {
+          "path": "clients/android/android/connected/src/androidTest/java/dev/photohouse/connected/LateChapterReaderResumeUiTest.kt",
+          "before_sha256": null,
+          "sha256": "4680504e481427f71727dbb729029a827c450db0c792ba92cd262ad3f3ab7f6c"
+        }
+      ],
+      "runtime_changed": false,
+      "installed_artifacts_changed": false,
+      "notes": "Exercise generated chapter-12 saved-story and memoir encrypted resume across activity recreation, explicit Continue and account/library/revision refusal; retain original three-chapter shared fixture defaults. QA-only instrumentation, no physical phone or signed release installation."
+    },
+    {
+      "feature": "web-jude-completion-scroll-and-mobile-reader-bounds",
+      "source_commit": "c200b0cdd5399c227b577d384e0d0cdc7b5f319e",
+      "imported_source_commit": "de130d7220e86caeed48cc360ca48682241cdda6",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "04a281e579e3e55f80021e6e7d7acdfe17ef4d5b00f879d99d82c9e45f01b6b1",
+          "sha256": "bcde195093da0f5f0572e161d25fee8883f45e96fb6fe150aacf283f7dd7e2ab"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "7cf89ae78fd227fbab5f9592f4a1935bf1cb6bb51373427df7badd0611944425",
+          "sha256": "595cc7f0f3d2c3a628c9a4a7589cfc012a2b4021da7d0c7615b3b36af19e6614"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_browser.cjs",
+          "before_sha256": "c9ca7ef89ee4423656af44f0cf3bde512adc9987eed9e3c5a1007c52cc173625",
+          "sha256": "c87ec5c1e3738831ce2458d429e09d832e6912daa1813244561184667358b0a9"
+        },
+        {
+          "path": "server/tests/security/test_assistant_turn_trail_browser.cjs",
+          "before_sha256": "521f8167c37d422f50dc9c026446dfcece48e1eaedc88c059d5e185471a93acc",
+          "sha256": "0f6ebc14c6cae9a9ea171b39daabdeb25c98d18d1ea8fb7bebc77c41aa3387fb"
+        },
+        {
+          "path": "server/tests/security/test_memory_community_browser.cjs",
+          "before_sha256": "374057344cb3acc59c2f774159b47c3b640687281526607f47aeb33569717f7c",
+          "sha256": "a2ce7928009e3912dfaae1923676613c305dba9937775e7e608f5ad805538489"
+        },
+        {
+          "path": "server/tests/security/test_story_workspace_browser.cjs",
+          "before_sha256": "53e8134d988912fda525a44def71d0d9af223a00c3190930b375dbfcb3d92253",
+          "sha256": "8850ec15c88be1cc43bcec4328baefa0af21eb1a19d4666cb044c75a40b4a7bb"
+        }
+      ],
+      "routes_added": false,
+      "schema_changed": false,
+      "production_activation_changed": false,
+      "notes": "Keep completed Jude modal results visible only when following the latest turn, preserving user scroll-away anchors and scope guards. Bound mobile story reader/editor controls at enlarged layouts. Verify viewport geometry and rendered bubble alignment, and capture Jude evidence before element screenshots can move page scroll."
+    },
+    {
+      "feature": "related-media-expanded-story-capacity-fixture",
+      "source_commit": "e0259be37fe21667a135ee6009d85db423bf925e",
+      "imported_source_commit": "222e6d4bf22bd3739ba64401d42e5dee739884d3",
+      "files": [
+        {
+          "path": "server/tests/security/test_story_related_media_browser.cjs",
+          "before_sha256": "5023f406558550f07c7e18ed028367fc443b81fe6ff13b9d477d98ebc8d72237",
+          "sha256": "eb6d7217648ff3cc90a2c237f2c2311e516a28314e129ae7f7e042c1a5cd1898"
+        }
+      ],
+      "runtime_changed": false,
+      "notes": "Exercise the existing 48-frame story limit using 53 generated same-day assets. Retain exact mixed-media/filter and 20/20/13 cursor assertions, draft preservation and six unselected-candidate refusals at full capacity. Keep the separate assistant selection contract unchanged."
     }
   ]
 }
