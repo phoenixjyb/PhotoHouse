@@ -179,6 +179,8 @@ class AssistantWorkspaceTurnHttpTests(unittest.TestCase):
             ('Actually, January', 'image', '2026-01-01', '2026-01-31', ['101']),
             ('Could you narrow it to videos?', 'video', '2026-01-01', '2026-01-31', []),
             ('Could you narrow the results to photos from January?', 'image', '2026-01-01', '2026-01-31', ['101']),
+            ('小贾，麻烦只看一月的视频', 'video', '2026-01-01', '2026-01-31', []),
+            ('可以只看一月二日的照片吗', 'image', '2026-01-02', '2026-01-02', ['101']),
             ('只看一月二日', 'image', '2026-01-02', '2026-01-02', ['101']),
         )
         for revision, (words, media, start, end, ids) in enumerate(cases):
@@ -192,7 +194,7 @@ class AssistantWorkspaceTurnHttpTests(unittest.TestCase):
                 self.assertEqual(result['filters'], {'media': [media], 'date': {'from': start, 'to': end}})
                 self.assertEqual([item['id'] for item in result['items']], ids)
                 self.assertIsNone(result['effect'])
-                if media == 'video':
+                if media == 'video' and words.isascii():
                     self.assertTrue(result['reply'].startswith(
                         'No matching videos with a recorded capture date'), result['reply'])
 
