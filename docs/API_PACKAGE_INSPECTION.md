@@ -18,10 +18,19 @@ whose source closure differs require their corresponding reviewed verifier.
 .venv/bin/python tools/inspect_api_package.py \
   --archive /absolute/private/api-source.zip \
   --commit FULL_40_CHARACTER_COMMIT \
+  --schema-revision REVIEWED_TARGET_SCHEMA_REVISION \
   --sha256 FULL_64_CHARACTER_SHA256 \
   --git /absolute/reviewed/git \
   --git-sha256 FULL_64_CHARACTER_GIT_BINARY_SHA256
 ```
+
+Pass the same reviewed `--schema-revision` to the package builder and the
+inspector. For example, an F2 package requires `--schema-revision f2a8c5d1e640`
+for both commands. The inspector deliberately does not infer this contract from
+the archive. Omitting the option selects its older default and can produce
+`archive_source_mismatch` for an otherwise correct F2 archive. Retain that
+refusal, correct the invocation, and verify again without changing the archive
+or weakening the comparison.
 
 The archive must be a direct, privately readable regular file: no symlink,
 reparse point, alternate directory link or hard link. Its size is bounded to
