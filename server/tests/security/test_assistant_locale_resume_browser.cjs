@@ -136,12 +136,17 @@ let browser,context,page;
   const deniedCapability=page.waitForResponse(response=>response.request().method()==='GET'&&
     new URL(response.url()).pathname===privatePrefix+'/capabilities'&&response.status()===403);
   const deniedSourceLang=await page.evaluate(()=>document.documentElement.lang);await page.locator('#language').click();await page.waitForFunction(source=>document.documentElement.lang!==source,deniedSourceLang);
-  await page.locator('#memory-assistant-link').click();await page.locator('#assistant-workspace-dialog[open]').waitFor();
   await deniedCapability;
-  await page.waitForFunction(()=>document.getElementById('assistant-private-select')?.value==='');
+  // A base capability denial revokes this scope and returns to sign-in.
+  // Wait for that transition before inspecting the cleared private state.
+  await page.locator('#auth').waitFor({state:'visible'});
+  assert.equal(await page.locator('#library').isHidden(),true,'a denied base capability hides library navigation');
+  assert.equal(await page.locator('#assistant-workspace-dialog').evaluate(dialog=>dialog.open),false,'denial closes the private workspace');
+  assert.equal(await page.locator('#assistant-private-select').inputValue(),'','denial clears the previous private thread');
+  assert.equal(await page.locator('#assistant-turn-trail-list > li').count(),0,'denial clears private history');
   assert.equal(await page.locator('#assistant-text').inputValue(),'','a denied capability refresh discards private draft');
   assert.equal(detailGets(deniedThread).length,0,'a denied capability refresh never reads the prior thread');
-  console.log('PASS a fresh capability denial clears private resume state');
+  console.log('PASS a fresh base capability denial returns to sign-in and clears private resume state');
 
   await closeWorkspace();await page.reload();await page.locator('#grid .asset').first().waitFor();await openAssistantPanel();
   // A turn already in progress is never turned into a locale resume intent.
