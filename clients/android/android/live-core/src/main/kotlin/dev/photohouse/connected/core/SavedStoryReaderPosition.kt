@@ -109,7 +109,7 @@ object SavedStoryReaderPositions {
                     libraryId = library,
                     storyId = story,
                     storyRevision = revision,
-                    chapterId = entry.getValue("chapter_id").strictString(9),
+                    chapterId = entry.getValue("chapter_id").strictString(StoryLimits.maxChapterIdLength),
                     assetId = entry.getValue("asset_id").strictString(19),
                 ).also { require(validPosition(it)) }
             }
