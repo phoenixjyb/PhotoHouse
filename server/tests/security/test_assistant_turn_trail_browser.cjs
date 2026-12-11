@@ -438,21 +438,32 @@ let browser,context,page;
   await page.locator('#memory-assistant').click();await page.locator('#assistant-workspace-dialog').waitFor({state:'visible'});
   const modalPane=page.locator('#assistant-workspace-content');
   const modalGeometry=()=>page.evaluate(()=>{const pane=document.getElementById('assistant-workspace-content'),list=document.getElementById('assistant-turn-trail-list'),p=pane.getBoundingClientRect(),tail=list.lastElementChild.getBoundingClientRect();return {top:p.top,bottom:p.bottom,tailBottom:tail.bottom,scrollTop:pane.scrollTop,scrollY:window.scrollY};});
-  const modalSend=async(text,reply)=>{
+  const startModalTurn=async(text,reply)=>{
     nextReplyOverride=reply;await page.locator('#assistant-text').fill(text);await page.waitForFunction(()=>!document.getElementById('assistant-send').disabled);
-    await page.locator('#assistant-send').click();await page.waitForFunction(value=>document.getElementById('assistant-reply').textContent===value,reply);
+    await page.locator('#assistant-send').click();
+  };
+  const waitForModalReply=async reply=>{
+    await page.waitForFunction(value=>document.getElementById('assistant-reply').textContent===value,reply);
     await page.waitForFunction(()=>!document.getElementById('assistant-private-new').disabled||document.getElementById('assistant-private').hidden);
   };
   await page.locator('#assistant-turn-trail-list').evaluate(list=>{list.focus({preventScroll:true});});
   await page.keyboard.press('End');const modalTail=await modalGeometry();
-  await modalSend('modal tail follow','A generated modal reply. '.repeat(18));
+  const modalTailReply='A generated modal reply. '.repeat(18);
+  await startModalTurn('modal tail follow',modalTailReply);
+  await waitForModalReply(modalTailReply);
   const followed=await modalGeometry();assert(followed.tailBottom<=followed.bottom+2,'modal reveals the completed reply in its actual scroll pane');
   assert.equal(followed.scrollY,modalTail.scrollY,'modal follow does not move the underlying page');
+  const modalHeld=responseGate();holdNextTurn=modalHeld;
+  const modalHeldReply='Another generated reply. '.repeat(18);
+  await startModalTurn('keep my reading position',modalHeldReply);await modalHeld.arrived;
   const anchor=await modalPane.evaluate(pane=>{const list=document.getElementById('assistant-turn-trail-list'),row=list.children[2],p=pane.getBoundingClientRect();pane.scrollTop+=row.getBoundingClientRect().top-p.top-24;return {id:row.dataset.assistantTurnId,offset:row.getBoundingClientRect().top-p.top};});
-  await modalSend('keep my reading position','Another generated reply. '.repeat(18));
+  const reading=await modalGeometry();
+  assert(reading.tailBottom>reading.bottom+2,'the reader scrolls away from the latest row while the modal reply is held');
+  modalHeld.release();await modalHeld.finished;await waitForModalReply(modalHeldReply);
   const preserved=await modalPane.evaluate((pane,anchor)=>{const row=[...document.querySelectorAll('#assistant-turn-trail-list > li')].find(row=>row.dataset.assistantTurnId===anchor.id);return row.getBoundingClientRect().top-pane.getBoundingClientRect().top;},anchor);
   assert(Math.abs(preserved-anchor.offset)<=3,'modal preserves a surviving older-message anchor when a reply arrives');
   assert.equal(await page.locator('#assistant-turn-trail-latest').isVisible(),true,'reading older messages exposes the explicit latest control');
+  assert.equal((await modalGeometry()).scrollY,reading.scrollY,'the held modal reply leaves the underlying page in place');
   // Trigger the same real control without Playwright scrolling its offscreen
   // button first; the handler itself must move only the owned conversation.
   const pageBeforeModalJump=await page.evaluate(()=>window.scrollY);await page.locator('#assistant-turn-trail-latest').evaluate(button=>button.click());

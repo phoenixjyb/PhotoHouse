@@ -21,7 +21,14 @@ class MemoryBookReaderPositionTest {
     ) = MemoryBookReaderPosition(account, library, book, revision, story, storyRevision, chapter, asset)
 
     @Test fun codecRoundTripsContentFreeAccountBoundPositionsAndReturnsImmutableList() {
-        val rows = listOf(position(), position(library = "other", book = UUID.randomUUID().toString(), asset = "10"))
+        val rows = listOf(position()) + (10..12).map { chapter ->
+            position(
+                library = "other",
+                book = UUID.nameUUIDFromBytes("book-$chapter".toByteArray()).toString(),
+                chapter = "chapter-$chapter",
+                asset = chapter.toString(),
+            )
+        }
         val encoded = MemoryBookReaderPositions.encodeRecord(account, rows)
         val json = encoded.toString(Charsets.UTF_8)
         assertFalse(json.contains("narration"))
@@ -56,7 +63,7 @@ class MemoryBookReaderPositionTest {
         val variants = listOf(
             valid.replace("\"version\":1", "\"version\":2"),
             valid.replace("\"asset_id\":\"9\"", "\"asset_id\":\"09\""),
-            valid.replace("\"chapter_id\":\"chapter-2\"", "\"chapter_id\":\"chapter-7\""),
+            valid.replace("\"chapter_id\":\"chapter-2\"", "\"chapter_id\":\"chapter-13\""),
             valid.replace("\"book_revision\":\"2\"", "\"book_revision\":\"${Long.MAX_VALUE}\""),
             valid.replace("\"positions\":[", "\"positions\":[{\"unknown\":true},"),
             valid.replace("\"positions\":[", "\"positions\":[$encodedEntry,$encodedEntry"),

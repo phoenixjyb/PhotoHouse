@@ -42,7 +42,10 @@ class SavedStoryReaderPositionTest {
             position(1).copy(storyId = "00000000-0000-0000-0000-00000000000A"),
             position(1).copy(storyRevision = 0),
             position(1).copy(storyRevision = Long.MAX_VALUE),
-            position(1).copy(chapterId = "chapter-7"),
+            position(1, chapter = 0),
+            position(1, chapter = -1),
+            position(1).copy(chapterId = "chapter-01"),
+            position(1, chapter = 13),
             position(1).copy(assetId = "01"),
         )) assertTrue(runCatching { SavedStoryReaderPositions.validated(account, listOf(bad)) }.isFailure)
         assertTrue(runCatching { SavedStoryReaderPositions.validated(account, listOf(position(1), position(1))) }.isFailure)
@@ -75,7 +78,12 @@ class SavedStoryReaderPositionTest {
     }
 
     @Test fun recordRoundTripsExactMetadataWithoutAddingContentFields() {
-        val positions = listOf(position(2, revision = Long.MAX_VALUE - 1, chapter = 6, assetId = Long.MAX_VALUE.toString()), position(1))
+        val positions = listOf(
+            position(2, revision = Long.MAX_VALUE - 1, chapter = 12, assetId = Long.MAX_VALUE.toString()),
+            position(3, chapter = 10),
+            position(4, chapter = 11),
+            position(1),
+        )
         val encoded = SavedStoryReaderPositions.encodeRecord(account, positions)
         assertTrue(encoded.size <= SavedStoryReaderPositions.MAX_RECORD_BYTES)
         assertEquals(positions, SavedStoryReaderPositions.decodeRecord(account, encoded))
@@ -94,7 +102,7 @@ class SavedStoryReaderPositionTest {
         invalidRecord(good.replace("\"account_id\":", "\"extra\":true,\"account_id\":").toByteArray())
         invalidRecord(good.replaceFirst("{", "{\"version\":1,").toByteArray())
         invalidRecord(good.replace("\"asset_id\":\"2\"", "\"asset_id\":\"02\"").toByteArray())
-        invalidRecord(good.replace("\"chapter_id\":\"chapter-1\"", "\"chapter_id\":\"chapter-8\"").toByteArray())
+        invalidRecord(good.replace("\"chapter_id\":\"chapter-1\"", "\"chapter_id\":\"chapter-13\"").toByteArray())
         invalidRecord((good.dropLast(1) + ",\"unexpected\":true}").toByteArray())
         invalidRecord(byteArrayOf(0xc3.toByte(), 0x28))
     }

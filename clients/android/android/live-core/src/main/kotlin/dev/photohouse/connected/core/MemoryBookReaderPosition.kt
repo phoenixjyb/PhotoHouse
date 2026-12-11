@@ -109,7 +109,7 @@ object MemoryBookReaderPositions {
                     bookRevision = entry.getValue("book_revision").strictRevision(),
                     storyId = entry.getValue("story_id").strictString(36),
                     storyRevision = entry.getValue("story_revision").strictRevision(),
-                    chapterId = entry.getValue("chapter_id").strictString(9),
+                    chapterId = entry.getValue("chapter_id").strictString(StoryLimits.maxChapterIdLength),
                     assetId = entry.getValue("asset_id").strictString(19),
                 ).also { require(validPosition(it)) }
             }

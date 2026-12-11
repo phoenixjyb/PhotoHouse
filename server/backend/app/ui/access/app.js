@@ -2005,10 +2005,11 @@
     placeAssistantResults();
     strip.scrollLeft=scrollLeft;
     focused?.focus({preventScroll:true});
-    if(!hasTurns){assistantState.turnTrailHasNewer=false;list.scrollTop=0;}
+    if(!hasTurns)assistantState.turnTrailHasNewer=false;
+    updateAssistantTrailLatest();
+    if(!hasTurns)list.scrollTop=0;
     else if(followLatest)revealAssistantTrailTail(list);
     else restoreAssistantTrailPosition(list,previousPosition);
-    updateAssistantTrailLatest();
   }
   function rememberAssistantTurn(question,turn,envelope=null){
     const list=$('assistant-turn-trail-list'),followLatest=assistantState.turnTrail.length===0||assistantTrailAtTail(list),position=captureAssistantTrailPosition(list);
@@ -2019,7 +2020,7 @@
     if(assistantState.turnTrail.length>8)assistantState.turnTrail.shift();
     assistantState.turnTrailHasNewer=!followLatest;
     renderAssistantTrail({followLatest,position});
-    return id;
+    return {id,followLatest};
   }
   function makeAssistantMemoryFollowup(text,label,turn,epoch,currentPrivate){
     const followupThreadId=currentPrivate?.activeThread?.thread_id,followupRevision=currentPrivate?.revision,
@@ -2575,13 +2576,13 @@
     }
     focus.focus();
   }
-  function renderAssistantTurn(turn,epoch,owner='legacy',trailId=null) {
+  function renderAssistantTurn(turn,epoch,owner='legacy',completion=null) {
     if(!turn.result_page)privateResultRenderedPage=null;
     if(!turn.scene_page)privateSceneRenderedPage=null;
     stopAssistantSpeech();
     const hasSearchResults=turn.kind==='results'||turn.kind==='open';
     const items=hasSearchResults?turn.items:[];
-    const root=$('assistant-results');root.replaceChildren();root.__assistantRenderedTurn=turn;root.__assistantRenderedEpoch=epoch;root.__assistantRenderedOwner=owner;root.__assistantRenderedTrailId=trailId;assistantState.items=items;
+    const root=$('assistant-results');root.replaceChildren();root.__assistantRenderedTurn=turn;root.__assistantRenderedEpoch=epoch;root.__assistantRenderedOwner=owner;root.__assistantRenderedTrailId=owner==='legacy'?(completion?.id??null):null;assistantState.items=items;
     const useStrip=turn.kind==='results'&&turn.version!==4&&items.length>0;
     root.classList.toggle('assistant-results--strip',useStrip);
     root.removeAttribute('tabindex');root.removeAttribute('role');root.removeAttribute('aria-label');
@@ -2706,6 +2707,14 @@
     }
     renderAssistantStoryControls(privateAssistant?.state());
     placeAssistantResults(privateSelection,{revealThumbnails:useStrip&&!turn.result_page});
+    // Measure the completed row after its results have moved into the modal.
+    if(completion?.followLatest&&!stale(epoch)&&assistantBindingCurrent(assistantState.binding)&&
+      assistantState.turnTrail.at(-1)?.id===completion.id){
+      const list=$('assistant-turn-trail-list');
+      if(assistantTrailScroller(list)!==list&&list.lastElementChild?.dataset.assistantTurnId===String(completion.id)){
+        revealAssistantTrailTail(list);
+      }
+    }
     if(turn.effect?.type==='open_asset') {
       const item=turn.items.find(candidate=>candidate.id===turn.effect.asset_id);
       if(item&&turn.kind==='open'&&!stale(epoch)&&!state.locked){if(assistantState.voiceSession.phase!=='idle')endAssistantVoice();reportAssistantOutcome(assistantState.turnReceipt,'open_requested');void openAsset(item,{sequence:turn.items,origin:'assistant'});}
@@ -2773,11 +2782,11 @@
       if(assistantState.turnAttempt!==attempt||!currentAssistantPending(pending))return;
       if(!validAssistantTurn(turn))throw new Error('Invalid assistant response');
       assistantState.pendingTurn=null;assistantState.context=turn.context;assistantState.binding=binding;
-      const trailId=rememberAssistantTurn(pending.text,turn);
+      const completion=rememberAssistantTurn(pending.text,turn);
       if(receipt.tracking==='enabled'&&receipt.status==='succeeded')assistantState.turnRequestId=requestId;
       assistantState.transcriptRequestId=null;
       showAssistantReceipt(receipt,receipt.status?assistantReceiptLabel(receipt.status):'assistantReceiptSucceeded');
-      reportAssistantOutcome(receipt,'displayed');renderAssistantTurn(turn,epoch,'legacy',trailId);clearAssistantRecoveryPointer(requestId);$('assistant-status').textContent='';
+      reportAssistantOutcome(receipt,'displayed');renderAssistantTurn(turn,epoch,'legacy',completion);clearAssistantRecoveryPointer(requestId);$('assistant-status').textContent='';
       if(Number.isSafeInteger(voiceToken)&&currentAssistantVoice(voiceToken,binding)){
         if(turn.kind==='results'&&turn.items.length>0&&turn.context&&assistantState.speech){assistantState.voiceSession.phase='speaking';syncAssistantControls();}
         else pauseAssistantVoice('assistantVoiceReview');
@@ -3148,8 +3157,8 @@
     assistantState.binding=binding;assistantState.context=envelope.result.kind==='memory_cards'?null:envelope.result.context;
     assistantState.pendingTurn=null;assistantState.turnAttempt=null;assistantState.busy=false;
     if(envelope.recovered){assistantState.turnRequestId=null;assistantState.turnReceipt=null;}
-    if(!historical)rememberAssistantTurn(question,envelope.result,envelope);
-    renderAssistantTurn(envelope.result,state.generation,'private');
+    const completion=historical?null:rememberAssistantTurn(question,envelope.result,envelope);
+    renderAssistantTurn(envelope.result,binding.generation,'private',completion);
     $('assistant-status').textContent='';$('assistant-private-status').textContent=t('assistantPrivateReady');
     $('assistant-receipt').hidden=true;
     syncAssistantControls();

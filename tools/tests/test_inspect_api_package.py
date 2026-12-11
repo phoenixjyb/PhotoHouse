@@ -16,8 +16,14 @@ class InspectApiPackageTests(unittest.TestCase):
         self.git_sha = hashlib.sha256(self.git.read_bytes()).hexdigest()
         original_builder = (tool.ROOT / 'server/scripts/build_staging_package.py').read_text()
         start = original_builder.index('FILES = (')
-        end = original_builder.index('\n\n\ndef git', start)
-        mini_builder = original_builder[:start] + "FILES = ('a.py', 'b.txt')" + original_builder[end:]
+        end = original_builder.index('\nSOURCE_BY_PACKAGE =', start)
+        # Exercise both a default source path and a mapped source outside server.
+        mini_builder = (
+            original_builder[:start]
+            + "FILES = ('a.py', 'b.txt')\n"
+            + "ROADMAP_ASSET_SOURCES = {'b.txt': 'docs/b.txt'}\n"
+            + original_builder[end:]
+        )
         self.repo = self.root / 'repo'
         self.repo.mkdir()
         (self.repo / 'server/scripts').mkdir(parents=True)
@@ -26,8 +32,9 @@ class InspectApiPackageTests(unittest.TestCase):
         (self.repo / 'server/scripts/build_staging_package.py').write_bytes(mini_builder.encode())
         (self.repo / 'server/.env').write_text('SYNTHETIC_NOT_A_SECRET=yes\n')
         (self.repo / 'server/a.py').write_text('SAFE = True\n')
-        (self.repo / 'server/b.txt').write_text('source only\n')
-        for args in (['init', '-q'], ['config', 'core.autocrlf', 'false'], ['add', 'server'], ['-c', 'user.name=Synthetic', '-c', 'user.email=synthetic@example.test', 'commit', '-qm', 'fixture']):
+        (self.repo / 'docs').mkdir()
+        (self.repo / 'docs/b.txt').write_bytes(b'source only\n')
+        for args in (['init', '-q'], ['config', 'core.autocrlf', 'false'], ['add', 'server', 'docs'], ['-c', 'user.name=Synthetic', '-c', 'user.email=synthetic@example.test', 'commit', '-qm', 'fixture']):
             subprocess.run(['git', *args], cwd=self.repo, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=self.repo, text=True).strip()
         s = importlib.util.spec_from_file_location('test_package_builder', self.repo / 'server/scripts/build_staging_package.py')
@@ -67,6 +74,9 @@ class InspectApiPackageTests(unittest.TestCase):
         self.assertEqual(r['zip_sha256'], self.digest)
         self.assertEqual(set(self.root.rglob('*')), before)
         self.assertEqual(self.archive.read_bytes(), self.raw)
+        with zipfile.ZipFile(self.archive) as archive:
+            self.assertEqual(archive.namelist(), ['a.py', 'b.txt', 'manifest.json'])
+            self.assertEqual(archive.read('b.txt'), b'source only\n')
         for key in ('extracted', 'packaged_code_executed', 'database_opened', 'models_called', 'services_changed', 'published', 'private_configuration_included', 'dependencies_included'):
             self.assertIs(r[key], False)
 
@@ -93,6 +103,7 @@ class InspectApiPackageTests(unittest.TestCase):
 
     def test_dirty_worktree_does_not_replace_committed_source(self):
         (self.repo / 'server/a.py').write_text('UNREVIEWED = True\n')
+        (self.repo / 'docs/b.txt').write_text('unreviewed mapped source\n')
         self.assertEqual(self.inspect()['status'], 'verified')
 
     def test_invalid_full_identity_refused(self):

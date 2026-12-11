@@ -62,7 +62,7 @@ class StoryChapterDictationStoreTest {
         assertNull(helper.open())
         current = editor(scopeId = -1)
         assertNull(helper.open())
-        current = editor(chapterId = "chapter-7")
+        current = editor(chapterId = "chapter-13")
         assertNull(helper.open())
         current = editor(chapterAssetIds = listOf("101", "101"))
         assertNull(helper.open())
@@ -74,7 +74,7 @@ class StoryChapterDictationStoreTest {
         assertNull(helper.open())
         assertEquals(0, api.capabilityRequests)
 
-        current = editor(savedStoryId = savedId, savedStoryRevision = 4)
+        current = editor(savedStoryId = savedId, savedStoryRevision = 4, chapterId = "chapter-12")
         val store = helper.open()
         assertNotNull(store)
         assertSame(store, helper.state.value)
