@@ -41063,6 +41063,21 @@
       ],
       "runtime_changed": false,
       "notes": "Exercise the existing 48-frame story limit using 53 generated same-day assets. Retain exact mixed-media/filter and 20/20/13 cursor assertions, draft preservation and six unselected-candidate refusals at full capacity. Keep the separate assistant selection contract unchanged."
+    },
+    {
+      "feature": "locale-base-capability-denial-fixture-ordering",
+      "source_commit": "b1b0377328a21fb59007e28358fef9d3569c00f6",
+      "imported_source_commit": "a8632d49331ce10aac06bf5ff657562adce830fe",
+      "files": [
+        {
+          "path": "server/tests/security/test_assistant_locale_resume_browser.cjs",
+          "before_sha256": "e4b480895fba01c76dadadece4a635f56fe86c13430f7a4aa03704cb40ef52f9",
+          "sha256": "b5e3a860c64e2f4be8b3b75ab756043c7996f2c4ff280afddfdb709b7cb689a6"
+        }
+      ],
+      "runtime_changed": false,
+      "authorization_changed": false,
+      "notes": "Await the existing base-capability 403 revocation and sign-in transition before checking cleared private thread, draft and history. Assert hidden library and closed modal rather than racing a navigation click after denial. Preserve fresh-authorized locale resume and optional-probe policy."
     }
   ]
 }
