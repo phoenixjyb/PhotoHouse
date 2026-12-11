@@ -414,6 +414,8 @@ class SearchRefinementTests(unittest.TestCase):
             ('Could you narrow it to October?', {**PREVIOUS, 'date': month}),
             ('Please narrow the results to the videos from October?',
              {**PREVIOUS, 'date': month, 'media': ['video']}),
+            ('Can we narrow it to videos from October?',
+             {**PREVIOUS, 'date': month, 'media': ['video']}),
             ('Narrow the search to videos of Sample Adult',
              {**PREVIOUS, 'media': ['video'], 'people': {'ids': ['302'], 'match': 'any'}}),
         )
@@ -424,6 +426,21 @@ class SearchRefinementTests(unittest.TestCase):
                 self.assertEqual(result.status, 'ready', result)
                 self.assertEqual(result.filters, filters)
                 self.assertEqual(plan(words, previous=None).reason, 'refine_without_context')
+
+    def test_spoken_chinese_video_refinement_keeps_unmentioned_filters(self):
+        expected = {**PREVIOUS, 'media': ['video'],
+                    'date': {'from': '2032-10-01', 'to': '2032-10-31'}}
+        for words in ('请只看十月的视频', '麻烦只看十月的视频', '小贾，麻烦只看十月的视频',
+                      '能不能只看十月的视频', '可以只看十月的视频吗', '那只看十月的视频'):
+            with self.subTest(words=words):
+                self.assertEqual(query_mode(words), 'refine')
+                result = plan(words)
+                self.assertEqual(result.status, 'ready', result)
+                self.assertEqual(result.filters, expected)
+                self.assertEqual(plan(words, previous=None).reason, 'refine_without_context')
+        negative = plan('麻烦只看十月的视频，不要屏幕截图')
+        self.assertEqual(negative.status, 'clarification')
+        self.assertEqual(negative.reason, 'unsupported_negation')
 
     def test_media_only_refinement_stays_closed_around_negation_quotes_and_residue(self):
         for words in ('videos only without a hat', 'only videos with an unknown scene',

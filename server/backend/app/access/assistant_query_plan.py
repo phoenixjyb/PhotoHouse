@@ -54,8 +54,12 @@ _ZH_SINGLE_PHOTO_ARTICLE = re.compile(
     r'(?<![0-9零〇一二三四五六七八九十百千万两])(?:一|1)\s*张\s*(?=照片|图片|相片)')
 _MEDIA_ONLY_EN = r'(?:videos?|movies?|photos?|photographs?|pictures?|images?)'
 _NARROW_REFINEMENT_OPEN = (
-    r'(?:(?:please|(?:can|could|would)\s+you)\s+)?'
+    r'(?:(?:please|(?:can|could|would)\s+(?:you|we))\s+)?'
     r'narrow\s+(?:it|the\s+(?:search|results))\s+to\s+(?:the\s+)?'
+)
+_ZH_ONLY_REFINEMENT_OPEN = (
+    r'(?:小贾[\s,，。!！]+)?(?:那么?\s*[,，]?\s*)?'
+    r'(?:(?:请|麻烦|能不能|可以)(?:你)?\s*)?只看'
 )
 _MEDIA_ONLY_REFINEMENT = re.compile(
     rf'^(?:'
@@ -81,7 +85,7 @@ _SEARCH_OPEN = re.compile(
     r'(?:(?:请)?(?:我想看看|我想看|我想找|想找|想看|还有没有|有没有))'
     r')', re.I)
 _REFINE_OPEN = re.compile(
-    rf'^(?:{_NARROW_REFINEMENT_OPEN}|只看|只要|筛选|再找|再看看|再看|缩小|换成|改成|那么|那|'
+    rf'^(?:{_NARROW_REFINEMENT_OPEN}|{_ZH_ONLY_REFINEMENT_OPEN}|只要|筛选|再找|再看看|再看|缩小|换成|改成|那么|那|'
     r'refine(?a:\b)|only(?a:\b)|filter(?a:\b)|just(?a:\b)|what about(?a:\b)|how about(?a:\b)|same but(?a:\b)|make it(?a:\b))', re.I)
 _KEEP_PEOPLE_DIRECTIVE = re.compile(
     r'(?:不要(?:改变|更改|变更)|保留)人物(?:条件|筛选)|'

@@ -40761,6 +40761,134 @@
         }
       ],
       "notes": "Retry the exact KDF claim release once on a coded SQLite busy failure, retaining durable offline recovery for stranded claims."
+    },
+    {
+      "feature": "family-thumbnail-rust-batch-source-record",
+      "source_commit": "221ce5ef2689377bb7e9fa8f9916d93e08c2236c",
+      "files": [
+        {
+          "path": "rust/family-thumbnail/Cargo.lock",
+          "before_sha256": null,
+          "sha256": "8451b5c944e344c51322ef1dcbba8d16e48281495739dd3d5f1ba43c80bc4e04"
+        },
+        {
+          "path": "rust/family-thumbnail/Cargo.toml",
+          "before_sha256": null,
+          "sha256": "ea131662e146ec7a41168bae1110cb8e529a28bafa801b9735ecee88b08cb571"
+        },
+        {
+          "path": "rust/family-thumbnail/README.md",
+          "before_sha256": null,
+          "sha256": "7c9e6c007b02c327436c113abf7068750044c220da552b9dd2bda666d5f72413"
+        },
+        {
+          "path": "rust/family-thumbnail/src/main.rs",
+          "before_sha256": null,
+          "sha256": "6158c0066050de580a281a38e9e17089ab70352b9cd7204756c5b27b0c690692"
+        },
+        {
+          "path": "server/scripts/bounded_windows_job.py",
+          "before_sha256": "b95812955088103302d70076168f9ed7490a8f04147f0496a8acb97226da708b",
+          "sha256": "9a1317bfb132da07126d5cb3de9c71f124f795ba5da5fb0e944f82118d35952c"
+        },
+        {
+          "path": "server/scripts/run_approved_cpu_worker.py",
+          "before_sha256": "5a5f71089ff51236399d60d599db814e31d766b9992817826a843ca1b2724a86",
+          "sha256": "e9ff267ccff21b208b6ee0eecaf663da9b0f2f14807175d608c2a99301bb4c9d"
+        },
+        {
+          "path": "server/scripts/run_family_thumbnail_batch.py",
+          "before_sha256": null,
+          "sha256": "9847d51699df3911476e8e2890b7433649af0deef25fa7295ca45ca22b313da3"
+        },
+        {
+          "path": "server/tests/security/test_bounded_windows_job.py",
+          "before_sha256": "be6ae8d68e1250e8936d13cf31205df5535f216b848a234a44d599024283ee25",
+          "sha256": "077a5bfc5d8439e9f5b27393d69e634050789d6d695b063613116bdcfe7ab66f"
+        },
+        {
+          "path": "server/tests/security/test_family_thumbnail_batch.py",
+          "before_sha256": null,
+          "sha256": "55091f2b73be967a7753aa1a9372e2182f16a5bada5cc40560d696a95ca3e42a"
+        },
+        {
+          "path": "third_party/licenses/family-thumbnail-rust.md",
+          "before_sha256": null,
+          "sha256": "da2eccac20b6498cb18d6b28ec9a6bd639fe6b21d0ffb2a8aec1b51f6d069dfb"
+        }
+      ],
+      "routes_added": false,
+      "schema_changed": false,
+      "production_activation_changed": false,
+      "notes": "Reconcile the original implementation transitions from PR #158; this ledger record changes no runtime setting."
+    },
+    {
+      "feature": "family-thumbnail-rust-isolated-launch-source-record",
+      "source_commit": "f7f0b67251cbcce8fe4b5dac6ab62270124927a9",
+      "files": [
+        {
+          "path": "server/scripts/run_approved_cpu_worker.py",
+          "before_sha256": "e9ff267ccff21b208b6ee0eecaf663da9b0f2f14807175d608c2a99301bb4c9d",
+          "sha256": "2450718d674edc38a40d77358ffd268ea959642f92608e08498ec3501723a425"
+        },
+        {
+          "path": "server/scripts/run_family_thumbnail_batch.py",
+          "before_sha256": "9847d51699df3911476e8e2890b7433649af0deef25fa7295ca45ca22b313da3",
+          "sha256": "9558102fb4a0046afaf14ab2c6e2022298a12ba04a40b0277cddca028bb16d56"
+        },
+        {
+          "path": "server/tests/security/test_family_thumbnail_batch.py",
+          "before_sha256": "55091f2b73be967a7753aa1a9372e2182f16a5bada5cc40560d696a95ca3e42a",
+          "sha256": "356c6ce534c7719aeb9c04d5dfaeee85d2adfd909863d9028845300ceb4c7266"
+        }
+      ],
+      "routes_added": false,
+      "schema_changed": false,
+      "production_activation_changed": false,
+      "notes": "Reconcile the original implementation transitions from PR #158; this ledger record changes no runtime setting."
+    },
+    {
+      "feature": "jude-polite-bilingual-refinement-openings",
+      "source_commit": "da74adb7cf43bf29eacf965b2b276adcad187daf",
+      "base_commit": "ac49d6a2d28dd52e7a095ae78503f9c6c7a4108f",
+      "files": [
+        {
+          "path": "docs/product-roadmap/data.js",
+          "before_sha256": "228d62b1bd239f0f28b80e00e5e5e54f8526f50fb84232d92a925a3835ddf0ff",
+          "source_sha256": "0f09a2c64c46356bedc002b0730dea49140d9eed4ab0fd1b31a5f4aec94876c7",
+          "candidate_sha256": "1e750e3e6dcf6698f43f74270adb2aad653c157457c9f37954e7e9b44bda043d",
+          "transformation": "Apply the source patch while retaining the current main roadmap content."
+        },
+        {
+          "path": "docs/product-roadmap/roadmap.md",
+          "before_sha256": "11f0e4b329a8c2c5e95c7e301c065e10491bbe9cb45f3c87b2ef2cf1afa0a9a9",
+          "source_sha256": "ba33193d8d86df07a5621c85ffd13b7b74b105fef474c25a6c51305f27a15fe1",
+          "candidate_sha256": "d32549fcac0fdd1398a78128e57d4a568feb3ebbf6ae4b06679b459721d455cd",
+          "transformation": "Apply the source patch while retaining the current main roadmap content."
+        },
+        {
+          "path": "server/backend/app/access/assistant_query_plan.py",
+          "before_sha256": "d090b59c8dbad8f1d55bc858635aac3672a01402bbb135ef250d3b1686bb6ba1",
+          "source_sha256": "4d85a050fa5df3089bd9c6a51d2bbeaafc4213b483f0699898c8f90120df6589",
+          "candidate_sha256": "4d85a050fa5df3089bd9c6a51d2bbeaafc4213b483f0699898c8f90120df6589"
+        },
+        {
+          "path": "server/tests/security/test_assistant_workspace_turn_http.py",
+          "before_sha256": "ffdb39879f44a23406862e8801938ce9f727a928cc58dedd5102cbb6da19d786",
+          "source_sha256": "f863f67baf3fd54664a3b4be905e05fd278c3f5697c056a2f320d69e262caa3e",
+          "candidate_sha256": "f863f67baf3fd54664a3b4be905e05fd278c3f5697c056a2f320d69e262caa3e"
+        },
+        {
+          "path": "server/tests/security/test_search_refinement.py",
+          "before_sha256": "a6d2d32b9e0667405fe70bdd53434445b45dd8aaf774047ec06a246c18a94fbc",
+          "source_sha256": "6371425ef437177ee4057904cf2244ec352e14867a0d081fc327ea2bcd072240",
+          "candidate_sha256": "6371425ef437177ee4057904cf2244ec352e14867a0d081fc327ea2bcd072240"
+        }
+      ],
+      "routes_added": false,
+      "schema_changed": false,
+      "production_activation_changed": false,
+      "notes": "Apply the existing polite Chinese and English refinement patch to current main, preserving unmentioned filters and unsupported-condition refusals. Retain current main roadmap content."
     }
   ]
 }
