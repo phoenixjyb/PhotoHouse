@@ -260,6 +260,24 @@ class LibraryPhotoStacksTests(unittest.TestCase):
         scans=[q for q in self.f.trace if q.startswith('WITH live(')]
         self.assertEqual(len(scans),1)
 
+    def test_uploaded_member_provenance_change_invalidates_the_saved_group(self):
+        with self.f.connection() as db:
+            db.executemany("""INSERT INTO access_uploads
+                (asset_id,account_id,incoming_label,batch,original_name,sha256,bytes,state,created_at)
+                VALUES (?,?,'fixture','same-import','fixture.jpg',?,100,'assigned',?)""",
+                ((asset_id, self.f.member_id, hashlib.sha256(str(asset_id).encode()).hexdigest(), self.f.now)
+                 for asset_id in (101, 102)))
+            db.commit()
+        self.build(self.built['index_revision'])
+        self.assertEqual(len(self.get().json()['photo_stacks']['groups']), 1)
+
+        with self.f.connection() as db:
+            db.execute("UPDATE access_uploads SET batch='other-import' WHERE asset_id=102")
+            db.commit()
+        latest = self.get().json()
+        self.assertEqual(latest['photo_stacks']['groups'], [])
+        self.assertEqual([item['id'] for item in latest['items']], ['102', '101'])
+
     def test_index_builder_refuses_bound_primary_without_current_deletion_history(self):
         from app.access.runtime import AccessConnection
         with self.f.connection() as db:

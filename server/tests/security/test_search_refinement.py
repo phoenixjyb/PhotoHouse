@@ -26,6 +26,29 @@ def plan(words, previous=PREVIOUS, **kwargs):
 
 
 class SearchRefinementTests(unittest.TestCase):
+    def test_same_dates_media_followup_preserves_every_other_filter(self):
+        for words, media in (
+                ('Same dates, just videos', 'video'),
+                ('Keep the same date range, only photos.', 'image'),
+                ('同样的日期，只看视频', 'video'),
+                ('保留日期范围，只看照片。', 'image')):
+            with self.subTest(words=words):
+                self.assertEqual(query_mode(words), 'refine')
+                result = plan(words)
+                self.assertEqual(result.status, 'ready')
+                self.assertEqual(result.filters, {**PREVIOUS, 'media': [media]})
+        words = 'same dates, just videos'
+        no_date = {key: value for key, value in PREVIOUS.items() if key != 'date'}
+        result = plan(words, previous=no_date)
+        self.assertEqual(result.reason, 'date_context_unavailable')
+        self.assertEqual(result.filters, no_date)
+        self.assertEqual(plan(words, previous=None).reason, 'refine_without_context')
+        self.assertNotEqual(plan(words + ' then share them').status, 'ready')
+        entities = {**resolved_entities(words), 'labels': ['same dates']}
+        result = plan_query(words, now=NOW, entities=entities, previous_filters=PREVIOUS, refine=True)
+        self.assertEqual(result.reason, 'ambiguous_entities')
+        self.assertEqual(result.filters, PREVIOUS)
+
     def people_answer(self, words, *, previous=PREVIOUS, entities=None):
         return plan_people_answer(words, now=NOW,
                                   entities=resolved_entities(words) if entities is None else entities,
@@ -829,6 +852,19 @@ class SearchRefinementHttpTests(unittest.TestCase):
         self.assertEqual(refused['kind'], 'clarification', refused)
         self.assertIn('does not occur', refused['reply'])
         self.assertEqual(refused['context'], leap_day['context'])
+
+    def test_same_dates_media_followup_returns_only_the_authorized_video_in_range(self):
+        self.fixture.mutate("UPDATE assets SET taken_at='2032-09-02' WHERE id=102")
+        from phone_discovery_fixture import NOW, reviewed
+        from app.access.service import AccessService
+        with self.fixture.connection() as db:
+            self.fixture.install(reviewed(AccessService(db, clock=lambda: NOW)))
+        initial = self.fixture.turn('find photos in September 2032').json()
+        self.assertEqual([item['id'] for item in initial['items']], ['103', '101'])
+        refined = self.fixture.turn('同样的日期，只看视频', context=initial['context']).json()
+        self.assertEqual(refined['kind'], 'results', refined)
+        self.assertEqual(refined['filters'], {**initial['filters'], 'media': ['video']})
+        self.assertEqual([item['id'] for item in refined['items']], ['102'])
 
     def test_explicit_date_removal_can_include_video_with_missing_capture_date(self):
         initial = self.fixture.turn('find videos in September 2032').json()

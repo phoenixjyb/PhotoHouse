@@ -186,18 +186,21 @@ class AssistantSearchReads(d.DiscoveryReads):
         return assets, rows, facets, coverage
 
     def _content_match(self, row, filters):
-        if (('text' in filters or 'descriptive' in filters)
-                and self._text_projection_required is not True):
+        has_text_filter = 'text' in filters or 'descriptive' in filters
+        if has_text_filter and self._text_projection_required is not True:
             # A wrongly configured internal reader must not silently drop a
             # lexical condition or turn it into a broad semantic search.
             raise d.DiscoveryUnavailable()
-        if row and ('text' in filters or 'descriptive' in filters) and '_normalized_sources' not in row:
+        if row and has_text_filter and '_normalized_sources' not in row:
             row['_normalized_sources'] = search_text.normalize_sources(row['text_sources'], self._check)
-        text_match, text_reasons, text_quality = search_text.match_text(
-            {'text_sources': row.get('_normalized_sources', ())} if row else {}, filters, self._check,
-            query_cache=self._text_query_cache)
-        if not text_match:
-            return False, []
+        text_reasons = []
+        text_quality = (0, 0, 0, 0)
+        if 'text' in filters:
+            text_match, text_reasons, text_quality = search_text.match_text(
+                {'text_sources': row.get('_normalized_sources', ())} if row else {}, filters, self._check,
+                query_cache=self._text_query_cache)
+            if not text_match:
+                return False, []
         description_match = True
         description_reasons = []
         description_quality = (0, 0, 0)
@@ -226,14 +229,14 @@ class AssistantSearchReads(d.DiscoveryReads):
                         break
                     if reason not in reasons:
                         reasons.append(reason)
-            if row:
-                # With no descriptive filter retain the existing quality shape,
-                # including its all-zero default for assets outside the index.
+            if row and has_text_filter:
+                # Literal-only searches keep the existing four-part quality key.
                 self._quality_by_id[row['_asset_id']] = (
                     (*description_quality, *text_quality) if 'descriptive' in filters else text_quality)
             return True, reasons[:search_description.MAX_MATCH_REASONS]
         if row:
-            self._quality_by_id[row['_asset_id']] = text_quality
+            if has_text_filter:
+                self._quality_by_id[row['_asset_id']] = text_quality
             for person in sorted(row['people'] & set(filters.get('people', {}).get('ids', ())), key=int):
                 reasons.append({'source': 'reviewed_person', 'source_id': person})
             if 'date' in filters:
@@ -242,7 +245,8 @@ class AssistantSearchReads(d.DiscoveryReads):
 
     def _rank(self, found):
         self._check()
-        result = search_text.rank_results(found, self._quality_by_id, self._check)
+        # Structured matches already arrive in descending asset-ID order.
+        result = search_text.rank_results(found, self._quality_by_id, self._check) if self._quality_by_id else found
         self._check()
         return result
 

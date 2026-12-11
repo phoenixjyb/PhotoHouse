@@ -1175,6 +1175,7 @@
     $('assistant-voice-session').hidden=!assistantState.transcribe;
     $('assistant-workspace-footer').hidden=$('assistant-workspace-dialog').open&&(sessionOwnsVoice||$('assistant-form').hidden||$('assistant-scene').open&&!$('assistant-scene').hidden);
     $('assistant-voice-start').hidden=session.phase!=='idle';$('assistant-voice-pause').hidden=!active;$('assistant-voice-resume').hidden=!paused;$('assistant-voice-end').hidden=!(active||paused);
+    $('assistant-voice-skip').hidden=!skippableAssistantReply();
     $('assistant-voice-start').disabled=blockedForVoice||!assistantState.transcribe||!assistantState.speech||document.hidden||sessionCaptureBusy()||state.locked;$('assistant-voice-pause').disabled=state.locked;$('assistant-voice-resume').disabled=blockedForVoice||!assistantState.transcribe||!assistantState.speech||document.hidden||!assistantVoiceBindingCurrent()||sessionCaptureBusy()||!!assistantState.pendingTurn||assistantRecoveryPending();$('assistant-voice-end').disabled=false;
     if(voicePage)$('assistant-voice-start').setAttribute('aria-description',t('assistantVoicePageHelp'));
     else $('assistant-voice-start').removeAttribute('aria-description');
@@ -1219,6 +1220,28 @@
   function sameAssistantVoiceBinding(left,right){return !!left&&!!right&&left.account===right.account&&left.library===right.library&&left.generation===right.generation;}
   function assistantVoiceBindingCurrent(){const session=assistantState.voiceSession;return !!session.binding&&assistantBindingCurrent(session.binding)&&sameAssistantVoiceBinding(session.binding,assistantVoiceBinding());}
   function currentAssistantVoice(token,binding=assistantState.voiceSession.binding){const session=assistantState.voiceSession;return session.generation===token&&session.phase!=='idle'&&assistantBindingCurrent(binding)&&sameAssistantVoiceBinding(binding,session.binding);}
+  words.en.assistantVoiceSkip='Skip reply and speak';
+  words.zh.assistantVoiceSkip='跳过播报，继续说';
+  function skippableAssistantReply(){
+    const voice=assistantState.voicePlayback,playback=assistantState.activePlayback;
+    const preparing=!!voice?.controller&&voice.controller===assistantState.speechController;
+    const speaking=playback?.owner===voice&&playback?.playConfirmed===true;
+    return voice&&(preparing||speaking)&&
+      assistantState.voiceSession.phase==='speaking'&&!document.hidden&&
+      currentAssistantVoice(voice.token,voice.binding)&&
+      (!voice.privateReply||['results','clarification'].includes(voice.privateKind))?voice:null;
+  }
+  function skipAssistantReply(){
+    const voice=skippableAssistantReply();
+    if(!voice)return;
+    const restoreFocus=document.activeElement===$('assistant-voice-skip');
+    const session=assistantState.voiceSession,token=++session.generation;
+    stopAssistantSpeech();
+    if(!currentAssistantVoice(token,voice.binding))return;
+    session.phase='listening';syncAssistantControls();
+    if(restoreFocus)$('assistant-voice-pause').focus({preventScroll:true});
+    void captureAssistantVoice(token,voice.binding);
+  }
   function pauseAssistantVoice(reason='assistantVoiceReview'){
     const session=assistantState.voiceSession;if(session.phase==='idle'||session.phase==='paused')return;
     if(assistantState.voicePendingText!==null&&assistantBindingCurrent(session.binding)&&sameAssistantVoiceBinding(session.binding,assistantVoiceBinding())&&assistantState.voicePendingStatusKey==='assistantVoiceWorking'){
@@ -1322,7 +1345,16 @@
     if(assistantRestoreGate||!currentAssistantVoice(token,binding)||!assistantState.transcribe||!assistantState.speech||document.hidden||sessionCaptureBusy())return;
     const attempt={binding,completed:false,controller:new AbortController(),voiceToken:token};assistantState.captureAttempt=attempt;assistantState.captureStarting=true;syncAssistantControls();
     try{
-      const capture=await annotationCapture((file,finishedCapture)=>{if(!currentAssistantCapture(attempt)||!currentAssistantVoice(token,binding)){void finishedCapture.stop(false);return;}attempt.completed=true;if(assistantState.capture===finishedCapture)assistantState.capture=null;if(annotationState.capture===finishedCapture)annotationState.capture=null;assistantState.captureAttempt=null;assistantState.captureStarting=false;assistantState.voiceSession.phase='transcribing';syncAssistantControls();void transcribeAssistantRecording(file,binding,token);},30,{isCurrent:()=>currentAssistantCapture(attempt)&&currentAssistantVoice(token,binding),signal:attempt.controller.signal,completedReadingOwner:assistantState.voiceReading,endpointDetectorFactory:rate=>assistantEndpointDetector(rate),onEndpoint:status=>{
+      const capture=await annotationCapture((file,finishedCapture)=>{
+        if(!currentAssistantCapture(attempt)||!currentAssistantVoice(token,binding)){void finishedCapture.stop(false);return;}
+        attempt.completed=true;
+        if(assistantState.capture===finishedCapture)assistantState.capture=null;
+        if(annotationState.capture===finishedCapture)annotationState.capture=null;
+        assistantState.captureAttempt=null;assistantState.captureStarting=false;
+        $('assistant-mic').setAttribute('aria-pressed','false');$('assistant-stop').hidden=true;
+        assistantState.voiceSession.phase='transcribing';syncAssistantControls();
+        void transcribeAssistantRecording(file,binding,token);
+      },30,{isCurrent:()=>currentAssistantCapture(attempt)&&currentAssistantVoice(token,binding),signal:attempt.controller.signal,completedReadingOwner:assistantState.voiceReading,endpointDetectorFactory:rate=>assistantEndpointDetector(rate),onEndpoint:status=>{
         if(!currentAssistantVoice(token,binding))return;if(status==='NO_SPEECH')pauseAssistantVoice('assistantVoiceNoSpeech');else if(status==='TOO_SHORT')pauseAssistantVoice('assistantVoiceTooShort');else if(status==='LIMIT')pauseAssistantVoice('assistantVoiceLimit');
       }});
       if(!currentAssistantCapture(attempt)||!currentAssistantVoice(token,binding)){void capture.stop(false);return;}if(capture.stopped)return;assistantState.capture=capture;annotationState.capture=capture;$('assistant-mic').setAttribute('aria-pressed','true');$('assistant-stop').hidden=false;$('assistant-recording-cancel').hidden=true;$('assistant-status').textContent=t('assistantRecording');
@@ -1638,16 +1670,21 @@
     if(owned&&assistantState.voicePlayback||manual&&assistantState.manualPlayback)return;
     if(!assistantState.speech||assistantState.pendingTurn||assistantState.busy||assistantState.transcribing||assistantState.capture||!binding||(!privateReply&&!context)||assistantState.speechController||!audio.paused||stale(binding.generation)||state.library!==binding.library||state.profile?.account_id!==binding.account)return;
     if(privateReply&&privateState.speechReplyBytes>600){$('assistant-status').textContent=t('assistantReplyTooLong');if(Number.isSafeInteger(voiceToken)&&currentAssistantVoice(voiceToken,binding))pauseAssistantVoice('assistantVoiceReview');return;}
+    if(owned)assistantState.voicePlayback=owned;
     if(manual){assistantState.manualPlayback=manual;$('assistant-play').disabled=true;$('assistant-speech-stop').hidden=false;}
     let requestController=null,playback=null;
+    const currentSpeech=()=>requestController!==null&&!requestController.signal.aborted&&assistantBindingCurrent(binding)&&
+      (owned?assistantState.voicePlayback===owned&&currentAssistantVoice(owned.token,binding):assistantState.manualPlayback===manual);
     const releaseManual=()=>{if(!manual||assistantState.manualPlayback!==manual)return;manual.player.removeEventListener('ended',manual.onEnded);manual.player.removeEventListener('error',manual.onError);manual.player.pause();manual.player.removeAttribute('src');manual.player.load();if(manual.url)URL.revokeObjectURL(manual.url);assistantState.manualPlayback=null;$('assistant-speech-stop').hidden=true;$('assistant-play').disabled=false;syncAssistantControls();};
     try {
       // Manual playback gets a fresh synthesis receipt and player for every attempt.
       if(privateReply||owned||manual){
-        const controller=requestController=new AbortController();assistantState.speechController=controller;state.controllers.add(controller);syncAssistantControls();
+        const controller=requestController=new AbortController();
+        if(owned)owned.controller=controller;
+        assistantState.speechController=controller;state.controllers.add(controller);syncAssistantControls();
         if(privateReply){
           const blob=await privateAssistant.speakReply({signal:controller.signal});
-          if(controller.signal.aborted||stale(binding.generation)||state.library!==binding.library||state.profile?.account_id!==binding.account||Number.isSafeInteger(voiceToken)&&!currentAssistantVoice(voiceToken,binding)||manual&&assistantState.manualPlayback!==manual||!privateAssistant.state().speechReady)throw new DOMException('Stale speech','AbortError');
+          if(!currentSpeech()||!privateAssistant.state().speechReady)throw new DOMException('Stale speech','AbortError');
           const speechReceipt=assistantState.receipt?.operation==='speech'?assistantState.receipt:null;
           if(owned)owned.receipt=speechReceipt;else assistantState.speechPlaybackReceipt=speechReceipt;
           const url=URL.createObjectURL(blob);if(owned){owned.url=url;audio.src=url;}else{manual.url=url;audio.src=url;}
@@ -1655,16 +1692,15 @@
           const requestId=assistantRequestId();const receipt={id:requestId,operation:'speech',tracking:'unknown',status:null,binding:{...binding}};assistantState.receipt=receipt;showAssistantReceipt(receipt,'assistantReceiptUnknown');
           const headers={'Accept':'audio/wav','Content-Type':'application/json','X-PhotoHouse-Request-Id':requestId};if(assistantState.turnRequestId)headers['X-PhotoHouse-Parent-Request-Id']=assistantState.turnRequestId;if(state.csrf)headers['X-CSRF-Token']=state.csrf;
           const response=await fetch('/assistant/v1/speech',{method:'POST',headers,body:JSON.stringify({library_id:binding.library,context,language:state.language==='zh'?'zh':'en'}),credentials:'same-origin',cache:'no-store',redirect:'error',signal:controller.signal});
-          if(manual&&(controller.signal.aborted||assistantState.manualPlayback!==manual||!assistantBindingCurrent(binding)))throw new DOMException('Stale request','AbortError');
+          if(!currentSpeech())throw new DOMException('Stale request','AbortError');
           recordAssistantResponse(response,receipt);
           if(owned)owned.receipt=receipt;else assistantState.speechPlaybackReceipt=receipt;
-          if(stale(binding.generation)||state.library!==binding.library||state.profile?.account_id!==binding.account||manual&&assistantState.manualPlayback!==manual)throw new DOMException('Stale request','AbortError');
           if(!response.ok){const error=new Error('Speech request failed');error.status=response.status;throw error;}
           if((response.headers.get('Content-Type')||'').split(';')[0].trim().toLowerCase()!=='audio/wav')throw new Error('Invalid speech audio');
           const blob=await response.blob();if(blob.size<44||blob.size>2*1024*1024)throw new Error('Invalid speech audio');
           const signature=new Uint8Array(await blob.slice(0,12).arrayBuffer());
           if(String.fromCharCode(...signature.slice(0,4))!=='RIFF'||String.fromCharCode(...signature.slice(8,12))!=='WAVE')throw new Error('Invalid speech audio');
-          if(stale(binding.generation)||state.library!==binding.library||state.profile?.account_id!==binding.account||manual&&assistantState.manualPlayback!==manual)throw new DOMException('Stale request','AbortError');
+          if(!currentSpeech())throw new DOMException('Stale request','AbortError');
           const url=URL.createObjectURL(blob);if(owned){owned.url=url;audio.src=url;}else{manual.url=url;audio.src=url;}
         }
         state.controllers.delete(controller);if(assistantState.speechController===controller)assistantState.speechController=null;
@@ -1672,7 +1708,7 @@
       playback={receipt:owned?.receipt||assistantState.speechPlaybackReceipt||assistantState.receipt,binding:{...binding},requestId:(owned?.receipt||assistantState.speechPlaybackReceipt||assistantState.receipt)?.id,player:audio,started:false,outcomeSent:false,owner:owned||manual};
       if(owned){owned.playback=playback;owned.onEnded=()=>{if(assistantState.voicePlayback!==owned||assistantState.activePlayback!==playback)return;reportAssistantPlaybackOutcome(playback,'completed');assistantState.activePlayback=null;assistantState.voicePlayback=null;owned.player.removeEventListener('ended',owned.onEnded);owned.player.removeEventListener('error',owned.onError);owned.player.pause();owned.player.removeAttribute('src');owned.player.load();if(owned.url)URL.revokeObjectURL(owned.url);const session=assistantState.voiceSession;if(session.generation===owned.token&&sameAssistantVoiceBinding(session.binding,owned.binding)&&session.phase==='speaking'&&currentAssistantVoice(owned.token,owned.binding)){if(owned.privateReply&&owned.privateKind==='unsupported')pauseAssistantVoice('assistantVoiceReview');else{session.phase='listening';syncAssistantControls();void captureAssistantVoice(owned.token,owned.binding);}}};
         owned.onError=()=>{if(assistantState.voicePlayback===owned&&assistantState.activePlayback===playback&&currentAssistantVoice(owned.token,owned.binding)){reportAssistantPlaybackOutcome(playback,'failed');pauseAssistantVoice('assistantVoiceError');}};
-        assistantState.voicePlayback=owned;audio.addEventListener('ended',owned.onEnded);audio.addEventListener('error',owned.onError);
+        audio.addEventListener('ended',owned.onEnded);audio.addEventListener('error',owned.onError);
       }else{manual.playback=playback;manual.onEnded=()=>{if(assistantState.manualPlayback!==manual||assistantState.activePlayback!==playback)return;reportAssistantPlaybackOutcome(playback,'completed');assistantState.activePlayback=null;releaseManual();};manual.onError=()=>{if(assistantState.manualPlayback!==manual||assistantState.activePlayback!==playback)return;reportAssistantPlaybackOutcome(playback,'failed');assistantState.activePlayback=null;releaseManual();};audio.addEventListener('ended',manual.onEnded);audio.addEventListener('error',manual.onError);}
       playback.started=true;assistantState.activePlayback=playback;
       audio.playbackRate=privateState?.preferences?.voice_pace==='slow' ? 0.85 : 1;
@@ -1686,6 +1722,7 @@
       const manualAttemptCurrent=!manual||assistantState.manualPlayback===manual&&assistantBindingCurrent(binding);
       if(manual)releaseManual();
       if(!manualAttemptCurrent)return;
+      if(owned&&!currentAssistantVoice(owned.token,owned.binding))return;
       if(error.name==='AbortError'){if(Number.isSafeInteger(voiceToken)&&currentAssistantVoice(voiceToken,binding))pauseAssistantVoice('assistantVoiceError');return;}
       if(assistantState.receipt?.operation==='speech'&&!assistantState.receipt.status)showAssistantReceipt(assistantState.receipt,assistantState.receipt.tracking==='disabled'?'assistantReceiptDisabled':'assistantReceiptUnknown');
       $('assistant-status').textContent=error.status?t(assistantErrorKey(error)):t('assistantSpeechError');
@@ -6391,6 +6428,7 @@
     event.preventDefault();$('assistant-form').requestSubmit($('assistant-send'));
   });
   $('assistant-voice-start').addEventListener('click',startAssistantVoice);
+  $('assistant-voice-skip').addEventListener('click',skipAssistantReply);
   $('assistant-voice-pause').addEventListener('click',()=>pauseAssistantVoice('assistantVoiceReview'));
   $('assistant-voice-resume').addEventListener('click',resumeAssistantVoice);
   $('assistant-voice-end').addEventListener('click',endAssistantVoice);

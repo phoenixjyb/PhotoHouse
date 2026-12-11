@@ -926,6 +926,9 @@ def _turn_impl(engine, token, library, words, previous, clock, *, language=None,
             elif plan.reason == 'date_reference_unavailable':
                 reply = ('请先指定同一年内有起止日期的查找范围，再切换年份。' if lang == 'zh' else
                          'Choose a capture-date range within one year before switching years.')
+            elif plan.reason == 'date_context_unavailable':
+                reply = ('当前查找尚未限定拍摄日期。请告诉我想查哪个日期或月份。' if lang == 'zh' else
+                         'This search has no capture-date filter yet. Which date or month should I use?')
             elif plan.reason == 'month_reference_unavailable':
                 reply = ('当前日期范围跨越多个月，请先选定要沿用的月份。' if lang == 'zh' else
                          'Your current dates cover several months. Choose the month you want to reuse.')

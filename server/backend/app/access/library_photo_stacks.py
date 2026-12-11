@@ -28,20 +28,20 @@ DIGEST = re.compile(r'[0-9a-f]{64}\Z', re.ASCII)
 _INPUT = FIELDS + ''',a.perceptual_hash,
  (SELECT u.account_id FROM access_uploads u WHERE u.asset_id=a.id LIMIT 1),
  (SELECT u.batch FROM access_uploads u WHERE u.asset_id=a.id LIMIT 1)'''
-# live carries current library authorization, active state and grouping inputs.
-_LIVE = HINT_FIELDS + ''',a.perceptual_hash,
- (SELECT u.account_id FROM access_uploads u WHERE u.asset_id=a.id LIMIT 1),
- (SELECT u.batch FROM access_uploads u WHERE u.asset_id=a.id LIMIT 1),
+# Keep the library-wide projection to the fields used for tile and group
+# selection. Date hints, paths and dimensions are read only for the page.
+_LIVE = '''a.id,a.mime,a.taken_at,a.perceptual_hash,
  COALESCE(a.taken_at,(SELECT datetime(u.created_at,'unixepoch') FROM access_uploads u WHERE u.asset_id=a.id))'''
-CTE = '''WITH live(id,mime,width,height,duration_sec,taken_at,path,received,phash,account,batch,ordering) AS (
+CTE = '''WITH live(id,mime,taken_at,phash,ordering) AS (
  SELECT __LIVE__ __SOURCE__),
  valid_groups AS (
  SELECT g.* FROM access_photo_stack_groups g WHERE g.library_id=?
  AND (SELECT count(*) FROM access_photo_stack_members m WHERE m.library_id=g.library_id AND m.group_id=g.group_id)=g.member_count
  AND NOT EXISTS(SELECT 1 FROM access_photo_stack_members m LEFT JOIN live a ON a.id=m.asset_id
+ LEFT JOIN access_uploads u ON u.asset_id=a.id
  WHERE m.library_id=g.library_id AND m.group_id=g.group_id AND (
  a.id IS NULL OR a.mime IS NOT m.source_mime OR a.taken_at IS NOT m.source_taken_at
- OR a.phash IS NOT m.source_phash OR a.account IS NOT m.source_account OR a.batch IS NOT m.source_batch))),
+ OR a.phash IS NOT m.source_phash OR u.account_id IS NOT m.source_account OR u.batch IS NOT m.source_batch))),
  remaining AS (
  SELECT m.group_id,m.asset_id,m.ordinal FROM access_photo_stack_members m JOIN valid_groups g
  ON g.library_id=m.library_id AND g.group_id=m.group_id

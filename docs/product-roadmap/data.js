@@ -1,10 +1,10 @@
 /* Public product records only. No runtime polling or household data. */
 window.PHOTOHOUSE_ROADMAP = {
   "schema_version": 1,
-  "updated_at": "2026-11-28",
+  "updated_at": "2026-12-12",
   "snapshot_label": {
-    "en": "28 November 2026 · reviewed snapshot",
-    "zh": "2026 年 11 月 28 日 · 回顾快照"
+    "en": "12 December 2026 · reviewed snapshot",
+    "zh": "2026 年 12 月 12 日 · 回顾快照"
   },
   "runtime_notice": {
     "severity": "info",
@@ -90,12 +90,12 @@ window.PHOTOHOUSE_ROADMAP = {
         "zh": "验证相册和小贾的日常使用"
       },
       "why": {
-        "en": "New imports now get prepared thumbnails. Check real gallery loading and verify that Jude keeps filters and attaches thumbnails to the matching reply.",
-        "zh": "新导入的照片已能预生成缩略图。测量实际相册加载，并验证小贾保留筛选条件、将缩略图显示在对应回复下方。"
+        "en": "Local checks cover bilingual ‘same dates, just videos’ follow-ups and a control to skip a spoken reply and keep talking. Grouped gallery metadata is faster on a generated library. The Windows rollout and signed-in household timing checks are still pending for these changes.",
+        "zh": "本地已验证中英文「同样的日期，只看视频」追问，以及跳过播报后继续说的操作。生成数据测试中，分组相册的列表读取更快。这些改动仍待部署到 Windows，并在已登录的家庭相册中测量。"
       },
       "done_when": {
-        "en": "A signed-in browser records repeatable gallery timings, keeps the selected date on a video-only follow-up and opens the requested later-page result by microphone.",
-        "zh": "在已登录浏览器记录可重复的相册加载耗时，验证「只看视频」保留日期，并用麦克风打开后续页指定结果。"
+        "en": "A signed-in browser measures time to the first card and decoded thumbnail, keeps the selected dates on a video-only follow-up, and opens a later-page result by microphone.",
+        "zh": "在已登录浏览器测量首个卡片和首张缩略图显示耗时，验证「只看视频」保留日期，并用麦克风打开后续页指定结果。"
       }
     },
     {

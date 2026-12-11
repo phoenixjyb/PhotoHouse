@@ -107,9 +107,11 @@ class AssistantIntentSearchTests(unittest.TestCase):
         self.assertEqual(current['filters'], {'media': ['image'], 'date': date})
         self.assertEqual(current['items'], [])
 
-        videos = self.intent('只看视频', current['context']).json()
-        self.assertEqual(videos['kind'], 'results')
-        self.assertEqual(videos['filters'], {'media': ['video'], 'date': date})
+        for words in ('只看视频', '同样的日期，只看视频', 'Same dates, just videos'):
+            with self.subTest(words=words):
+                videos = self.intent(words, current['context']).json()
+                self.assertEqual(videos['kind'], 'results')
+                self.assertEqual(videos['filters'], {'media': ['video'], 'date': date})
         self.assertEqual(self.planner.calls, [])
 
     def test_ready_and_clarifying_plans_revalidate_after_planning_before_return(self):
