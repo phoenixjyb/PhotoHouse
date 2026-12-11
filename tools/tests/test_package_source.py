@@ -16,7 +16,9 @@ from tools import package_source
 
 class PackageSourceTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
+        # macOS can supply a temporary directory through the /var symlink.
+        temp_base = Path(tempfile.gettempdir()).resolve(strict=True)
+        self.temp = tempfile.TemporaryDirectory(dir=temp_base)
         self.base = Path(self.temp.name)
         self.root = self.base / "repo"
         self.root.mkdir()
