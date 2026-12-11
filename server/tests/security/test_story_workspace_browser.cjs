@@ -246,12 +246,22 @@ const pass=name=>{checks.push(name);console.log('PASS '+name);};
   await page.locator('#story-reader-previous').click();
   assert.equal(await page.evaluate(()=>window.__mockSpeech.synth.speaking),false,'navigation cancels narration');
   await page.evaluate(()=>{document.documentElement.style.zoom='150%';});
+  const readerBounds=await page.locator('#story-reader').evaluate(el=>{
+    const box=el.getBoundingClientRect();return {left:box.left,right:box.right,top:box.top,bottom:box.bottom,width:innerWidth,height:innerHeight};
+  });
+  assert(readerBounds.left>=-1&&readerBounds.top>=-1&&readerBounds.right<=readerBounds.width+1&&readerBounds.bottom<=readerBounds.height+1,`150% reader fits the phone viewport: ${JSON.stringify(readerBounds)}`);
   assert(await narration.evaluate(el=>el.scrollWidth<=el.clientWidth),'150% narration controls remain within their reader column');await narration.scrollIntoViewIfNeeded();
   await narration.screenshot({path:path.join(artifacts,'story-narration-mobile-150-zh.png')});
   assert.equal(await chapterSources.evaluate(node=>node.open),false);await chapterSources.screenshot({path:path.join(artifacts,'story-reader-sources-mobile-150-closed-zh.png')});
   await chapterSources.locator('summary').press('Enter');assert(await chapterSources.evaluate(node=>node.scrollWidth<=node.clientWidth),'expanded chapter sources fit at 150% zoom');await chapterSources.screenshot({path:path.join(artifacts,'story-reader-sources-mobile-150-zh.png')});
   assert.equal(await page.locator('#story-reader').evaluate(el=>el.open),true,'reader remains open during chapter narration checks');
   await page.screenshot({path:path.join(artifacts,'story-reader-mobile-150-zh.png')});
+  for(const [selector,label] of [['#story-reader-next','next'],['#story-reader-close','close']]){
+    const control=page.locator(selector);await control.scrollIntoViewIfNeeded();
+    const bounds=await control.evaluate(el=>{const box=el.getBoundingClientRect();return {left:box.left,right:box.right,top:box.top,bottom:box.bottom,width:innerWidth,height:innerHeight};});
+    assert(bounds.left>=-1&&bounds.top>=-1&&bounds.right<=bounds.width+1&&bounds.bottom<=bounds.height+1,`150% reader ${label} control is reachable inside the viewport`);
+    await page.screenshot({path:path.join(artifacts,`story-reader-${label}-mobile-150-zh.png`)});
+  }
   await page.evaluate(()=>{document.documentElement.style.zoom='';});
   const beforeClosePlay=await page.evaluate(()=>window.__mockSpeech.utterances.length);await narration.getByRole('button',{name:'朗读本章'}).click();assert.equal(await page.evaluate(()=>window.__mockSpeech.utterances.length),beforeClosePlay+1,'explicit play starts before close test');const cancelCount=await page.evaluate(()=>window.__mockSpeech.synth.cancelCount);await page.locator('#story-reader-close').click();await page.locator('#story-reader').waitFor({state:'hidden'});
   assert(await page.evaluate(count=>window.__mockSpeech.synth.cancelCount>count,cancelCount),'closing the reader cancels active narration');
@@ -321,7 +331,18 @@ const pass=name=>{checks.push(name);console.log('PASS '+name);};
   await page.setViewportSize({width:390,height:844});await page.evaluate(()=>{document.documentElement.style.zoom='150%';window.__setStoryWorkspaceTestLanguage('zh');});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert(await page.locator('.story-source-selection').first().evaluate(el=>el.scrollWidth<=el.clientWidth),'Chinese source choices fit a 390px viewport at 150% zoom');await page.locator('.story-source-selection').first().screenshot({path:path.join(artifacts,'story-source-selection-mobile-150-zh.png')});
   await page.evaluate(()=>{document.documentElement.style.zoom='';window.__setStoryWorkspaceTestLanguage('en');});await page.setViewportSize({width:390,height:844});
-  await page.evaluate(()=>{document.documentElement.style.zoom='150%';});assert(await page.locator('.story-source-selection').first().evaluate(el=>el.scrollWidth<=el.clientWidth),'source choices fit a 390px viewport at 150% zoom');await page.locator('.story-source-selection').first().screenshot({path:path.join(artifacts,'story-source-selection-mobile-150-en.png')});await page.evaluate(()=>{document.documentElement.style.zoom='';});
+  await page.evaluate(()=>{document.documentElement.style.zoom='150%';});
+  const workspaceBounds=await page.locator('#story-workspace').evaluate(el=>{
+    const box=el.getBoundingClientRect();return {left:box.left,right:box.right,top:box.top,bottom:box.bottom,width:innerWidth,height:innerHeight};
+  });
+  assert(workspaceBounds.left>=-1&&workspaceBounds.top>=-1&&workspaceBounds.right<=workspaceBounds.width+1&&workspaceBounds.bottom<=workspaceBounds.height+1,`150% editor fits the phone viewport: ${JSON.stringify(workspaceBounds)}`);
+  for(const [selector,label] of [['#story-save-memory','save'],['#story-workspace-close','close']]){
+    const control=page.locator(selector);await control.scrollIntoViewIfNeeded();
+    const bounds=await control.evaluate(el=>{const box=el.getBoundingClientRect();return {left:box.left,right:box.right,top:box.top,bottom:box.bottom,width:innerWidth,height:innerHeight};});
+    assert(bounds.left>=-1&&bounds.top>=-1&&bounds.right<=bounds.width+1&&bounds.bottom<=bounds.height+1,`150% editor ${label} control is reachable inside the viewport`);
+    await page.screenshot({path:path.join(artifacts,`story-editor-${label}-mobile-150-en.png`)});
+  }
+  assert(await page.locator('.story-source-selection').first().evaluate(el=>el.scrollWidth<=el.clientWidth),'source choices fit a 390px viewport at 150% zoom');await page.locator('.story-source-selection').first().screenshot({path:path.join(artifacts,'story-source-selection-mobile-150-en.png')});await page.evaluate(()=>{document.documentElement.style.zoom='';});
   pass('Source selection is explicit, supports selected and empty chapters, and fits mobile at 150% zoom');
   let layoutTitleArrival;const layoutTitleArrived=new Promise(resolve=>layoutTitleArrival=resolve);titleHold=new Promise(resolve=>releaseTitleHold=resolve);arrivedTitleHold=layoutTitleArrival;await page.locator('.story-title-assistance button').first().click();await layoutTitleArrived;sourceCapabilityRequestsHeld=1;sourceCapabilityArrival=new Promise(resolve=>resolveSourceCapabilityArrival=resolve);sourceCapabilityGate=new Promise(resolve=>releaseSourceCapability=resolve);sourceCapabilityDelay=true;await page.evaluate(()=>window.__storyWorkspaceTest.open(['101','102'],'trip'));await page.locator('#story-build').click();await page.locator('.story-chapter-card').first().waitFor();await sourceCapabilityArrival;sourceCapabilityDelay=false;releaseSourceCapability();releaseTitleHold();await page.waitForTimeout(80);assert.equal(await page.locator('.story-title-choice').count(),0,'a delayed title from the replaced manual layout cannot appear in the new chapter draft');await page.locator('.story-source-opt-in').first().waitFor();await page.waitForFunction(()=>{const button=document.querySelector('.story-source-opt-in');return button&&!button.disabled;});await page.locator('.story-source-opt-in').first().click();const newStorySources=page.locator('.story-chapter-card').first().locator('.story-source-choice input');await newStorySources.first().waitFor();await newStorySources.evaluateAll(nodes=>nodes.forEach(input=>{input.checked=false;input.dispatchEvent(new Event('change',{bubbles:true}));}));await newStorySources.first().check();await page.locator('#story-workspace-title').fill('<img src=x onerror=alert(1)>');pass('A delayed reviewed title is discarded when its manual chapter layout is replaced');
   const citedFrame=await newStorySources.first().evaluate(input=>input.closest('label').querySelector('strong').textContent.split(' · ').at(-1));

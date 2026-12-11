@@ -143,8 +143,14 @@ async function openPrivateWorkspace(){
   const phoneSummary=await page.locator('#assistant-search-summary').innerText();
   for(const visible of ['Sample Child','secret memory phrase','playing in snow','blue coat','2032-09-02','媒体类型'])assert.ok(phoneSummary.includes(visible),`phone conditions omit ${visible}: ${phoneSummary}`);
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-  await page.locator('#assistant-search-summary').screenshot({path:path.join(artifacts,'intent-v3-correction-phone-summary-390-font150.png')});
+  const phoneSummaryBounds=await page.locator('#assistant-search-summary').evaluate(el=>{
+    const box=el.getBoundingClientRect(),navigation=document.querySelector('.memory-navigation');
+    return {left:box.left,right:box.right,top:box.top,bottom:box.bottom,width:innerWidth,height:innerHeight,navBottom:navigation?.getBoundingClientRect().bottom||0};
+  });
+  assert(phoneSummaryBounds.bottom>phoneSummaryBounds.navBottom&&phoneSummaryBounds.top<phoneSummaryBounds.height&&phoneSummaryBounds.left>=-1&&phoneSummaryBounds.right<=phoneSummaryBounds.width+1,'phone correction summary intersects the captured viewport and fits horizontally');
+  // An element capture taller than the viewport can move scrollspy to another section.
   await page.screenshot({path:path.join(artifacts,'intent-v3-correction-phone-390-font150.png'),fullPage:false});
+  await page.locator('#assistant-search-summary').screenshot({path:path.join(artifacts,'intent-v3-correction-phone-summary-390-font150.png')});
   const keyboard=await send('只看2032年9月2日',{keyboard:true});
   assert.equal(keyboard.headers['x-photohouse-search-version'],'3');
   assert.deepEqual(keyboard.response.result.filters.descriptive,paired.filters.descriptive);
