@@ -90,8 +90,8 @@ window.PHOTOHOUSE_ROADMAP = {
         "zh": "验证相册和小贾的日常使用"
       },
       "why": {
-        "en": "Local checks cover bilingual date and video follow-ups, skipping a spoken reply, and saying ‘continue search’ from a later result page. Grouped gallery metadata is faster on a generated library. These changes still need a Windows rollout and signed-in timing checks.",
-        "zh": "本地已验证中英文日期与视频追问、跳过播报继续说，以及在后续结果页说「继续查找」返回对话。生成数据测试中，分组相册的列表读取更快。这些改动仍待部署到 Windows，并在已登录的家庭相册中测量。"
+        "en": "Local checks cover keeping dates while switching between photos, videos and both, skipping a spoken reply, and saying ‘continue search’ from a later result page. Grouped gallery metadata is faster on a generated library. Windows rollout and signed-in timing checks are pending.",
+        "zh": "本地已验证保留日期并在照片、视频和两者之间切换、跳过播报继续说，以及在后续结果页说「继续查找」返回对话。生成数据测试中，分组相册的列表读取更快。仍待部署到 Windows 并在已登录的家庭相册中测量。"
       },
       "done_when": {
         "en": "Measure the first card and decoded thumbnail in a signed-in browser. Use the microphone to keep dates on a video follow-up, open a later-page result and return to the same conversation.",

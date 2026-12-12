@@ -63,6 +63,11 @@ _KEEP_DATE_MEDIA = re.compile(
     r'|(?:还是同样的日期|同样的日期|保留日期范围|日期不变)\s*[,，、]?\s*'
     r'(?:只看|只要)(?P<zh>照片|图片|相片|视频|影片))'
     r'[\s,，。.!！?？]*$', re.I)
+_MEDIA_EXPANSION = re.compile(
+    r'(?:(?:both\s+)?(?:photos\s+and\s+videos|videos\s+and\s+photos)'
+    r'|(?:照片和视频|视频和照片)都要'
+    r'|(?:include\s+)?(?P<en>photos|videos)\s+too'
+    r'|(?P<zh>照片|视频)也要)[。.!！?？]*$', re.I)
 _NAMED_PARENT_COMPANION = re.compile(
     r'(?P<anchor>.+?)\s*(?P<join>(?:(?a:\b)(?:with|and)(?a:\b)|和|跟|与))\s*'
     r'(?P<pronoun>(?:(?a:\b)(?:her|his)(?a:\b)|她|他))\s*(?:的\s*)?'
@@ -197,6 +202,30 @@ def _plan_keep_date_media(words, match, *, now, entities, previous_filters, refi
         return QueryPlan(1, 'clarification', dict(previous_filters), 'date_context_unavailable')
     return _plan_query(media, now=now, entities=entities,
                        previous_filters=previous_filters, refine=True)
+
+
+def _plan_media_expansion(words, match, *, now, entities, previous_filters, refine):
+    original = _plan_query(words, now=now, entities=entities,
+                           previous_filters=previous_filters, refine=refine)
+    if original.status != 'ready' and original.reason not in {'unsupported_condition', 'conflicting_media'}:
+        return original
+    if not refine or previous_filters is None:
+        return QueryPlan(1, 'clarification', {}, 'refine_without_context')
+    surface = match.group(0)
+    if _consumed_label(surface, ' ' * len(surface), entities.get('labels', [])):
+        return QueryPlan(1, 'clarification', dict(previous_filters), 'ambiguous_media_entity')
+    if 'media' not in entities['enabled']:
+        return QueryPlan(1, 'clarification', dict(previous_filters), 'media_unavailable')
+    addition = match.group('en') or match.group('zh')
+    if addition is None:
+        media = ['image', 'video']
+    elif 'media' in previous_filters:
+        kind = 'video' if addition in {'videos', '视频'} else 'image'
+        media = sorted({*previous_filters['media'], kind})
+    else:
+        # An unfiltered media slot already includes the requested type.
+        return QueryPlan(1, 'ready', dict(previous_filters))
+    return QueryPlan(1, 'ready', {**previous_filters, 'media': media})
 
 
 def _operations(words):
@@ -335,7 +364,7 @@ def query_mode(words):
         return _query_mode(words)
     surface = d.fold(words.strip())
     if (_RELATIVE_EARLIER.fullmatch(surface) or _DATE_YEAR_REFERENCE.fullmatch(surface)
-            or _KEEP_DATE_MEDIA.fullmatch(surface)):
+            or _KEEP_DATE_MEDIA.fullmatch(surface) or _MEDIA_EXPANSION.fullmatch(surface)):
         return 'refine'
     if _correction_parts(words) is not None:
         return 'refine'
@@ -396,6 +425,9 @@ def plan_query(words, *, now, entities, previous_filters, refine):
                                          previous_filters=previous_filters, refine=refine)
     if match := _KEEP_DATE_MEDIA.fullmatch(surface):
         return _plan_keep_date_media(words, match, now=now, entities=entities,
+                                     previous_filters=previous_filters, refine=refine)
+    if match := _MEDIA_EXPANSION.fullmatch(surface):
+        return _plan_media_expansion(words, match, now=now, entities=entities,
                                      previous_filters=previous_filters, refine=refine)
     if _RELATIVE_EARLIER.fullmatch(surface):
         original = _plan_query(words, now=now, entities=entities,

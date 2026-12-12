@@ -1,5 +1,6 @@
 """Protected intent-to-evidence conversations over generated records only."""
 from contextlib import closing
+from dataclasses import replace
 import sqlite3
 import unittest
 import uuid
@@ -15,7 +16,7 @@ from app.access import assistant as assistant_module, discovery as d
 from app.access.assistant_search import SearchRuntime
 from app.access.service import AccessDenied, AccessService
 from app.main import create_app
-from phone_discovery_fixture import NOW, TOKEN, OTHER, reviewed
+from phone_discovery_fixture import MAXIMUM, NOW, TOKEN, OTHER, reviewed
 import test_assistant_joint_search as joint_fixture
 
 ORIGIN = joint_fixture.ORIGIN
@@ -113,6 +114,41 @@ class AssistantIntentSearchTests(unittest.TestCase):
                 videos = self.intent(words, current['context']).json()
                 self.assertEqual(videos['kind'], 'results')
                 self.assertEqual(videos['filters'], {'media': ['video'], 'date': date})
+        self.assertEqual(self.planner.calls, [])
+
+    def test_add_photos_or_videos_without_losing_the_current_date(self):
+        self.mutate("UPDATE assets SET taken_at='2032-09-01' WHERE id IN (102,201,?)", (MAXIMUM,))
+        with closing(sqlite3.connect(self.database)) as db:
+            db.execute('PRAGMA foreign_keys=ON')
+            self.install(reviewed(AccessService(db, clock=lambda: NOW)))
+        for search_version, turn in ((2, self.turn), (3, self.intent)):
+            first = turn('Find photos in September 2032').json()
+            self.assertEqual(first['kind'], 'results', first)
+            self.assertEqual([item['id'] for item in first['items']], ['103', '101'])
+            date = first['filters']['date']
+            videos = turn('Only videos', context=first['context']).json()
+            self.assertEqual([item['id'] for item in videos['items']], ['102'])
+            for words, prior in (
+                ('Both photos and videos', first), ('照片和视频都要', first),
+                ('Include videos too', first), ('视频也要', first),
+                ('Photos too', videos), ('照片也要', videos),
+            ):
+                with self.subTest(search_version=search_version, words=words):
+                    combined = turn(words, context=prior['context']).json()
+                    self.assertEqual(combined['kind'], 'results', combined)
+                    self.assertEqual(combined['filters'], {'date': date, 'media': ['image', 'video']})
+                    self.assertEqual([item['id'] for item in combined['items']], ['103', '102', '101'])
+                    self.assertIsNone(combined['effect'])
+            no_context = turn('Both photos and videos').json()
+            self.assertEqual(no_context['kind'], 'clarification')
+            self.assertEqual(no_context['items'], [])
+        child, adult = self.index.people
+        self.install(replace(self.index, people=(replace(child, aliases=(*child.aliases, 'videos')), adult)))
+        first = self.intent('Find photos in September 2032').json()
+        ambiguous = self.intent('Include videos too', context=first['context']).json()
+        self.assertEqual(ambiguous['kind'], 'clarification')
+        self.assertEqual(ambiguous['context'], first['context'])
+        self.assertEqual(ambiguous['filters'], first['filters'])
         self.assertEqual(self.planner.calls, [])
 
     def test_ready_and_clarifying_plans_revalidate_after_planning_before_return(self):
