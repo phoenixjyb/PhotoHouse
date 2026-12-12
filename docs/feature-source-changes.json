@@ -41937,6 +41937,31 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Group adjacent results with the same kind and recorded date in private Search. Apply the existing account preference to the saved summary and exact reply speech while preserving explicit detail requests and people coverage notices."
+    },
+    {
+      "feature": "search-dialogue-scorecard-dec13",
+      "source_commit": "145d38d4e44e860a222abb08803267ee5a6317d7",
+      "base_commit": "3d4cd9d456f825a15391fc5777ad6fd8ddfcf282",
+      "files": [
+        {
+          "path": "server/backend/app/access/search_evaluation.py",
+          "before_sha256": "86f73bbe9950f6a099eac26367be1151a3da25adab7e626e43f71e83d3889b5c",
+          "sha256": "400e238cd79eafb5de1cee940e96576e8206731acfe258cf26a6306abae6f968"
+        },
+        {
+          "path": "server/tests/security/test_search_evaluation.py",
+          "before_sha256": "e84b1fb7fc97266200169d1db33245f38d4b0d81f879829afc9b03da07f5ed0c",
+          "sha256": "c37ebb65b34af8f47e6bec5e537e2388c5b488251426172acd8825a7f6ade15f"
+        },
+        {
+          "path": "server/tests/security/test_search_quality_scorecard.py",
+          "before_sha256": "b500d8ad858db0445259134aabb56bf2b0895216ef7262e7c196654170c86f3b",
+          "sha256": "084ef3abdad9e668bef26f2d8f595e7df8b4071c29d3a2711762d69534f35938"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Report complete root to leaf outcomes for linked searches, prior failures hidden by a successful last turn, and initial versus follow-up timing. Keep case identities and contents private."
     }
   ]
 }
