@@ -42527,6 +42527,36 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Use a compact, labeled pager above current previews. Show the first tile without moving the underlying page, preserve reading position and leave room for larger text."
+    },
+    {
+      "feature": "jude-type-page-controls",
+      "source_commit": "12dcaeb1792f25cb9baefc66bb19f6763d6f3289",
+      "base_commit": "c1d9d36a0ac3d935d9ba33eae8e5b9ebb6822d3f",
+      "files": [
+        {
+          "path": "docs/JUDE_ASSISTANT.md",
+          "before_sha256": "ad897562b54e5f2c0376ebe2ffa87a0fe465fcc0a66923903f3472ce2b3d879c",
+          "sha256": "72314d937b3f4a0b74ace0f5ec77d56e3cb8276806f5c0240dfb50573718616b"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "eabd313745e5a9368ebce90a42ee1b8b8b1816e73a83bb72d80be68aa26b2b89",
+          "sha256": "12d959976d28236a911351978971b959c5ee9d67583a503f3988f5a7cc1e05fa"
+        },
+        {
+          "path": "server/backend/app/ui/access/voice-session-control.js",
+          "before_sha256": "23ea542b68c92234f2bdbfa05d970a9216f988305133871cbe29c8dbddbbad2b",
+          "sha256": "a37603010480f8768ec4f6c017f1f9e30af35d5f3bb02b3b4c1971e984eeafd9"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "f6611797ef89eed8a1c516dd5b54b0bfffd42184ea6afa78780554f4f1b6b67b",
+          "sha256": "bf75150e284f27fa2b57fd2a6c97aed312534324ef084cbbdc56bc0cabfaec0f"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Use the protected pager for complete English or Chinese page commands in the composer and chapter picker. Preserve picks, edited text and ordinary compound questions."
     }
   ]
 }
