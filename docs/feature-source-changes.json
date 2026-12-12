@@ -41398,6 +41398,36 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Keep voice controls in view while browsing, indicate preserved drafts and release the microphone on collapse or a covering dialog. Exercise pointer, keyboard, permission and enlarged-text transitions with generated browser fixtures."
+    },
+    {
+      "feature": "jude-gallery-current-thumbnails",
+      "source_commit": "96d20a205df0b83ac85e09a35961480ad106b36c",
+      "base_commit": "d2a56459a973810bd7ec894019919aa0e3875c8d",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "bcc74c113c8dab788615c0d81ee0cb68b08e1c9e1d66b8df782188676b950942",
+          "sha256": "9a2031033a300a30f1bcc59e47bf6302272f2347c7172bf369dbb378590c69b5"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "d3852e51c957cc7f7983d5b581427cf8f1e7f54fdaa2e6c33915b734555ac86e",
+          "sha256": "ff36d6fdf915828b1108bda05ac12f9b7dc686bd0c4b0f694adaa9561869a001"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "34e0ba4ce7e523fb1cc5d6ba9cdaf9a9f5da6c79a34beb2de0c05ec20309e416",
+          "sha256": "3bd8ef7282ad45514ff5ec0646bdd75689daade521ebee7c09b9c76b186d3ef2"
+        },
+        {
+          "path": "server/tests/security/test_assistant_voice_session_browser.cjs",
+          "before_sha256": "53aa5d5437669075e6b8f764ca64cc46078737d0e59ef3881acf62853c2d20cb",
+          "sha256": "6c5d63a6022b26771847bd9c2b70af241877f071280615a62916cb0c2a407944"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Reveal the current protected thumbnail set from inline voice or text, keeping the existing page and session. Keep the numbered open action readable when a thumbnail is unavailable. Cover both languages, keyboard use, legacy and private replies and page two."
     }
   ]
 }
