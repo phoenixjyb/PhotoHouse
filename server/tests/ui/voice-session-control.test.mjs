@@ -31,6 +31,16 @@ test('result paging recognizes only whole page commands', () => {
     'show photos on the next page', '“previous page”', 'no next page', 'next page or previous page']) assert.equal(classify(value), null, value);
 });
 
+test('only whole media filters may rejoin a paged search and none are local controls', () => {
+  for (const text of [' 只看照片！ ', '只看视频。', 'Only photos?', 'ONLY VIDEOS']) {
+    assert.equal(root.PhotoHouseVoiceMediaFilter(text), true);
+    assert.equal(classify(text), null);
+  }
+  for (const text of ['别只看视频', '只看视频和照片', '“只看照片”', '只看视频，打开第21项', '只看视频 。',
+    'not only videos', 'only photos in March', '"only photos"', 'videos', 'only\nvideos', ' '.repeat(65)+'only photos', null, {}])
+    assert.equal(root.PhotoHouseVoiceMediaFilter(text), false);
+});
+
 test('recognizes an exact spoken return from paged results', () => {
   for (const value of ['继续查找', ' 继续查找。 ', 'Continue search!']) assert.equal(classify(value), 'continue_search', value);
   for (const value of ['继续查找视频', '不要继续查找', '“继续查找”', 'continue search for videos', 'continue searching']) assert.equal(classify(value), null, value);

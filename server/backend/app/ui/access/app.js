@@ -1228,7 +1228,10 @@
     $('assistant-voice-session-status').textContent=t(restorePending?'assistantVoiceChecking':session.phase==='idle'&&presence==='listening'?'assistantRecording':voiceStatus[presence]||'assistantVoiceReady');
     if(voicePage&&(presence==='listening'||presence==='idle')){
       const number=(voicePage.page-1)*voicePage.page_size+1;
-      $('assistant-voice-session-status').textContent=t(voicePage.has_more?'assistantVoicePagePrompt':'assistantVoiceLastPrompt').replace('{number}',String(number));
+      const refine=canRefineVoicePage(privateSnapshot)&&!privateSnapshot.storySelection.length;
+      const prompt=refine?(voicePage.has_more?'assistantVoiceFilterPage':'assistantVoiceFilterLast'):
+        (voicePage.has_more?'assistantVoicePagePrompt':'assistantVoiceLastPrompt');
+      $('assistant-voice-session-status').textContent=t(prompt).replace('{number}',String(number));
     }else if(presence==='listening'&&active&&assistantVoiceFirstPage(privateSnapshot)&&privateSnapshot.currentResult.has_more){
       $('assistant-voice-session-status').textContent=t('assistantVoiceFirstPrompt');
     }
@@ -1302,6 +1305,9 @@
     assistantVoiceFirstPrompt:'Try “next page”, ask a follow-up, or say “pause” or “stop listening”.',
     assistantVoicePagePrompt:'Say “open item {number}”, “next page”, “previous page” or “continue search”.',
     assistantVoiceLastPrompt:'Say “open item {number}”, “previous page” or “continue search”.',
+    assistantVoiceFilterPage:'Try “only videos”, “open item {number}”, “next page” or “previous page”.',
+    assistantVoiceFilterLast:'Try “only videos”, “open item {number}” or “previous page”.',
+    assistantVoiceKeepPicks:'Voice paused. Finish using your picks or clear them before changing filters.',
     assistantVoicePageEdge:'There’s no page in that direction. Resume to keep browsing.',
     assistantVoicePageUnavailable:'Voice paused. Choose a search with more results to turn pages.',
     assistantVoicePageInvalid:'Voice paused. Resume and say a number on this page, or say “continue search.”',
@@ -1313,6 +1319,9 @@
     assistantVoiceFirstPrompt:'可以说“下一页”、接着提问，或说“暂停”“结束语音”。',
     assistantVoicePagePrompt:'可以说“打开第{number}项”“下一页”“上一页”或“继续查找”。',
     assistantVoiceLastPrompt:'可以说“打开第{number}项”“上一页”或“继续查找”。',
+    assistantVoiceFilterPage:'可以说“只看视频”“打开第{number}项”“下一页”或“上一页”。',
+    assistantVoiceFilterLast:'可以说“只看视频”“打开第{number}项”或“上一页”。',
+    assistantVoiceKeepPicks:'语音已暂停。请先使用或清空已选画面，再更改筛选条件。',
     assistantVoicePageEdge:'这个方向没有更多结果。点“继续”可接着浏览。',
     assistantVoicePageUnavailable:'语音已暂停。当前查找没有可翻阅的结果页。',
     assistantVoicePageInvalid:'语音已暂停。请继续语音，然后说当前页的编号或“继续查找”。',
@@ -1336,13 +1345,23 @@
       $('assistant-results').__assistantRenderedOwner==='private'&&
       $('assistant-results').__assistantRenderedTurn===snapshot.currentResult&&!!assistantStripExchange(snapshot);
   }
-  async function navigateAssistantVoicePage(voiceToken,binding,action){
+  function canRefineVoicePage(snapshot){
+    return [2,3].includes(snapshot?.currentResult?.version)&&snapshot.capabilities?.server_owned_turns===true&&
+      [2,3].includes(snapshot.capabilities.search?.version);
+  }
+  async function navigateAssistantVoicePage(voiceToken,binding,action,followup=null){
     const session=assistantState.voiceSession,workspace=privateAssistant,snapshot=workspace?.state();
     const page=session.resultPage;
     if(!currentAssistantVoice(voiceToken,binding)||session.phase!=='transcribing')return;
     if(!snapshot||pageInteractionBusy(snapshot)||assistantState.voiceReading||
        (page?assistantVoiceResultPage(snapshot)!==page:!assistantVoiceFirstPage(snapshot))){
       pauseAssistantVoice('assistantVoicePageUnavailable');return;
+    }
+    if(followup){
+      if(snapshot.storySelection.length){pauseAssistantVoice('assistantVoiceKeepPicks');return;}
+      if(!page||action!=='continue_search'||!canRefineVoicePage(snapshot)||!checkedTranscriptParent(followup.parent)){
+        pauseAssistantVoice('assistantVoicePageInvalid');return;
+      }
     }
     const target=action==='continue_search'?1:(page?.page||1)+(action==='next_page'?1:-1);
     if(target<1||target>Math.ceil(snapshot.currentResult.total/20)){
@@ -1384,6 +1403,13 @@
       pauseAssistantVoice('assistantVoicePageChanged');return;
     }
     session.resultPage=checkedPage;
+    if(followup){
+      const checked=workspace.state();
+      if(!canRefineVoicePage(checked)||checked.storySelection.length||!checkedTranscriptParent(followup.parent)){
+        pauseAssistantVoice('assistantVoicePageChanged');return;
+      }
+      submitVoiceTranscript(voiceToken,followup.text,followup.parent);return;
+    }
     session.phase='listening';
     syncAssistantControls();
     if(action!=='continue_search'){
@@ -1667,6 +1693,23 @@
     const key=assistantState.transcriptLanguage==='zh'?'Zh':assistantState.transcriptLanguage==='en'?'En':assistantState.transcriptLanguage==='mixed'?'Mixed':'Unknown';
     $('assistant-transcript-language').textContent=`${t('assistantTranscriptLanguage')}: ${t(`assistantLang${key}`)}`;
   }
+  function checkedTranscriptParent(id){
+    const receipt=assistantState.receipt,binding=receipt?.binding;
+    return id&&id===receipt?.id&&receipt.operation==='transcribe'&&receipt.status==='succeeded'&&
+      assistantBindingCurrent(binding)&&binding.account===String(state.profile.account_id)&&
+      binding.library===String(state.library)&&binding.generation===state.generation?id:null;
+  }
+  function submitVoiceTranscript(voiceToken,text,parent){
+    assistantState.transcriptRequestId=parent;
+    assistantState.pendingTranscriptRequestId=null;
+    assistantState.transcribing=false;assistantState.transcriptionAttempt=null;
+    assistantState.voicePendingText=text;assistantState.voicePendingStatusKey='assistantVoiceWorking';
+    renderAssistantTrail({followLatest:true});
+    assistantState.voiceSession.phase='requesting';
+    $('assistant-status').textContent=t('assistantVoiceWorking');
+    syncAssistantControls();
+    void submitAssistant(null,text,voiceToken);
+  }
   async function requestAssistantTranscription(file,binding,attempt) {
     if(assistantState.pendingTurn||assistantRecoveryPending()||assistantState.busy||!currentAssistantTranscription(attempt))throw new DOMException('Assistant turn is pending','AbortError');
     if(!await canonicalSpeechWav(file))throw new Error('Invalid assistant recording');
@@ -1711,10 +1754,12 @@
           return;
         }
         const resultPage=assistantState.voiceSession.resultPage;
-        if(control==='next_page'||control==='previous_page'||(resultPage&&control==='continue_search')){
+        const followup=resultPage&&window.PhotoHouseVoiceMediaFilter?.(text)?
+          {text,parent:assistantState.pendingTranscriptRequestId}:null;
+        if(control==='next_page'||control==='previous_page'||(resultPage&&control==='continue_search')||followup){
           assistantState.transcriptRequestId=null;assistantState.pendingTranscriptRequestId=null;
           assistantState.transcribing=false;assistantState.transcriptionAttempt=null;
-          await navigateAssistantVoicePage(voiceToken,binding,control);return;
+          await navigateAssistantVoicePage(voiceToken,binding,followup?'continue_search':control,followup);return;
         }
         if(resultPage){
           assistantState.transcriptRequestId=null;assistantState.pendingTranscriptRequestId=null;
@@ -1745,8 +1790,7 @@
             operation.segment+1,operation.segmentCount,voiceToken);return;
         }
         if(assistantState.voiceReading){assistantState.voiceReading=null;stopAssistantSpeech(false);}
-        assistantState.transcriptRequestId=assistantState.pendingTranscriptRequestId;assistantState.pendingTranscriptRequestId=null;
-        assistantState.transcribing=false;assistantState.transcriptionAttempt=null;assistantState.voicePendingText=text;assistantState.voicePendingStatusKey='assistantVoiceWorking';renderAssistantTrail({followLatest:true});assistantState.voiceSession.phase='requesting';$('assistant-status').textContent=t('assistantVoiceWorking');syncAssistantControls();void submitAssistant(null,text,voiceToken);return;
+        submitVoiceTranscript(voiceToken,text,assistantState.pendingTranscriptRequestId);return;
       }
       assistantState.transcriptReviewBinding={...binding};assistantState.transcriptReviewPending=true;assistantState.transcriptLanguage=result.language;
       $('assistant-transcript').value=result.text;$('assistant-transcript-review').hidden=false;renderAssistantTranscriptLanguage();$('assistant-status').textContent=t('assistantTranscriptReady');reportAssistantOutcome(assistantState.receipt,'displayed');recoverAssistantTranscriptionFocus(attempt,'assistant-transcript');
@@ -2946,11 +2990,7 @@
     const send=$('assistant-send'),composer=$('assistant-text');
     if(event?.submitter===send&&document.activeElement===send)composer.focus({preventScroll:true});
     if(privateRoute){
-      const parentReceipt=assistantState.receipt,parentBinding=parentReceipt?.binding;
-      const parentRequestId=assistantState.transcriptRequestId&&assistantState.transcriptRequestId===parentReceipt?.id&&
-        parentReceipt.operation==='transcribe'&&parentReceipt.status==='succeeded'&&assistantBindingCurrent(parentBinding)&&
-        parentBinding.account===String(state.profile.account_id)&&parentBinding.library===String(state.library)&&parentBinding.generation===state.generation
-        ?assistantState.transcriptRequestId:null;
+      const parentRequestId=checkedTranscriptParent(assistantState.transcriptRequestId);
       await submitPrivateAssistant(text,voiceToken,agent,parentRequestId);return;
     }
     stopAssistantSpeech();

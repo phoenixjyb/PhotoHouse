@@ -6,6 +6,7 @@
   const search = new Set(['继续查找', 'continue search']);
   const next = new Set(['下一页', '翻到下一页', 'next page', 'show the next page']);
   const previous = new Set(['上一页', '翻到上一页', 'previous page', 'show the previous page']);
+  const mediaFilters = new Set(['只看视频', '只看照片', 'only videos', 'only photos']);
   const end = new Set(['结束', '结束语音', '结束对话', '停止聆听', 'end voice chat', 'end voice search', 'stop listening']);
   // This is intentionally not a natural-language intent parser. Quotes, negation,
   // internal punctuation and additional words must remain ordinary requests.
@@ -16,6 +17,10 @@
       reading.has(value) ? 'continue_reading' : search.has(value) ? 'continue_search' :
       next.has(value) ? 'next_page' : previous.has(value) ? 'previous_page' : null;
   };
+  // A filter still requires a normal Search turn. Never consume it locally
+  // or rewrite the transcript associated with its request receipt.
+  root.PhotoHouseVoiceMediaFilter = text => typeof text === 'string' && text.length <= 64 &&
+    mediaFilters.has(text.trim().replace(/[A-Z]/g, c => c.toLowerCase()).replace(/[.!?。！？]+$/u, ''));
   const smallEnglish = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight',
     'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
   const tensEnglish = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];

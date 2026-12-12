@@ -1214,7 +1214,9 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain}
 .assistant-workspace-voice .assistant-voice-session>details{grid-column:auto;justify-self:auto;font-size:.8125rem;color:var(--jude-muted)}
 .assistant-workspace-voice .assistant-voice-session>details>summary{display:flex;align-items:center;min-block-size:44px}
 .assistant-workspace-dialog #assistant-voice-timing dd{font-size:.8125rem}
-.assistant-workspace-content{grid-area:conversation;min-inline-size:0;min-block-size:0;padding:1rem 1.4rem 1.5rem;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;scroll-padding-block:1rem;background:#fff;container:assistant-thread / inline-size}
+/* Contain the offscreen live reply here. Anchoring it to the outer dialog
+   adds a second scroll range that can push the call controls out of view. */
+.assistant-workspace-content{grid-area:conversation;position:relative;min-inline-size:0;min-block-size:0;padding:1rem 1.4rem 1.5rem;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;scroll-padding-block:1rem;background:#fff;container:assistant-thread / inline-size}
 .assistant-workspace-content #assistant-panel{inline-size:min(48rem,100%);max-inline-size:48rem;max-width:48rem;margin:0 auto;padding:0;border:0}
 .assistant-workspace-content #assistant-panel>summary{display:none}
 .assistant-workspace-dialog .assistant-private{padding:.4rem 0 .75rem;margin:0 0 .5rem;border:0;border-block-end:1px solid var(--jude-line);border-radius:0;background:none}
