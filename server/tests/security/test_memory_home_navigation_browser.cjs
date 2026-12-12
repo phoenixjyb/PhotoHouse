@@ -61,6 +61,28 @@ let browser,ctx,assistantTextFixture=false;
  await page.screenshot({path:path.join(artifacts,'family-navigation-320-font200.png')});
  await page.evaluate(()=>{document.documentElement.style.fontSize='100%';document.body.style.fontSize='';});await page.setViewportSize({width:390,height:844});
  await page.locator('#language').click();await page.waitForFunction(()=>document.querySelector('#memory-navigation').getAttribute('aria-label')==='Memory navigation');assert.equal(await page.locator('#memory-navigation a[href="#library-home-heading"]').textContent(),'Home');assert.equal(await page.locator('#memory-navigation a[href="#grid"]').textContent(),'Photos');assert.equal(await page.locator('#memory-navigation a[href="#library-tools"]').textContent(),'Family');assert.equal(await page.locator('#memory-navigation a[href="#assistant-panel"]').textContent(),'Jude');await page.locator('#memory-navigation a[href="#grid"]').click();await page.waitForFunction(()=>document.activeElement?.id==='grid');assert.equal(await page.locator('#grid').getAttribute('aria-label'),'Photos and videos');
+ await page.setViewportSize({width:320,height:680});
+ await page.evaluate(()=>{document.documentElement.style.fontSize='200%';});
+ await page.locator('#memory-navigation a[href="#saved-memory-panel"]').click();
+ await page.waitForFunction(()=>document.activeElement?.id==='saved-memory-heading');
+ const englishLayout=await page.evaluate(()=>{
+  const saved=document.getElementById('saved-memory-heading').getBoundingClientRect();
+  const nav=document.getElementById('memory-navigation').getBoundingClientRect();
+  const wide=[...document.querySelectorAll('.memory-home-copy,.saved-memory-heading,.saved-memory-list,#saved-memory-refresh,.page-jump')]
+   .filter(e=>e.clientWidth&&e.scrollWidth>e.clientWidth+1).map(e=>e.id||e.className);
+  const clippedThemes=[...document.querySelectorAll('.memory-theme')].filter(button=>{
+    const range=document.createRange();range.selectNodeContents(button);
+    const box=button.getBoundingClientRect(),text=range.getBoundingClientRect();
+    return text.left<box.left-1||text.right>box.right+1;
+  });
+  return {width:document.documentElement.scrollWidth,nav:nav.bottom,top:saved.top,wide,clipped:clippedThemes.length};
+ });
+ assert(englishLayout.width<=320,JSON.stringify(englishLayout));
+ assert(englishLayout.nav<=680/3&&englishLayout.top>=englishLayout.nav-1,JSON.stringify(englishLayout));
+ assert.deepEqual(englishLayout.wide,[]);
+ assert.equal(englishLayout.clipped,0);
+ await page.screenshot({path:path.join(artifacts,'story-navigation-en-320-font200.png')});
+ console.log('PASS English gallery, saved stories and theme labels fit at 320px and 200% text');
  await page.locator('#logout').click();await page.locator('#auth').waitFor({state:'visible'});await page.waitForFunction(()=>document.querySelectorAll('#memory-navigation [aria-current]').length===0);
- assert.deepEqual(errors,[]);assert.deepEqual(external,[]);console.log('PASS Language and signed-out states keep navigation scope honest');console.log(JSON.stringify({artifacts,checks:6,externalRequests:external.length,pageErrors:errors.length}));
+ assert.deepEqual(errors,[]);assert.deepEqual(external,[]);console.log('PASS Language and signed-out states keep navigation scope honest');console.log(JSON.stringify({artifacts,checks:7,externalRequests:external.length,pageErrors:errors.length}));
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(async()=>{if(ctx)await ctx.close();if(browser)await browser.close();bridge.stdin.write(JSON.stringify({command:'quit'})+'\n');bridge.stdin.end();});

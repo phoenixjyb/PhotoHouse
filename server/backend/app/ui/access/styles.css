@@ -94,8 +94,8 @@
 #viewer-filmstrip button{padding:2px;border:2px solid transparent;border-radius:8px;background:none;line-height:0}
 #viewer-filmstrip button[aria-current=true]{border-color:var(--accent)}
 #viewer-filmstrip img{display:block;width:3.5rem;height:3.5rem;object-fit:cover;border-radius:6px}
-.page-jump{display:flex;align-items:center;gap:6px}
-.page-jump input{width:5.5rem;min-width:0;flex:0 0 auto;padding:6px}
+.page-jump{display:flex;align-items:center;gap:6px;min-inline-size:0;max-inline-size:100%}
+.page-jump input{width:5.5rem;min-width:0;flex:0 1 auto;padding:6px}
 .library-transfer{background:#fffdf8;border:1px solid var(--line);border-radius:10px;padding:18px 20px}.transfer-heading{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.transfer-heading h2{font:400 25px Georgia,"Songti SC",serif;margin:0 0 4px}.transfer-actions,.transfer-review-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.asset{position:relative}.asset-select{position:absolute;top:12px;right:12px;padding:4px;background:#fffdf9dd;border-radius:6px;line-height:1}.asset-select input{width:20px;height:20px;margin:0;accent-color:var(--accent)}.transfer-destination{display:flex;align-items:center;gap:10px;margin:0}.transfer-destination select{width:auto;min-width:12rem}.transfer-summary{padding:14px;background:#efe3d6;border-radius:8px;margin-top:14px}.transfer-summary>p{margin:0 0 8px}.transfer-notes p{margin:5px 0;color:var(--muted)}#transfer-review-status{color:var(--accent);min-height:1.5em}
 
 /* Owner people panel: the named/unnamed filter stays one unit inside the wrapping
@@ -401,6 +401,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .memory-navigation a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 #library-home-heading,#saved-memory-panel,#memory-books,#grid,#library-tools,#albums-panel,#assistant-panel{scroll-margin-top:var(--memory-navigation-offset,140px)}
 #people-review,#people-review-step{scroll-margin-top:var(--memory-navigation-offset,140px)}
+#pagination,#pagination :is(form,input,button),#memory-themes,.memory-theme,#saved-memory-refresh{
+  scroll-margin-block-start:var(--memory-navigation-offset,140px)
+}
 #library-home-heading:focus-visible,#library-tools:focus-visible,#saved-memory-panel :is(h2,h3):focus-visible,#memory-books :is(h2,h3):focus-visible,#grid:focus-visible{outline:2px solid var(--accent);outline-offset:6px}
 .memory-home{display:grid;grid-template-columns:1fr 1fr;min-height:340px;border-radius:24px;overflow:hidden;background:#eee6d9;margin-bottom:2.5rem}
 .memory-home-copy{padding:2.8rem;align-self:center}
@@ -1119,6 +1122,23 @@ h1{font-family:inherit;font-weight:650;letter-spacing:-.045em;text-wrap:balance}
 .library-heading>button{max-inline-size:100%;margin-block-start:0;white-space:normal}
 .memory-navigation{gap:.25rem .75rem}
 .memory-navigation a{padding:.45rem .65rem;font-size:.875rem}
+/* A wrapped navigation bar shares the height of the screen with the
+   gallery. Keep touch targets and let the content size itself to the text. */
+@media (max-width:800px), (max-height:480px){
+ .memory-navigation{gap:.125rem .45rem;padding-block:.25rem}
+ .memory-navigation a{line-height:1.25;padding:.16rem .42rem;overflow-wrap:anywhere;min-width:44px}
+ .memory-home-copy,.memory-home-art{min-inline-size:0}
+ .memory-home-copy{overflow-wrap:anywhere;padding:min(1.5rem,5vw)}
+ .memory-home-copy h2{font-size:clamp(1.4rem,9vw,2rem)}
+ .memory-home-copy button,.saved-memory-heading button{max-inline-size:100%;white-space:normal;overflow-wrap:anywhere}
+ .memory-home-stamp{left:5%;right:5%;overflow-wrap:anywhere}
+ .saved-memory-heading{flex-wrap:wrap;gap:.75rem}
+ .saved-memory-heading>div{min-inline-size:0;flex:1 1 13rem;overflow-wrap:anywhere}
+ .saved-memory-heading button{flex:none}
+ .story-first-guide-empty{min-inline-size:0;padding:min(1.5rem,5vw);overflow-wrap:anywhere}
+ .memory-themes{grid-template-columns:repeat(auto-fit,minmax(min(100%,max(8rem,(100% - 1.6rem)/3)),1fr))}
+ .memory-theme{min-inline-size:0;overflow-wrap:anywhere;white-space:normal;padding:min(.85rem,4vw)}
+}
 .auth-card{background:var(--surface);border-radius:20px;box-shadow:0 16px 44px #263c2d08}
 button,a.quiet{min-block-size:44px;min-inline-size:44px;border-radius:10px;font-size:.875rem;line-height:1.4;padding:.6rem .95rem}
 button:disabled{opacity:.58}
