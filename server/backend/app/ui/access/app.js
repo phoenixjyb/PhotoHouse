@@ -57,6 +57,12 @@
   Object.assign(words.zh,{assistantTrailTitle:'对话',assistantTrailYou:'你',assistantTrailAssistant:'小贾',assistantTrailLatest:'跳到最新'});
   Object.assign(words.en,{assistantThreadFull:'This conversation is full. Choose “New conversation” and include the search filters you want to keep.'});
   Object.assign(words.zh,{assistantThreadFull:'这段对话已满。请选择“新对话”，重新说明要保留的查找条件。'});
+  Object.assign(words.zh,{assistantSearchLength:'查找结果播报',assistantLengthAuto:'自动合并重复日期',
+    assistantLengthBrief:'简短报数',assistantLengthStandard:'逐项介绍前 3 项',
+    assistantLengthHelp:'同时调整文字和语音。随时可以问“介绍这些结果”。'});
+  Object.assign(words.en,{assistantSearchLength:'Search summaries',assistantLengthAuto:'Group repeated dates',
+    assistantLengthBrief:'Brief count',assistantLengthStandard:'Describe the first 3',
+    assistantLengthHelp:'Applies to text and voice. You can always ask “Tell me about these results.”'});
   Object.assign(words.zh,{assistantPrivateTitle:'我的私密对话',assistantPrivateHelp:'只对你可见，保留 30 天。录音不保存在对话中。',assistantPrivateCurrentLabel:'当前对话',assistantPrivateNoCurrent:'尚未选择对话',assistantPrivateContinue:'可以继续补充条件',assistantPrivateManage:'管理对话',assistantPrivateReturn:'返回对话',assistantPrivateExchangeCount:'{count} 条交流',assistantPrivateNew:'新对话',assistantPrivateStart:'开始新对话',assistantConversationWelcomeTitle:'和小贾开始对话',assistantConversationWelcomeText:'开始一个私密对话，然后输入问题或开启语音。语音只在本页前台运行；暂停或结束后麦克风关闭。',assistantPrivateChoose:'继续之前的对话',assistantPrivatePreferences:'我的助手偏好',assistantPrivateLocale:'回复语言',assistantPrivateAuto:'跟随请求语言',assistantPrivateDelete:'删除这段对话',assistantPrivateDeleteConfirm:'确认删除对话',assistantPrivateRecover:'恢复已发送的请求',assistantPrivateReconcile:'确认新对话是否已创建',assistantPrivateOlder:'显示最近的完整消息。',assistantPrivateLoadOlder:'查看更早消息',assistantPrivateReloadHistory:'对话已有更新，重新加载记录',assistantPrivateSearchOffline:'检索暂不可用，仍可查看已保存的对话。',assistantPrivateSelect:'选择对话',assistantPrivateReady:'对话已保存，可以继续补充条件。',assistantPrivateUnknown:'回复尚未确认。请查询已发送的请求，不会自动重发。',assistantPrivateContextChanged:'检索条件已变化，旧结果已隐藏。请先查看已发送的请求，或放弃该请求后再开始新查找。',assistantPrivateEmpty:'新对话已准备好，说说你想找什么。',assistantPrivateFailed:'暂时无法完成操作。输入仍保留，请先确认之前的请求。'});
   Object.assign(words.en,{assistantPrivateTitle:'My private conversations',assistantPrivateHelp:'Visible only to you, kept for 30 days. Recordings are not saved in conversations.',assistantPrivateCurrentLabel:'Current conversation',assistantPrivateNoCurrent:'No conversation selected',assistantPrivateContinue:'Ready to add details',assistantPrivateManage:'Manage conversations',assistantPrivateReturn:'Return to conversation',assistantPrivateExchangeCount:'{count} exchanges',assistantPrivateNew:'New conversation',assistantPrivateStart:'Start a conversation',assistantConversationWelcomeTitle:'Talk with Jude',assistantConversationWelcomeText:'Start a private conversation, then type a request or start voice. Voice runs only in this foreground page; Pause or End turns the microphone off.',assistantPrivateChoose:'Continue a conversation',assistantPrivatePreferences:'My assistant preferences',assistantPrivateLocale:'Reply language',assistantPrivateAuto:'Follow request language',assistantPrivateDelete:'Delete this conversation',assistantPrivateDeleteConfirm:'Confirm deletion',assistantPrivateRecover:'Recover the sent request',assistantPrivateReconcile:'Check whether the conversation was created',assistantPrivateOlder:'Showing recent complete messages.',assistantPrivateLoadOlder:'Read earlier messages',assistantPrivateReloadHistory:'Conversation changed; reload history',assistantPrivateSearchOffline:'Search is unavailable. Saved conversations are still readable.',assistantPrivateSelect:'Choose a conversation',assistantPrivateReady:'Conversation saved. Add details to continue.',assistantPrivateUnknown:'The reply is unconfirmed. Check the sent request; it will not be resent automatically.',assistantPrivateContextChanged:'The search context changed, so old results are hidden. Check the sent request or abandon it before starting a new search.',assistantPrivateEmpty:'A new conversation is ready. What would you like to find?',assistantPrivateFailed:'This operation could not finish. Your input remains; check the earlier request first.'});
   Object.assign(words.en,{preparationHelp:'Processing details are checked only while this panel is open. A finished task does not mean a preview or playback is available.',preparationTitle:'Processing details',preparationLoading:'Checking processing details…',preparationUnavailable:'Processing details are unavailable. Your upload history is still shown.',preparationUnknown:'Status unknown',preparationStagePreview:'Preview',preparationStageIndex:'Search task',preparationStageFaces:'Faces',preparationStageCaption:'Image description',preparationStageVideoProbe:'Video check',preparationAwaiting:'Awaiting review',preparationPending:'Pending',preparationRunning:'Running',preparationFinished:'Finished',preparationTasksFinished:'Processing tasks finished · availability not verified',preparationFailed:'Failed · needs attention',preparationDead:'Stopped · needs attention',preparationNA:'Not applicable',preparationRecords:'Records',preparationVector:'Search record',preparationCaptionRecord:'Image description record',preparationFacesRecord:'Face detections',preparationPresent:'Record present',preparationAbsent:'No record yet',preparationAvailability:'Availability',preparationPreviewAvailability:'Preview',preparationPlaybackAvailability:'Playback',preparationUnverified:'Not verified',preparationDoNotRetry:'The server has received this upload. A failed or stopped task needs attention; do not upload it again.',preparationUnsupported:'Processing details are not supported here. Your upload history is still shown.'});
@@ -1232,7 +1238,7 @@
     $('assistant-mic').hidden=active||paused;
     $('assistant-play').disabled=sessionOwnsVoice;
     const managementBlocked=!!assistantStoryHandoff||privateSnapshot?.storySelectionBusy===true||privateAssistantBusy||!!privatePending||sessionOwnsVoice||state.locked||privateSnapshot?.locked===true;
-    for(const id of ['assistant-private-new','assistant-private-select','assistant-private-refresh','assistant-private-locale','assistant-private-voice-pace','assistant-private-delete','assistant-private-delete-confirm'])$(id).disabled=managementBlocked;
+    for(const id of ['assistant-private-new','assistant-private-select','assistant-private-refresh','assistant-private-locale','assistant-private-reply-length','assistant-private-voice-pace','assistant-private-delete','assistant-private-delete-confirm'])$(id).disabled=managementBlocked;
     syncPrivateThreadPages(privateSnapshot,managementBlocked);
     const presentationPhase=session.phase!=='idle'?session.phase:assistantState.capture||assistantState.captureStarting?'listening':assistantState.transcribing?'transcribing':assistantState.busy||privateAssistantBusy?'requesting':assistantState.activePlayback||assistantState.speechController?'speaking':'idle';
     const microphoneReady=presentationPhase==='listening'&&!!assistantState.capture&&!assistantState.captureStarting;
@@ -3251,7 +3257,7 @@
     renderConversationPicker(snapshot,selected);
     const voiceActive=assistantState.voiceSession.phase!=='idle';
     const blocked=!!assistantStoryHandoff||snapshot.storySelectionBusy===true||privateAssistantBusy||!!snapshot.pendingTurn||!!snapshot.pendingCreation||voiceActive||state.locked||snapshot.locked;
-    for(const id of ['assistant-private-new','assistant-private-select','assistant-private-refresh','assistant-private-locale','assistant-private-voice-pace','assistant-private-delete','assistant-private-delete-confirm'])$(id).disabled=blocked;
+    for(const id of ['assistant-private-new','assistant-private-select','assistant-private-refresh','assistant-private-locale','assistant-private-reply-length','assistant-private-voice-pace','assistant-private-delete','assistant-private-delete-confirm'])$(id).disabled=blocked;
     syncPrivateThreadPages(snapshot,blocked);
     const latest=$('assistant-private-continue-latest');
     latest.hidden=!available||state.locked||snapshot.locked||Boolean(selected)||snapshot.filteringThreads||snapshot.threadPage>1||!snapshot.threads.length||Boolean(assistantStoryTarget);
@@ -3284,6 +3290,7 @@
     $('assistant-private-delete').hidden=!selected;
     if(!selected)$('assistant-private-delete-confirm').hidden=true;
     $('assistant-private-locale').value=snapshot.preferences?.locale||'';
+    $('assistant-private-reply-length').value=snapshot.preferences?.reply_length||'';
     $('assistant-private-voice-pace').value=snapshot.preferences?.voice_pace||'normal';
     const history=snapshot.historyDetail,refresh=snapshot.historyRefreshRequired===true;
     $('assistant-private-load-older').hidden=!available||!snapshot.capabilities?.history_paging||!history?.has_older_exchanges||refresh;
@@ -6757,6 +6764,10 @@
     // The busy render restores the previous selection before the action runs.
     const locale=event.currentTarget.value||null;
     void privateAssistantAction(()=>privateAssistant.updatePreferences({locale}));
+  });
+  $('assistant-private-reply-length').addEventListener('change',event=>{
+    const length=event.currentTarget.value||null;
+    if([null,'brief','standard'].includes(length))void privateAssistantAction(()=>privateAssistant.updatePreferences({reply_length:length}));
   });
   $('assistant-private-voice-pace').addEventListener('change',event=>{
     const voicePace=event.currentTarget.value;

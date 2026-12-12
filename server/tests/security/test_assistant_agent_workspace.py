@@ -172,6 +172,17 @@ class AssistantAgentWorkspaceTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(response.json()['status'], 'completed')
             self.assertEqual(len(self.runtime.calls), 1)
 
+    async def test_brief_search_preference_survives_agent_dispatch(self):
+        self.store.update_preferences('one', 0, {'reply_length': 'brief', 'locale': 'en'})
+        response = await self.post_turn('find photos of Sample Child in September 2032', agent=True)
+        self.assertEqual(response.status_code, 200, response.text)
+        result = response.json()['result']
+        self.assertGreater(result['total'], 0)
+        self.assertRegex(result['reply'], r'^Found \d+ photos?\.')
+        self.assertIn('confirmed assignments', result['reply'])
+        self.assertNotIn('Result 1', result['reply'])
+        self.assertNotIn('reply_length', self.runtime.calls[0])
+
     async def test_media_only_followup_changes_media_and_keeps_results(self):
         first = await self.post_turn(
             'Find photos of Sample Child in September 2032 containing "海边"', agent=True)

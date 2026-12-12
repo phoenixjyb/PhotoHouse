@@ -135,6 +135,13 @@
                   <select id="assistant-private-locale">
                     <option value="" data-i18n="assistantPrivateAuto">跟随请求语言</option><option value="zh">中文</option><option value="en">English</option>
                   </select>
+                  <label for="assistant-private-reply-length" data-i18n="assistantSearchLength">查找结果播报</label>
+                  <select id="assistant-private-reply-length" aria-describedby="assistant-length-help">
+                    <option value="" data-i18n="assistantLengthAuto">自动合并重复日期</option>
+                    <option value="brief" data-i18n="assistantLengthBrief">简短报数</option>
+                    <option value="standard" data-i18n="assistantLengthStandard">逐项介绍前 3 项</option>
+                  </select>
+                  <p id="assistant-length-help" class="fine" data-i18n="assistantLengthHelp">同时调整文字和语音。随时可以问“介绍这些结果”。</p>
                   <label for="assistant-private-voice-pace" data-i18n="assistantPrivateVoicePace">语音回复速度</label>
                   <select id="assistant-private-voice-pace">
                     <option value="normal" data-i18n="assistantPrivateVoiceNormal">正常</option>

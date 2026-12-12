@@ -441,7 +441,7 @@ def _describe_results(words):
                        '这些视频是什么时候拍的', '这些照片是什么时候的', '这些结果是什么时候的'}
 
 
-def _result_overview(result, language, *, filters=None):
+def _result_overview(result, language, *, filters=None, reply_length='standard'):
     """Speak only bounded metadata from the current authorized card order.
 
     Discovery cards do not contain filename/upload date hints, captions or
@@ -458,6 +458,17 @@ def _result_overview(result, language, *, filters=None):
             return no_results_guidance(filters, language)
         return ('没有找到匹配的照片或视频。可以调整查找条件。' if zh else
                 'No matching photos or videos were found. Try adjusting the search.')
+    if reply_length == 'brief':
+        # A uniform first page says nothing about later pages. Name a media
+        # type only when the whole search is constrained to that type.
+        media = (filters or {}).get('media')
+        if zh:
+            noun = '张照片' if media == ['image'] else '段视频' if media == ['video'] else '项'
+            text = f'找到 {total} {noun}。'
+        else:
+            noun = 'photo' if media == ['image'] else 'video' if media == ['video'] else 'result'
+            text = f'Found {total} {noun}{"s" if total != 1 else ""}.'
+        return (text + ' ' + scope).rstrip()
     prefix = (f'找到 {total} 项。当前列表前{min(3, len(items))}项：' if zh else
               f'Found {total} {"result" if total == 1 else "results"}. In the current list: ')
     opening = next((i for i, item in enumerate(items[:3], 1)
@@ -472,18 +483,37 @@ def _result_overview(result, language, *, filters=None):
     clauses = []
     months = ('January', 'February', 'March', 'April', 'May', 'June',
               'July', 'August', 'September', 'October', 'November', 'December')
+    groups = []
     for ordinal, item in enumerate(items[:3], 1):
-        kind = ({'image': '照片', 'video': '视频'}.get(item.get('kind'), '素材') if zh else
-                {'image': 'a photo', 'video': 'a video'}.get(item.get('kind'), 'an item'))
-        day = d.taken_day(item.get('taken_at'))
+        media, day = item.get('kind'), d.taken_day(item.get('taken_at'))
+        if (reply_length is None and groups and day and media in ('image', 'video')
+                and (media, day) == groups[-1][:2]):
+            groups[-1][2].append(ordinal)
+        else:
+            groups.append((media, day, [ordinal]))
+    for media, day, positions in groups:
+        ordinal = positions[0]
+        kind = ({'image': '照片', 'video': '视频'}.get(media, '素材') if zh else
+                {'image': 'a photo', 'video': 'a video'}.get(media, 'an item'))
         if day is None:
             dated = '日期未记录' if zh else 'date not recorded'
         else:
             year, month, date_day = map(int, day.split('-'))
             dated = (f'日期记录为 {year}年{month}月{date_day}日' if zh else
                      f'recorded date {months[month - 1]} {date_day}, {year}')
-        clause = (f'第{ordinal}项是{kind}，{dated}。' if zh else
-                  f'Result {ordinal} is {kind}, {dated}. ')
+        if len(positions) == 1:
+            clause = (f'第{ordinal}项是{kind}，{dated}。' if zh else
+                      f'Result {ordinal} is {kind}, {dated}. ')
+        else:
+            noun = 'photos' if media == 'image' else 'videos'
+            if len(groups) == 1:
+                prefix = f'找到 {total} 项。' if zh else f'Found {total} results. '
+                lead = f'前{len(positions)}项都' if zh else f'The first {len(positions)}'
+            else:
+                lead = (f'第{ordinal}、{positions[-1]}项' if zh else
+                        f'Results {ordinal} and {positions[-1]}')
+            clause = (f'{lead}是{kind}，{dated}。' if zh else
+                      f'{lead} are {noun} dated {months[month - 1]} {date_day}, {year}. ')
         candidate = prefix + ''.join(clauses) + clause + suffix
         if len(candidate.encode('utf-8')) > MAX_REPLY_BYTES:
             break
@@ -599,18 +629,20 @@ def _context_result(engine, token, library, context, cancelled=None, *, count=Fa
 
 
 def _turn(engine, token, library, words, previous, clock, *, language=None, continuation=None,
-          planner_outcome=None):
+          planner_outcome=None, reply_length='standard'):
     from .assistant_search import SearchRuntime
     if isinstance(engine, SearchRuntime):
         with engine.turn_scope():
             return _turn_scoped(engine, token, library, words, previous, clock, language=language,
-                                continuation=continuation, planner_outcome=planner_outcome)
+                                continuation=continuation, planner_outcome=planner_outcome,
+                                reply_length=reply_length)
     return _turn_scoped(engine, token, library, words, previous, clock, language=language,
-                        continuation=continuation, planner_outcome=planner_outcome)
+                        continuation=continuation, planner_outcome=planner_outcome,
+                        reply_length=reply_length)
 
 
 def _turn_scoped(engine, token, library, words, previous, clock, *, language=None, continuation=None,
-                 planner_outcome=None):
+                 planner_outcome=None, reply_length='standard'):
     from .assistant_search import SearchRuntime
     v2 = isinstance(engine, SearchRuntime)
     if previous is not None:
@@ -634,7 +666,7 @@ def _turn_scoped(engine, token, library, words, previous, clock, *, language=Non
     source = {}
     result = _turn_impl(engine, token, library, words, previous, clock, language=language,
                         source=source, continuation=continuation,
-                        planner_outcome=planner_outcome)
+                        planner_outcome=planner_outcome, reply_length=reply_length)
     if v2:
         result['version'] = engine.search_version
         interpretation = source.get('interpretation')
@@ -650,7 +682,7 @@ def _turn_scoped(engine, token, library, words, previous, clock, *, language=Non
 
 
 def _turn_impl(engine, token, library, words, previous, clock, *, language=None, source=None,
-               continuation=None, planner_outcome=None):
+               continuation=None, planner_outcome=None, reply_length='standard'):
     from .assistant_search import SearchRuntime
     search_v2 = isinstance(engine, SearchRuntime)
     search_v3 = search_v2 and engine.search_version == 3
@@ -1082,7 +1114,7 @@ def _turn_impl(engine, token, library, words, previous, clock, *, language=None,
                     'context': previous, 'filters': previous['filters'] if previous else None,
                     'items': existing['items'] if existing else [], 'total': existing['total'] if existing else 0,
                     'has_more': existing['has_more'] if existing else False, 'effect': None}
-        return _search_reply(engine, token, library, binding, plan.filters, source, lang)
+        return _search_reply(engine, token, library, binding, plan.filters, source, lang, reply_length)
     filters = dict(previous['filters']) if refine else {}
     if re.search(r'视频|影片|videos?\b|movies?\b', condition_lower):
         filters['media'] = ['video']
@@ -1148,10 +1180,10 @@ def _turn_impl(engine, token, library, words, previous, clock, *, language=None,
                 'context': previous, 'filters': previous['filters'] if previous else None,
                 'items': existing['items'] if existing else [], 'total': existing['total'] if existing else 0,
                 'has_more': existing['has_more'] if existing else False, 'effect': None}
-    return _search_reply(engine, token, library, binding, filters, source, lang)
+    return _search_reply(engine, token, library, binding, filters, source, lang, reply_length)
 
 
-def _search_reply(engine, token, library, binding, filters, source, lang):
+def _search_reply(engine, token, library, binding, filters, source, lang, reply_length):
     result = _search(engine, token, library, binding, filters)
     source.clear()
     source.update(result)
@@ -1159,7 +1191,7 @@ def _search_reply(engine, token, library, binding, filters, source, lang):
                'fingerprint': result['fingerprint'], 'filters': filters,
                'visible_ids': [item['id'] for item in result['items']], 'total': result['total']}
     from .assistant_search import SearchRuntime
-    reply = _result_overview(result, lang,
+    reply = _result_overview(result, lang, reply_length=reply_length,
                              filters=filters if isinstance(engine, SearchRuntime) else None)
     if result['total'] == 0 and isinstance(engine, SearchRuntime):
         from .search_explanation import no_results_guidance
