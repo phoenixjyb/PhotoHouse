@@ -1250,7 +1250,8 @@
     const paged=privateSnapshot?.resultPageActive===true;
     const voicePage=paged?boundAssistantResultPage(privateSnapshot):null;
     const mediaFilter=voicePage&&canSendPageFilter(privateSnapshot);
-    const resumeOnly=paged&&!mediaFilter;
+    const paging=typedAssistantPageAction(privateSnapshot);
+    const resumeOnly=paged&&!mediaFilter&&!paging;
     const threadFull=privateSnapshot?.threadFull===true;
     const changed=changedAssistantResult(privateSnapshot),restart=threadFull||changed;
     const blockedForVoice=restart||blocked||(paged&&!voicePage)||(sessionOwnsVoice&&session.resultPage!==voicePage);
@@ -1262,18 +1263,24 @@
     $('assistant-form').toggleAttribute('data-result-changed',changed);
     $('assistant-edit-saved').hidden=!savedAssistantQuestion(privateSnapshot);
     $('assistant-edit-saved').disabled=blocked||sessionOwnsVoice||!changed;
-    $('assistant-send').hidden=resumeOnly||restart;
-    $('assistant-send').disabled=restart||blocked||resumeOnly||sessionOwnsVoice||!$('assistant-text').value.trim();
+    const send=$('assistant-send'),label=paging?.label||'assistantSend';
+    if(send.dataset.i18n!==label){send.dataset.i18n=label;send.textContent=t(label);}
+    send.hidden=resumeOnly||restart;
+    send.disabled=restart||blocked||resumeOnly||sessionOwnsVoice||paging?.disabled||!$('assistant-text').value.trim();
     $('assistant-resume-question').hidden=!resumeOnly;
     $('assistant-resume-question').disabled=blocked||sessionOwnsVoice||!resultPageActionAllowed(privateSnapshot);
     const hint=$('assistant-send-shortcut'),hintKey=threadFull?'assistantThreadFull':changed?'assistantSearchAgain':
-      resumeOnly?'assistantResumeHint':mediaFilter?'assistantPageSendHint':'assistantSendShortcut';
+      paging?paging.hint:resumeOnly?'assistantResumeHint':mediaFilter?'assistantPageSendHint':'assistantSendShortcut';
     if(hint.dataset.i18n!==hintKey){
       hint.dataset.i18n=hintKey;hint.textContent=t(hintKey);
-      if(resumeOnly||restart)$('assistant-text').removeAttribute('aria-keyshortcuts');
+      if(resumeOnly||restart||paging?.disabled)$('assistant-text').removeAttribute('aria-keyshortcuts');
       else $('assistant-text').setAttribute('aria-keyshortcuts','Control+Enter Meta+Enter');
     }
-    if($('assistant-agent-send')){$('assistant-agent-send').hidden=restart||paged||privateSnapshot?.agentAvailable!==true;$('assistant-agent-send').disabled=restart||blocked||paged||sessionOwnsVoice||!$('assistant-text').value.trim();}
+    const agentSend=$('assistant-agent-send');
+    if(agentSend){
+      agentSend.hidden=restart||!!paging||paged||privateSnapshot?.agentAvailable!==true;
+      agentSend.disabled=agentSend.hidden||blocked||sessionOwnsVoice||!$('assistant-text').value.trim();
+    }
     $('assistant-mic').disabled=restart||blocked||paged||sessionOwnsVoice;
     $('assistant-voice-session').hidden=!assistantState.transcribe;
     $('assistant-workspace-footer').hidden=$('assistant-workspace-dialog').open&&(sessionOwnsVoice||$('assistant-form').hidden||$('assistant-scene').open&&!$('assistant-scene').hidden);
@@ -1400,19 +1407,19 @@
     assistantVoicePageReturnFailed:'语音已暂停。请返回对话查看查找结果。',
     assistantVoicePageChanged:'结果已更改，语音已暂停。请结束语音，再在当前页重新开始。'
   });
-  function boundAssistantResultPage(snapshot=privateAssistant?.state()){
+  function boundAssistantResultPage(snapshot=privateAssistant?.state(),{inPicker=false}={}){
     const page=snapshot?.resultPageResult,root=$('assistant-results'),rendered=root.__assistantRenderedTurn;
     if(!snapshot?.resultPageActive||!snapshot.resultPageAvailable||snapshot.resultPageLoading||
        snapshot.scenePageActive||snapshot.scenePageLoading||snapshot.pendingTurn||snapshot.pendingCreation||
        snapshot.locked||!snapshot.activeThread||snapshot.activeThread.revision!==snapshot.revision||
-       !page?.items.length||assistantStoryTarget||!assistantBindingCurrent(assistantState.binding)||
+       !page?.items.length||(assistantStoryTarget&&!inPicker)||!assistantBindingCurrent(assistantState.binding)||
        root.__assistantRenderedOwner!=='private'||root.__assistantRenderedEpoch!==state.generation||
        !rendered?.result_page||rendered.items!==page.items)return null;
     return page;
   }
-  function boundAssistantFirstPage(snapshot){
+  function boundAssistantFirstPage(snapshot,{inPicker=false}={}){
     return snapshot?.resultPageAvailable===true&&!snapshot.resultPageActive&&!snapshot.resultPageLoading&&
-      !snapshot.scenePageActive&&!snapshot.scenePageLoading&&!assistantStoryTarget&&
+      !snapshot.scenePageActive&&!snapshot.scenePageLoading&&(!assistantStoryTarget||inPicker)&&
       snapshot.currentResult?.kind==='results'&&[1,2,3].includes(snapshot.currentResult.version)&&
       $('assistant-results').__assistantRenderedOwner==='private'&&
       $('assistant-results').__assistantRenderedTurn===snapshot.currentResult&&!!assistantStripExchange(snapshot);
@@ -1420,6 +1427,19 @@
   function canRefineResultPage(snapshot){
     return [2,3].includes(snapshot?.currentResult?.version)&&snapshot.capabilities?.server_owned_turns===true&&
       [2,3].includes(snapshot.capabilities.search?.version);
+  }
+  function typedAssistantPageAction(snapshot){
+    // Only a complete typed command can reuse the visible page buttons.
+    // Keep recorded submissions bound to their transcript receipts.
+    const text=$('assistant-text').value;
+    if(!text||text!==snapshot?.draft||assistantState.transcriptRequestId)return null;
+    const action=window.PhotoHouseVoiceSessionControl?.(text);
+    if(action!=='next_page'&&action!=='previous_page')return null;
+    const page=boundAssistantResultPage(snapshot,{inPicker:true});
+    if(!page&&!boundAssistantFirstPage(snapshot,{inPicker:true}))return null;
+    const forward=action==='next_page',disabled=forward?!(page||snapshot.currentResult).has_more:!page;
+    return {step:forward?1:-1,disabled,label:forward?'assistantResultNext':'assistantResultPrevious',
+      hint:!disabled?'assistantPagingHint':forward?'assistantPagingLast':'assistantPagingFirst'};
   }
   function canSendPageFilter(snapshot){
     const text=$('assistant-text').value;
@@ -2479,6 +2499,16 @@
   words.en.assistantResumeHint='Return to the first results with your draft. Review it before sending.';
   words.zh.assistantPageSendHint='点“查找”只切换照片或视频，保留其他条件。';
   words.en.assistantPageSendHint='Find changes only the media type and keeps your other filters.';
+  Object.assign(words.en,{
+    assistantPagingHint:'Change pages and keep your picks. This won’t send a new question.',
+    assistantPagingFirst:'You’re on the first page. Your picks are unchanged.',
+    assistantPagingLast:'You’re on the last page. Your picks are unchanged.'
+  });
+  Object.assign(words.zh,{
+    assistantPagingHint:'翻页会保留已选画面，不会发送新问题。',
+    assistantPagingFirst:'已是第一页，已选画面不变。',
+    assistantPagingLast:'已是最后一页，已选画面不变。'
+  });
   function assistantSuggestionText(key){
     if(state.language==='en'){
       if(key==='assistantRefinePhotos')return 'only photos';
@@ -3224,8 +3254,15 @@
     if(Number.isSafeInteger(voiceToken)&&!currentAssistantVoice(voiceToken))return;
     if(assistantState.busy||assistantState.pendingTurn||assistantRecoveryPending()||assistantState.transcriptReviewPending||assistantState.capture||assistantState.captureStarting||assistantState.transcribing||state.locked||!state.profile||!state.library){retainVoiceRequestForReview(overrideText,voiceToken);return;}
     const pageState=privateAssistant?.state();
-    if(pageState?.resultPageActive&&event&&overrideText===null&&voiceToken===null&&!agent)
-      return submitPageFilter(event,pageState);
+    if(event&&overrideText===null&&voiceToken===null&&!agent){
+      const paging=typedAssistantPageAction(pageState);
+      if(paging){
+        const send=$('assistant-send');
+        if(paging.disabled||event.submitter!==send||send.disabled||send.hidden||document.hidden)return;
+        return moveAssistantResultPage(event,paging.step);
+      }
+      if(pageState?.resultPageActive)return submitPageFilter(event,pageState);
+    }
     if(pageState?.scenePageActive||pageState?.scenePageLoading||pageState?.resultPageActive||pageState?.resultPageLoading){retainVoiceRequestForReview(overrideText,voiceToken);return;}
     const text=(typeof overrideText==='string'?overrideText:$('assistant-text').value).trim();if(!text){retainVoiceRequestForReview(overrideText,voiceToken);return;}
     if(new TextEncoder().encode(text).length>1024){retainVoiceRequestForReview(text,voiceToken,'assistantTextTooLong');$('assistant-status').textContent=t('assistantTextTooLong');return;}
@@ -6886,9 +6923,11 @@
     if(!resultPageActionAllowed(snapshot))return;
     const page=(snapshot.resultPageResult?.page||1)+step;
     if(page<1||page>Math.ceil(snapshot.currentResult.total/20))return;
-    const button=event.currentTarget,keyboard=event.detail===0,dialog=$('assistant-workspace-dialog');
+    const composer=$('assistant-text'),typed=event.submitter===$('assistant-send');
+    const button=typed?composer:event.currentTarget,keyboard=!typed&&event.detail===0,dialog=$('assistant-workspace-dialog');
+    if(typed&&document.activeElement===event.submitter)composer.focus({preventScroll:true});
     const modal=dialog.open,edit=assistantTextEditRevision;
-    void privateAssistantAction(async()=>{
+    return privateAssistantAction(async()=>{
       const read=page===1?await workspace.returnResults():await workspace.resultPage(page);
       const latest=workspace.state();
       if(stale(epoch)||workspace!==privateAssistant||state.locked||
@@ -6897,6 +6936,10 @@
         if(!read.current_result||read.current_result!==latest.currentResult||latest.resultPageActive)return;
         showPrivateAssistantResult({status:'completed',result:read.current_result,recovered:true},'',{historical:true});
       }else if(latest.resultPageResult!==read||read.page!==page)return;
+      if(typed&&edit===assistantTextEditRevision&&modal===dialog.open&&
+         !document.hidden&&composer.value===snapshot.draft&&latest.draft===snapshot.draft){
+        workspace.setDraft('');composer.value='';
+      }
       // Reveal the new range without moving someone who has started another action.
       if(modal!==dialog.open||edit!==assistantTextEditRevision||
          ![button,document.body,dialog].includes(document.activeElement))return;

@@ -28,10 +28,12 @@ Windows 上次确认部署的 API 和网页版本为 2026 年 12 月 12 日的 `
    choose **Find** if you have no picks. Jude checks the original results
    before sending. For other questions or if you have picks, **Return to
    first results and continue asking** keeps any text you have typed.
-3. Ask “the following month” to move from September to October 2024.
+3. To browse more results, say or type “next page” or “previous page”.
+   Changing pages keeps your picks. A new search clears them.
+4. Ask “the following month” to move from September to October 2024.
    “The same month the previous year” then selects October 2023. “Same month
    last year” uses the calendar year before today.
-4. When a full month has no matches, Jude can offer the last matching month
+5. When a full month has no matches, Jude can offer the last matching month
    from the preceding reply. Selecting a suggestion fills an empty message
    box. Edit it if needed and choose **Find**. You decide when to send.
 
@@ -43,9 +45,11 @@ Windows 上次确认部署的 API 和网页版本为 2026 年 12 月 12 日的 `
    翻页后，如果没有勾选照片或视频，可以直接输入“有没有视频”并点 **查找**。
    小贾会先确认原来的搜索结果仍然有效。想问别的问题或已有勾选时，点
    **返回首批结果并继续提问**，已输入的文字会保留。
-3. 说“那下一个月呢”，就会从 2024 年 9 月切换到 10 月。接着说“上一年的同月”，
+3. 要浏览更多结果，可以说或输入“下一页”或“上一页”。翻页会保留已选画面。
+   重新查找会清空勾选。
+4. 说“那下一个月呢”，就会从 2024 年 9 月切换到 10 月。接着说“上一年的同月”，
    就是 2023 年 10 月。“去年同期”则以今天为准，查找去年相同的日期范围。
-4. 如果选中的整月没有结果，小贾可以建议试试上一条回复中有结果的月份。
+5. 如果选中的整月没有结果，小贾可以建议试试上一条回复中有结果的月份。
    点选建议只会填入空白输入框。你可以先修改，再点 **查找** 发送。
 
 ### Resume an unsent question / 继续编辑未发送的问题

@@ -1,4 +1,4 @@
-/* Exact local controls for an already opted-in foreground voice session. */
+/* Exact foreground voice controls. Typed paging reuses only next and previous. */
 ((root) => {
   'use strict';
   const pause = new Set(['暂停', '暂停聆听', '暂停语音', 'pause', 'pause listening', 'pause voice chat', 'pause voice search', 'stop']);
