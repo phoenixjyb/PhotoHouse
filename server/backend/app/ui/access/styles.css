@@ -1383,3 +1383,38 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain}
   display:flex;justify-content:flex-end;gap:.35rem;margin-block:.15rem .4rem
 }
 .assistant-strip-controls button{min-inline-size:44px;min-block-size:44px;padding:.25rem .6rem}
+
+/* Keep live microphone controls within reach while browsing the gallery.
+   The full call view owns a separate, already pinned header. */
+#assistant-voice-draft{flex:1 1 100%;font-size:.8125rem;line-height:1.4;color:#74562c}
+#assistant-form[data-voice-dock]>:is(label,#assistant-send-shortcut,#assistant-text),
+#assistant-form[data-voice-dock]>.assistant-actions>button:not(#assistant-cancel),
+#assistant-form[data-voice-dock]>.assistant-actions:has(#assistant-cancel[hidden]){display:none}
+#assistant-form[data-voice-dock] #assistant-voice-session{
+  position:fixed;z-index:11;inset-inline:0;inset-block-end:0;
+  inline-size:min(100%,48rem);max-inline-size:100%;max-block-size:48vh;max-block-size:48dvh;
+  overflow:auto;overscroll-behavior:contain;margin-inline:auto;gap:.45rem;
+  padding:.7rem max(.85rem,env(safe-area-inset-right)) max(.75rem,env(safe-area-inset-bottom)) max(.85rem,env(safe-area-inset-left));
+  background:#f7faf8;border:1px solid #ccddd2;border-radius:18px 18px 0 0;box-shadow:0 -5px 24px #15362514;
+}
+#assistant-form[data-voice-dock] .assistant-voice-presence{flex:1 1 18rem;gap:.65rem;padding:0}
+#assistant-form[data-voice-dock] .assistant-voice-orb{flex-basis:36px;height:36px;gap:3px;border-radius:12px;box-shadow:none}
+#assistant-form[data-voice-dock] .assistant-voice-orb span{width:3px;height:5px}
+#assistant-form[data-voice-dock] .assistant-voice-presence-copy{display:flex;flex-wrap:wrap;align-items:baseline;gap:.15rem .5rem}
+#assistant-form[data-voice-dock] .assistant-voice-presence-copy strong{font-size:.9375rem}
+#assistant-form[data-voice-dock] #assistant-voice-session-status{font-size:.875rem;line-height:1.45;margin:0;min-height:0}
+#assistant-form[data-voice-dock] #assistant-voice-session>button{
+  flex:1 1 auto;min-height:48px;min-width:48px;max-width:100%;padding:.5rem .65rem;border-radius:12px;overflow-wrap:anywhere;
+}
+#assistant-form[data-voice-dock] #assistant-stop{color:#20573c;background:#e4efe8;border-color:#c2d8ca;font-weight:600}
+#assistant-form[data-voice-dock] #assistant-voice-end{color:white;background:#963b37;border-color:#8e3f3c}
+#assistant-form[data-voice-dock] #assistant-voice-timing{margin:0;font-size:.8125rem;min-width:0}
+html:has(#assistant-form[data-voice-dock]){scroll-padding-bottom:calc(var(--jude-dock-space,48vh) + 1rem)}
+body:has(#assistant-form[data-voice-dock])::after{content:"";display:block;height:calc(var(--jude-dock-space,48vh) + 1rem)}
+@media(max-width:640px){
+  #assistant-form[data-voice-dock] .assistant-voice-presence{flex-basis:100%}
+}
+@media(max-height:520px){
+  #assistant-form[data-voice-dock] .assistant-voice-presence{order:1}
+  #assistant-form[data-voice-dock] #assistant-voice-timing{order:2}
+}

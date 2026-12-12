@@ -1152,6 +1152,30 @@
       value.textContent=`${Math.floor(values[key]/1000)}.${Math.floor(values[key]%1000/100)}${state.language==='zh'?' 秒':'s'}`;list.append(term,value);
     }
   }
+  Object.assign(words.zh,{assistantVoiceDraft:'有未发送的文字，结束语音后可编辑。',assistantVoiceFinishTurn:'说完了',assistantMic:'按住说一句'});
+  Object.assign(words.en,{assistantVoiceDraft:'Unsent text · End voice to edit',assistantVoiceFinishTurn:'Send now',assistantMic:'Hold to dictate once'});
+  // Only continuous voice owns the dock. Dictation and ordinary text turns use
+  // the same presence indicator but keep the composer and its existing controls.
+  function syncAssistantVoiceDock(ownsVoice){
+    const form=$('assistant-form'),session=$('assistant-voice-session'),stop=$('assistant-stop');
+    const inline=ownsVoice&&!$('assistant-workspace-dialog').open;
+    $('assistant-voice-draft').hidden=!ownsVoice||!$('assistant-text').value.trim();
+    if(inline===form.hasAttribute('data-voice-dock'))return;
+    form.toggleAttribute('data-voice-dock',inline);
+    if(inline)$('assistant-voice-timing').before(stop);
+    else $('assistant-mic').after(stop);
+    stop.textContent=t(inline?'assistantVoiceFinishTurn':'assistantStop');
+    if(inline)voiceDockSize.observe(session);
+    else{
+      voiceDockSize.disconnect();
+      document.documentElement.style.removeProperty('--jude-dock-space');
+    }
+  }
+  const voiceDockSize=new ResizeObserver(()=>{
+    if(!$('assistant-form').hasAttribute('data-voice-dock'))return;
+    const height=Math.ceil($('assistant-voice-session').getBoundingClientRect().height);
+    document.documentElement.style.setProperty('--jude-dock-space',height+'px');
+  });
   function syncAssistantControls(){
     if(!$('assistant-send'))return;
     const recoveryPending=assistantRecoveryPending();
@@ -1167,7 +1191,8 @@
     const paged=privateSnapshot?.resultPageActive===true;
     const voicePage=paged?assistantVoiceResultPage(privateSnapshot):null;
     const blockedForVoice=blocked||(paged&&!voicePage)||(sessionOwnsVoice&&session.resultPage!==voicePage);
-    $('assistant-prompts').hidden=paged;
+    syncAssistantVoiceDock(sessionOwnsVoice);
+    $('assistant-prompts').hidden=paged||sessionOwnsVoice;
     $('assistant-text').disabled=sessionOwnsVoice;
     $('assistant-send').disabled=blocked||paged||sessionOwnsVoice||!$('assistant-text').value.trim();
     if($('assistant-agent-send')){$('assistant-agent-send').hidden=privateSnapshot?.agentAvailable!==true;$('assistant-agent-send').disabled=blocked||paged||sessionOwnsVoice||!$('assistant-text').value.trim();}
@@ -1398,7 +1423,7 @@
       },30,{isCurrent:()=>currentAssistantCapture(attempt)&&currentAssistantVoice(token,binding),signal:attempt.controller.signal,completedReadingOwner:assistantState.voiceReading,endpointDetectorFactory:rate=>assistantEndpointDetector(rate),onEndpoint:status=>{
         if(!currentAssistantVoice(token,binding))return;if(status==='NO_SPEECH')pauseAssistantVoice('assistantVoiceNoSpeech');else if(status==='TOO_SHORT')pauseAssistantVoice('assistantVoiceTooShort');else if(status==='LIMIT')pauseAssistantVoice('assistantVoiceLimit');
       }});
-      if(!currentAssistantCapture(attempt)||!currentAssistantVoice(token,binding)){void capture.stop(false);return;}if(capture.stopped)return;assistantState.capture=capture;annotationState.capture=capture;$('assistant-mic').setAttribute('aria-pressed','true');$('assistant-stop').hidden=false;$('assistant-recording-cancel').hidden=true;$('assistant-status').textContent=t('assistantRecording');
+      if(!currentAssistantCapture(attempt)||!currentAssistantVoice(token,binding)){void capture.stop(false);return;}if(capture.stopped)return;assistantState.capture=capture;annotationState.capture=capture;$('assistant-mic').setAttribute('aria-pressed','true');$('assistant-stop').hidden=false;$('assistant-recording-cancel').hidden=true;
     }catch(error){if(currentAssistantVoice(token,binding)&&error.name!=='AbortError')pauseAssistantVoice('assistantVoiceError');}
     finally{if(assistantState.captureAttempt===attempt){assistantState.captureStarting=false;if(!assistantState.capture)assistantState.captureAttempt=null;syncAssistantControls();}}
   }
@@ -6137,6 +6162,21 @@
   $('assistant-panel').querySelector(':scope > summary').addEventListener('click',()=>{
     if(!$('assistant-panel').open)restoreAssistantIfNeeded();
   });
+  $('assistant-panel').addEventListener('toggle',()=>{
+    if($('assistant-panel').open||$('assistant-workspace-dialog').open)return;
+    // A closed disclosure cannot host live microphone controls. Invalidate
+    // permission callbacks too, so re-opening never resumes listening by itself.
+    stopHiddenAssistantCapture();
+  });
+  function stopHiddenAssistantCapture(){
+    if(assistantState.voiceSession.phase!=='idle')endAssistantVoice();
+    else if(assistantState.capture||assistantState.captureStarting)void finishAssistantCapture(false);
+  }
+  // A modal on top of the gallery makes the microphone controls unreachable.
+  document.addEventListener('focusin',event=>{
+    const dialog=event.target.closest?.('dialog[open]');
+    if(dialog&&dialog!==$('assistant-workspace-dialog'))stopHiddenAssistantCapture();
+  },true);
   $('assistant-workspace-lock').addEventListener('click',()=>{void signOut();});
   $('assistant-workspace-dialog').addEventListener('cancel',event=>{event.preventDefault();closeAssistantWorkspace();});
   let memoryNavigationFrame=0;
@@ -6497,11 +6537,20 @@
         document.activeElement!==event.currentTarget||$('assistant-send').disabled)return;
     event.preventDefault();$('assistant-form').requestSubmit($('assistant-send'));
   });
-  $('assistant-voice-start').addEventListener('click',startAssistantVoice);
+  // Keep keyboard focus on a visible control when its predecessor disappears.
+  function voiceAction(action,nextId){
+    return event=>{
+      const transfer=document.activeElement===event.currentTarget;
+      action();
+      const next=$(nextId);
+      if(transfer&&event.currentTarget.hidden&&!next.hidden&&!next.disabled)next.focus();
+    };
+  }
+  $('assistant-voice-start').addEventListener('click',voiceAction(startAssistantVoice,'assistant-voice-pause'));
   $('assistant-voice-skip').addEventListener('click',skipAssistantReply);
-  $('assistant-voice-pause').addEventListener('click',()=>pauseAssistantVoice('assistantVoiceReview'));
-  $('assistant-voice-resume').addEventListener('click',resumeAssistantVoice);
-  $('assistant-voice-end').addEventListener('click',endAssistantVoice);
+  $('assistant-voice-pause').addEventListener('click',voiceAction(()=>pauseAssistantVoice('assistantVoiceReview'),'assistant-voice-resume'));
+  $('assistant-voice-resume').addEventListener('click',voiceAction(resumeAssistantVoice,'assistant-voice-pause'));
+  $('assistant-voice-end').addEventListener('click',voiceAction(endAssistantVoice,'assistant-voice-start'));
   $('assistant-receipt-check').addEventListener('click',()=>{void checkAssistantReceipt();});
   $('assistant-pending-check').addEventListener('click',()=>{void checkAssistantReceipt();});
   $('assistant-pending-ack').addEventListener('click',()=>acknowledgeAssistantPending(false));
