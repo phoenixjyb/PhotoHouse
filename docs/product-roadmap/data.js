@@ -90,12 +90,12 @@ window.PHOTOHOUSE_ROADMAP = {
         "zh": "验证相册和小贾的日常使用"
       },
       "why": {
-        "en": "Local checks cover bilingual ‘same dates, just videos’ follow-ups and a control to skip a spoken reply and keep talking. Grouped gallery metadata is faster on a generated library. The Windows rollout and signed-in household timing checks are still pending for these changes.",
-        "zh": "本地已验证中英文「同样的日期，只看视频」追问，以及跳过播报后继续说的操作。生成数据测试中，分组相册的列表读取更快。这些改动仍待部署到 Windows，并在已登录的家庭相册中测量。"
+        "en": "Local checks cover bilingual date and video follow-ups, skipping a spoken reply, and saying ‘continue search’ from a later result page. Grouped gallery metadata is faster on a generated library. These changes still need a Windows rollout and signed-in timing checks.",
+        "zh": "本地已验证中英文日期与视频追问、跳过播报继续说，以及在后续结果页说「继续查找」返回对话。生成数据测试中，分组相册的列表读取更快。这些改动仍待部署到 Windows，并在已登录的家庭相册中测量。"
       },
       "done_when": {
-        "en": "A signed-in browser measures time to the first card and decoded thumbnail, keeps the selected dates on a video-only follow-up, and opens a later-page result by microphone.",
-        "zh": "在已登录浏览器测量首个卡片和首张缩略图显示耗时，验证「只看视频」保留日期，并用麦克风打开后续页指定结果。"
+        "en": "Measure the first card and decoded thumbnail in a signed-in browser. Use the microphone to keep dates on a video follow-up, open a later-page result and return to the same conversation.",
+        "zh": "在已登录浏览器测量首个卡片和首张缩略图显示耗时，再用麦克风验证「只看视频」保留日期、打开后续页指定结果，并接着同一对话提问。"
       }
     },
     {

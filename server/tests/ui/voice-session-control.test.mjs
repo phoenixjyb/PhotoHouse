@@ -24,6 +24,11 @@ test('recognizes only complete Web reading-continuation commands', () => {
   for (const value of ['继续', '不要继续朗读', '继续朗读另一章', 'continue reading about Jane', 'please continue reading', '“继续朗读”', 'read the next part of another story']) assert.equal(classify(value), null, value);
 });
 
+test('recognizes an exact spoken return from paged results', () => {
+  for (const value of ['继续查找', ' 继续查找。 ', 'Continue search!']) assert.equal(classify(value), 'continue_search', value);
+  for (const value of ['继续查找视频', '不要继续查找', '“继续查找”', 'continue search for videos', 'continue searching']) assert.equal(classify(value), null, value);
+});
+
 test('paged results recognize complete bilingual numbered commands', () => {
   const number = root.PhotoHouseVoiceResultNumber;
   for (const [input, expected] of [

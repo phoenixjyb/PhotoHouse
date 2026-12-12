@@ -1264,15 +1264,17 @@
     return assistantVoiceBinding();
   }
   Object.assign(words.en,{
-    assistantVoicePageHelp:'Start the microphone to open a numbered result on this page.',
-    assistantVoicePagePrompt:'Say “open item {number}” to open a thumbnail. End voice and return to the first results to ask a new question.',
-    assistantVoicePageInvalid:'Voice paused. Resume and say a number shown on this page, or end voice to keep searching.',
+    assistantVoicePageHelp:'Start the microphone to open a result or continue your search.',
+    assistantVoicePagePrompt:'Say “open item {number}” or “continue search” to ask another question.',
+    assistantVoicePageInvalid:'Voice paused. Resume and say a number on this page, or say “continue search.”',
+    assistantVoicePageReturnFailed:'Voice paused. Go back to the conversation to check your results.',
     assistantVoicePageChanged:'Voice paused because the results changed. End and restart voice on the current page.'
   });
   Object.assign(words.zh,{
-    assistantVoicePageHelp:'开启麦克风，用当前页缩略图上的编号打开画面。',
-    assistantVoicePagePrompt:'可以说“打开第{number}项”查看缩略图。要继续提问，请结束语音并返回首批结果。',
-    assistantVoicePageInvalid:'语音已暂停。请继续语音并说当前页的编号，或结束语音后继续查找。',
+    assistantVoicePageHelp:'开启麦克风，按编号打开结果或继续查找。',
+    assistantVoicePagePrompt:'说“打开第{number}项”查看结果，或说“继续查找”接着提问。',
+    assistantVoicePageInvalid:'语音已暂停。请继续语音，然后说当前页的编号或“继续查找”。',
+    assistantVoicePageReturnFailed:'语音已暂停。请返回对话查看查找结果。',
     assistantVoicePageChanged:'结果已更改，语音已暂停。请结束语音，再在当前页重新开始。'
   });
   function assistantVoiceResultPage(snapshot=privateAssistant?.state()){
@@ -1284,6 +1286,45 @@
        root.__assistantRenderedOwner!=='private'||root.__assistantRenderedEpoch!==state.generation||
        !rendered?.result_page||rendered.items!==page.items)return null;
     return page;
+  }
+  async function continueAssistantVoiceSearch(voiceToken,binding) {
+    const session=assistantState.voiceSession,workspace=privateAssistant;
+    const snapshot=workspace.state();
+    if(privateAssistantBusy||snapshot.storySelectionBusy){
+      pauseAssistantVoice('assistantVoicePageReturnFailed');return;
+    }
+    // The page-scoped ordinal mode ends before returnResults publishes its
+    // loading state. The foreground voice grant stays tied to this session.
+    session.resultPage=null;
+    session.phase='requesting';
+    const operation=++privateAssistantOperation;
+    privateAssistantBusy=true;
+    syncAssistantControls();
+    try {
+      const detail=await workspace.returnResults();
+      if(operation!==privateAssistantOperation||!assistantBindingCurrent(binding))return;
+      const latest=workspace.state();
+      if(latest.activeThread?.thread_id!==snapshot.activeThread.thread_id||
+         latest.revision!==snapshot.revision||latest.currentResult!==detail.current_result||
+         latest.resultPageActive||latest.resultPageLoading||latest.locked){
+        if(currentAssistantVoice(voiceToken,binding))pauseAssistantVoice('assistantVoicePageChanged');
+        return;
+      }
+      showPrivateAssistantResult({status:'completed',result:detail.current_result,recovered:true},'',{historical:true});
+    } catch {
+      if(currentAssistantVoice(voiceToken,binding))pauseAssistantVoice('assistantVoicePageReturnFailed');
+      return;
+    } finally {
+      if(operation===privateAssistantOperation){
+        privateAssistantBusy=false;
+        renderPrivateAssistant(workspace.state());
+        syncAssistantControls();
+      }
+    }
+    if(!currentAssistantVoice(voiceToken,binding)||session.phase!=='requesting'||document.hidden)return;
+    session.phase='listening';
+    syncAssistantControls();
+    void captureAssistantVoice(voiceToken,binding);
   }
   function beginAssistantVoice(binding,readingOperation=null,resultPage=null){
     const session=assistantState.voiceSession;
@@ -1609,6 +1650,9 @@
           assistantState.transcribing=false;assistantState.transcriptionAttempt=null;
           if(assistantVoiceResultPage()!==resultPage){
             pauseAssistantVoice('assistantVoicePageChanged');return;
+          }
+          if(control==='continue_search'){
+            await continueAssistantVoiceSearch(voiceToken,binding);return;
           }
           const number=window.PhotoHouseVoiceResultNumber?.(text);
           const index=number==null?-1:number-((resultPage.page-1)*resultPage.page_size+1);
