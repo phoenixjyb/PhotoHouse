@@ -42157,6 +42157,31 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Distinguish the selected year from last calendar year. Preserve media, names and other conditions across empty results. Reject ambiguous dates, unavailable days and invented scene commands."
+    },
+    {
+      "feature": "jude-empty-month-recovery",
+      "source_commit": "302b508fee10c364f4709fe1ffaff1c39198c3b0",
+      "base_commit": "a68e1e80b3c791476943103602febd0b467df987",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "e108185427699f07b9192c299dee2da85f75ec1fc8e0380ad768ea609ad12c31",
+          "sha256": "35a97ef6978b7027ae97803793636e823f035b7ae426e3fc988f122f0e1be11f"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "14c3b8a0e174893dc7459a18ea90e05403763315fb7a8c6aadc8cdaed7b3e72b",
+          "sha256": "f63501693d3e933ad8415170ff1e0eb1c8ac965035fcc2dda361eea05832938b"
+        },
+        {
+          "path": "server/tests/security/test_assistant_workspace_browser.cjs",
+          "before_sha256": "2e4314855de87d646b4f037567d8773a96031cff2c7465d5e918c62ddce67c59",
+          "sha256": "01085257a84c315812fe61d65fcad75e16d4d24b9eeda2816ea572cdb1ec5ef3"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Only offer a month from an immediately preceding successful private search. Fill an editable follow-up for explicit Send. Avoid redundant media restrictions and verify recovery before selecting story frames."
     }
   ]
 }
