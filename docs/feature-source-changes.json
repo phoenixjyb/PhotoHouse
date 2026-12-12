@@ -41962,6 +41962,21 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Report complete root to leaf outcomes for linked searches, prior failures hidden by a successful last turn, and initial versus follow-up timing. Keep case identities and contents private."
+    },
+    {
+      "feature": "search-dialogue-evaluation-guide-dec13",
+      "source_commit": "c001711b951ed324b0f6f18ec0919d1d786c11ee",
+      "base_commit": "1b249aca64dc82ef8e0515839bfd883fc10c47f5",
+      "files": [
+        {
+          "path": "docs/SEARCH_QUALITY_SCORECARD.md",
+          "before_sha256": "8a10fcd8bab26548b7b4bad5ee8e328aba695e69fb998b96ae6377a95c73bf4f",
+          "sha256": "836f0cf972eb040c011e696f2463e7f4d9adeb74d630c3e0fd84900dec4cd498"
+        }
+      ],
+      "runtime_changed": false,
+      "authorization_changed": false,
+      "notes": "Document the new conversation outcomes and timing denominators in the tracked private search guide."
     }
   ]
 }
