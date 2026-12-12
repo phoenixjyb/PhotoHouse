@@ -42202,6 +42202,36 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Derive ordered IDs and the full canonical digest from the authorized in-transaction rows once per refresh. Compare both with the assembled index. Test fresh reads, corrupt replacements and both refresh policies."
+    },
+    {
+      "feature": "jude-spaced-dates-guide",
+      "source_commit": "9719d4655e6e630c0e8eb44f51d17c5bcb12c40c",
+      "base_commit": "3d14f515aa6dc28e5df547f8daec47a91dc25c8f",
+      "files": [
+        {
+          "path": "docs/JUDE_ASSISTANT.md",
+          "before_sha256": "d8731bd6eab7bff3b21cc1ff7ea38b7c16cb0e76e6977f2e1320f05c053586ce",
+          "sha256": "8e4769a7b656351955acedec19dbab68c84de5cc5c1e56dded4ec8998b1bfeef"
+        },
+        {
+          "path": "server/backend/app/access/assistant_query_plan.py",
+          "before_sha256": "108047fbf24eaca17350f8f8201bfc3e3b8be4c174c469a854b35605cc6c664f",
+          "sha256": "1a2548426fa2e70c1c7ca5af71977e9402cd23712eb235cc696e9b2cc3eccd12"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_search.py",
+          "before_sha256": "9e8a0eed5ad686f131051b854c5922000e97dcc862566812fbade8d88698ca58",
+          "sha256": "7eec9d7b4bdc08c9c5ed74bdc9c45cfec1ad7c08bc3bd850f158a3b3ad2217bf"
+        },
+        {
+          "path": "server/tests/security/test_assistant_query_plan.py",
+          "before_sha256": "38392f0720975af1d9a1d80c4126687c04bc4c6050914768b9656ffdaee8e5a3",
+          "sha256": "16c72e74132683c8f0a99e64fdc2cb78aa556ecd1d1edd3340c3341d1d698b8b"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Recognize spaces around Chinese date units and keep the digit in 1 张照片 out of the date. Exercise the bilingual guide queries with natural follow-ups and keep the historical Windows evidence separate."
     }
   ]
 }
