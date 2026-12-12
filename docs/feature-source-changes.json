@@ -42392,6 +42392,26 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Begin independent paging checks together after workspace startup. Clear both page modes when the workspace turns off, including late responses. Hold Send until both checks finish."
+    },
+    {
+      "feature": "gallery-filter-card-projection",
+      "source_commit": "4a1e748a605c889fe85dc8db7e4df0a41cf06bfb",
+      "base_commit": "c4435472d0a6a8e3dc59d5cf6e04e6de929d254e",
+      "files": [
+        {
+          "path": "server/backend/app/access/discovery.py",
+          "before_sha256": "c640c89c43f5d4a2e499719c3b9a6dfbf9f5fe7210426ae48181a329695336b2",
+          "sha256": "7c91369fdb7be79e26a2afc8cd13b37143fd97a1e4239eac0eafb2ca43ea0e9c"
+        },
+        {
+          "path": "server/tests/security/test_phone_discovery.py",
+          "before_sha256": "a4011b551086960af179ba4384ae10a3f2faca31d2f1fa2aa4c71f30e5051df0",
+          "sha256": "8152e127bf06f851855db43b4fd476d7b92f8e11ee6f0c84f88fb4be2fd1cfc1"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Use the freshly verified catalogue IDs for standalone menu counts and coverage. Keep label, date, membership, source and cancellation checks. Extended readers keep their full projection."
     }
   ]
 }
