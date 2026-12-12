@@ -3,7 +3,7 @@
 Removal phrases are syntax only outside quotes. They never mean excluding a
 person or deleting data, and never reset another constraint implicitly.
 """
-from datetime import date
+from datetime import date, timedelta
 import re
 
 from . import discovery as d
@@ -74,6 +74,21 @@ _ADJACENT_MONTH_MENTION = re.compile(_ADJACENT_MONTH_PHRASE, re.I)
 _ADJACENT_MONTH = re.compile(
     rf'(?:(?:what|how)\s+about\s+|[请請那]\s*)?{_ADJACENT_MONTH_PHRASE}'
     r'(?:\s*的?呢)?[\s,，。.!！?？]*', re.I)
+# Use the single day in the search, never today's date or a visible photo.
+# Keep all words outside the relative phrase accounted for, including media.
+_DAY_EN = (
+    r'(?a:\b)(?:(?P<earlier>the\s+(?:day\s+before(?!\s+yesterday(?a:\b))(?:\s+that)?|previous\s+day)'
+    r'|one\s+day\s+earlier)|the\s+(?:day\s+after(?:\s+that)?|next\s+day)'
+    r'|(?:the\s+)?following\s+day|one\s+day\s+later)(?a:\b)')
+_DAY_ZH = (
+    r'(?:(?P<earlier_zh>(?:(?:再\s*)?往前|[上前])\s*一天)'
+    r'|(?:(?:再\s*)?往[后後]|[下后後])\s*一天|第二天)')
+_ADJACENT_DAY_MENTION = re.compile(rf'{_DAY_EN}|{_DAY_ZH}', re.I)
+_ADJACENT_DAY = re.compile(
+    rf'(?:(?:(?:what|how)\s+about\s+|and\s+)?'
+    rf'(?:(?:(?:only|just)\s+)?(?P<en>photos?|videos?|pictures?|images?)\s+(?:from\s+|on\s+)?)?{_DAY_EN}'
+    rf'|[请請那]?\s*(?:只看|只要)?{_DAY_ZH}(?:\s*的?\s*(?P<zh>照片|图片|相片|视频|影片))?(?:呢)?)'
+    r'[\s,，。.!！?？]*', re.I)
 _KEEP_DATE_MEDIA = re.compile(
     r'(?:(?:keep\s+)?(?:the\s+)?same\s+(?:dates?|date\s+range)\s*[,，]\s*'
     r'(?:just|only)\s+(?P<en>photos?|videos?|pictures?|images?)'
@@ -94,6 +109,12 @@ _SAME_MONTH_MEDIA = re.compile(
     rf'(?:(?:{_MEDIA_ASK_EN}|(?:(?:what|how)\s+about\s+)?(?:(?:only|just)\s+)?(?:the\s+)?)'
     r'(?P<en>photos?|videos?|pictures?|images?)\s+(?:from|in)\s+(?:that|the\s+same)\s+month'
     rf'|(?:(?:只看|只要)\s*(?:那个月|同月)|(?:那个月|同月)\s*(?:只看|只要|{_MEDIA_ASK_ZH})?)\s*的?\s*'
+    r'(?P<zh>照片|图片|相片|视频|影片)(?:呢|吗)?)'
+    r'[\s,，。.!！?？]*', re.I)
+_SAME_DAY_MEDIA = re.compile(
+    rf'(?:(?:{_MEDIA_ASK_EN}|(?:(?:what|how)\s+about\s+)?(?:(?:only|just)\s+)?(?:the\s+)?)'
+    r'(?P<en>photos?|videos?|pictures?|images?)\s+(?:(?:from|on)\s+)?(?:that|the\s+same)\s+day'
+    rf'|(?:(?:只看|只要)\s*(?:那一天|那天|当天|同一天)|(?:那一天|那天|当天|同一天)\s*(?:只看|只要|{_MEDIA_ASK_ZH})?)\s*的?\s*'
     r'(?P<zh>照片|图片|相片|视频|影片)(?:呢|吗)?)'
     r'[\s,，。.!！?？]*', re.I)
 _MONTH_REPLACEMENT = re.compile(
@@ -124,7 +145,7 @@ def standalone_refinement(words):
     surface = d.fold(words.strip())
     return any(pattern.fullmatch(surface) for pattern in
                (_ADJACENT_MONTH, _MONTH_REPLACEMENT, _SAME_MONTH_MEDIA, _DATE_YEAR_REFERENCE,
-                _MEDIA_QUESTION, _SWITCH_MEDIA))
+                _ADJACENT_DAY, _SAME_DAY_MEDIA, _MEDIA_QUESTION, _SWITCH_MEDIA))
 
 
 def _correction_parts(words):
@@ -245,18 +266,18 @@ def _plan_date_year_reference(words, match, *, now, entities, previous_filters, 
     return QueryPlan(1, 'ready', {**previous_filters, 'date': _date_range(start, end)})
 
 
-def _plan_adjacent_month(words, match, *, now, entities, previous_filters, refine):
+def _plan_adjacent_period(words, match, *, unit, now, entities, previous_filters, refine):
     original = _plan_query(words, now=now, entities=entities,
                            previous_filters=previous_filters, refine=refine)
     unsupported_forms = {'unsupported_condition', 'missing_conditions', 'incomplete_people_relation'}
     if original.status != 'ready' and original.reason not in unsupported_forms:
         return original
     if match is None:
-        # Compound requests cannot feed the month reference to the scene model.
+        # Compound requests cannot feed the date reference to the scene model.
         # Keep complete plans that already treat the words as text or a label.
         if original.status == 'ready':
             return original
-        return QueryPlan(1, 'clarification', original.filters, 'unsupported_adjacent_month_refinement')
+        return QueryPlan(1, 'clarification', original.filters, f'unsupported_adjacent_{unit}_refinement')
     if not refine or previous_filters is None:
         return QueryPlan(1, 'clarification', {}, 'refine_without_context')
 
@@ -271,6 +292,21 @@ def _plan_adjacent_month(words, match, *, now, entities, previous_filters, refin
     prior = previous_filters.get('date')
     if not prior:
         return clarify('date_context_unavailable')
+    if unit == 'day':
+        if not prior['from'] or prior['from'] != prior['to']:
+            return clarify('day_reference_unavailable')
+        direction = -1 if match.group('earlier') or match.group('earlier_zh') else 1
+        try:
+            day = date.fromisoformat(prior['from']) + timedelta(days=direction)
+        except OverflowError:
+            return clarify('invalid_date')
+        shifted = {**previous_filters, 'date': _date_range(day, day)}
+        media = match.group('en') or match.group('zh')
+        if not media:
+            return QueryPlan(1, 'ready', shifted)
+        choice = _plan_query(media, now=now, entities=entities,
+                             previous_filters=shifted, refine=True)
+        return choice if choice.status == 'ready' else clarify(choice.reason)
     if not prior['from'] or not prior['to']:
         return clarify('adjacent_month_reference_unavailable')
     start, end = date.fromisoformat(prior['from']), date.fromisoformat(prior['to'])
@@ -297,8 +333,14 @@ def _plan_media_choice(words, match, *, now, entities, previous_filters, refine)
     surface = match.group(0)
     if _consumed_label(surface, ' ' * len(surface), entities.get('labels', [])):
         return QueryPlan(1, 'clarification', dict(previous_filters or {}), 'ambiguous_entities')
-    if match.re in (_KEEP_DATE_MEDIA, _SAME_MONTH_MEDIA) and 'date' not in previous_filters:
+    if match.re in (_KEEP_DATE_MEDIA, _SAME_MONTH_MEDIA, _SAME_DAY_MEDIA) and 'date' not in previous_filters:
         return QueryPlan(1, 'clarification', dict(previous_filters), 'date_context_unavailable')
+    if match.re is _SAME_DAY_MEDIA:
+        prior = previous_filters['date']
+        if 'date' not in entities['enabled']:
+            return QueryPlan(1, 'clarification', dict(previous_filters), 'date_unavailable')
+        if not prior['from'] or prior['from'] != prior['to']:
+            return QueryPlan(1, 'clarification', dict(previous_filters), 'day_reference_unavailable')
     if match.re is _SAME_MONTH_MEDIA:
         prior = previous_filters['date']
         start = date.fromisoformat(prior['from']) if prior['from'] else None
@@ -473,7 +515,8 @@ def query_mode(words):
     if _MEDIA_QUESTION.fullmatch(surface):
         return 'media_question'
     if (_RELATIVE_EARLIER.fullmatch(surface) or _DATE_YEAR_REFERENCE.fullmatch(surface)
-            or _ADJACENT_MONTH.fullmatch(surface)
+            or _ADJACENT_MONTH.fullmatch(surface) or _ADJACENT_DAY.fullmatch(surface)
+            or _SAME_DAY_MEDIA.fullmatch(surface)
             or _SWITCH_MEDIA.fullmatch(surface)
             or _KEEP_DATE_MEDIA.fullmatch(surface) or _SAME_MONTH_MEDIA.fullmatch(surface)
             or _MEDIA_EXPANSION.fullmatch(surface)):
@@ -537,11 +580,15 @@ def plan_query(words, *, now, entities, previous_filters, refine):
     if match := _DATE_YEAR_REFERENCE.fullmatch(surface):
         return _plan_date_year_reference(words, match, now=now, entities=entities,
                                          previous_filters=previous_filters, refine=refine)
-    match = _ADJACENT_MONTH.fullmatch(surface)
-    if match or _ADJACENT_MONTH_MENTION.search(d.fold(_QUOTE.sub(' ', words))):
-        return _plan_adjacent_month(words, match, now=now, entities=entities,
-                                    previous_filters=previous_filters, refine=refine)
+    outside_quotes = d.fold(_QUOTE.sub(' ', words))
+    for unit, pattern, mention in (('month', _ADJACENT_MONTH, _ADJACENT_MONTH_MENTION),
+                                   ('day', _ADJACENT_DAY, _ADJACENT_DAY_MENTION)):
+        match = pattern.fullmatch(surface)
+        if match or mention.search(outside_quotes):
+            return _plan_adjacent_period(words, match, unit=unit, now=now, entities=entities,
+                                         previous_filters=previous_filters, refine=refine)
     if match := (_KEEP_DATE_MEDIA.fullmatch(surface) or _SAME_MONTH_MEDIA.fullmatch(surface)
+                 or _SAME_DAY_MEDIA.fullmatch(surface)
                  or _MEDIA_QUESTION.fullmatch(surface) or _SWITCH_MEDIA.fullmatch(surface)):
         return _plan_media_choice(words, match, now=now, entities=entities,
                                   previous_filters=previous_filters, refine=refine)

@@ -38,6 +38,10 @@ Windows 上次确认部署的 API 和网页版本为 2026 年 12 月 12 日的 `
 5. When a full month has no matches, Jude can offer the last matching month
    from the preceding reply. Selecting a suggestion fills an empty message
    box. Edit it if needed and choose **Find**. You decide when to send.
+6. Try “Find photos on March 1, 2024”, then “What about the day before?”
+   and “Only videos that day”. The last two turns use February 29, 2024.
+   “The day before yesterday” is relative to today. If your search covers
+   several days, Jude will ask which day to use.
 
 ### 中文
 
@@ -54,6 +58,9 @@ Windows 上次确认部署的 API 和网页版本为 2026 年 12 月 12 日的 `
    就是 2023 年 10 月。“去年同期”则以今天为准，查找去年相同的日期范围。
 5. 如果选中的整月没有结果，小贾可以建议试试上一条回复中有结果的月份。
    点选建议只会填入空白输入框。你可以先修改，再点 **查找** 发送。
+6. 先说“找 2024 年 3 月 1 日的照片”，再说“前一天呢”和“只看当天的视频”。
+   后两次查找都用 2024 年 2 月 29 日。“前天”则从今天往前推两天。
+   如果当前范围有好几天，小贾会问你想从哪一天开始。
 
 ### Resume an unsent question / 继续编辑未发送的问题
 

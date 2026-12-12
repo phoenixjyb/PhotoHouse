@@ -227,6 +227,43 @@ class AssistantIntentSearchTests(unittest.TestCase):
                     self.assertIsNone(restored['effect'])
         self.assertEqual(self.planner.calls, [])
 
+    def test_single_day_dialogue_switches_media_and_keeps_the_authorized_capture_day(self):
+        self.mutate("UPDATE assets SET taken_at='2032-02-29', mime='video/mp4' WHERE id IN (102, 201)")
+        with self.connection() as db:
+            self.install(reviewed(AccessService(db, clock=lambda: NOW)))
+        for turn in (self.turn, self.intent):
+            with self.subTest(version=turn.__name__):
+                initial = turn('find photos on 2032-03-01').json()
+                leap = turn('那前一天呢？', context=initial['context']).json()
+                self.assertEqual(leap['kind'], 'results', leap)
+                self.assertEqual(leap['filters'], {
+                    'media': ['image'], 'date': {'from': '2032-02-29', 'to': '2032-02-29'}})
+                videos = turn('videos from that day', context=leap['context']).json()
+                self.assertEqual(videos['filters'], {**leap['filters'], 'media': ['video']})
+                self.assertEqual([item['id'] for item in videos['items']], ['102'])
+                back = turn('photos on the next day', context=videos['context']).json()
+                self.assertEqual(back['filters'], initial['filters'])
+                month = turn('find photos in March 2032').json()
+                for words, guidance in (('the day before', 'one day'), ('那后一天呢', '选定一天')):
+                    refused = turn(words, context=month['context']).json()
+                    self.assertEqual(refused['kind'], 'clarification', refused)
+                    self.assertEqual(refused['context'], month['context'])
+                    self.assertIn(guidance, refused['reply'])
+                quoted = turn('find photos containing "the next day"').json()
+                self.assertEqual(quoted['filters'], {'media': ['image'], 'text': 'the next day'})
+        self.assertEqual(self.planner.calls, [])
+
+    def test_day_references_cannot_discard_extra_conditions(self):
+        initial = self.intent('find photos of Sample Child on 2032-03-01').json()
+        for words in ('the previous day red coat', '再往前一天 红外套', 'the next day and share them'):
+            with self.subTest(words=words):
+                refused = self.intent(words, initial['context']).json()
+                self.assertEqual(refused['kind'], 'clarification', refused)
+                self.assertEqual(refused['context'], initial['context'])
+                self.assertEqual(refused['filters'], initial['filters'])
+                self.assertIsNone(refused['effect'])
+        self.assertEqual(self.planner.calls, [])
+
     def test_adjacent_month_followups_keep_descriptive_search_without_provider_calls(self):
         initial = self.intent(
             'find photos of Sample Child and Sample Adult at Example region in October 2032 playing in snow').json()
@@ -258,13 +295,14 @@ class AssistantIntentSearchTests(unittest.TestCase):
                 self.assertIsNone(refused['effect'])
         self.assertEqual(self.planner.calls, [])
 
-    def test_scene_proposals_cannot_create_an_adjacent_month_command(self):
+    def test_scene_proposals_cannot_create_a_calendar_command(self):
         initial = self.intent('find photos in October 2032').json()
         self.assertEqual(initial['kind'], 'results', initial)
         # Removing the proposed scene yields a different utterance that would
         # otherwise become a calendar command. The original cannot authorize it.
         for words in ('the month before red coat that', 'the month after\u3000red coat\u3000that',
                       'the next red coat month', 'videos from that red coat month',
+                      'the previous red coat day', 'videos from that red coat day',
                       'October red coat instead', 'the same red coat month in 2024',
                       'the same red coat month the previous year', 'the same red coat month last year',
                       'ｔｈｅ month before red coat that'):

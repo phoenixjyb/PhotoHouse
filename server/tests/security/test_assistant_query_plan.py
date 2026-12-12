@@ -502,6 +502,8 @@ class AssistantQueryPlanTests(unittest.TestCase):
         cases = {
             'find photos today': {'media': ['image'], 'date': {'from': '2032-09-14', 'to': '2032-09-14'}},
             'find photos yesterday': {'media': ['image'], 'date': {'from': '2032-09-13', 'to': '2032-09-13'}},
+            'find photos from the day before yesterday': {'media': ['image'], 'date': {'from': '2032-09-12', 'to': '2032-09-12'}},
+            '找前天的视频': {'media': ['video'], 'date': {'from': '2032-09-12', 'to': '2032-09-12'}},
             'find photos this week': {'media': ['image'], 'date': {'from': '2032-09-13', 'to': '2032-09-19'}},
             'find photos last week': {'media': ['image'], 'date': {'from': '2032-09-06', 'to': '2032-09-12'}},
             'find photos this month': {'media': ['image'], 'date': {'from': '2032-09-01', 'to': '2032-09-30'}},
@@ -673,6 +675,8 @@ class AssistantQueryPlanTests(unittest.TestCase):
             'Ｆｉｎｄ 未知地点': 'search',
             'only this month': 'refine',
             '昨天': 'refine',
+            '前天': 'refine',
+            'the day before yesterday': 'refine',
             '找昨天的照片': 'search',
             '今年九月': 'refine',
             '2032年': 'refine',

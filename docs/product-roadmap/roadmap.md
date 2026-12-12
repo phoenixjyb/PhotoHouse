@@ -307,6 +307,7 @@ Refine a search across turns instead of repeatedly starting over. / 跨轮次细
 - Ask for the same month, day or date range in a different year while keeping the other search filters. An invalid date such as February 29 in a non-leap year prompts for a new range. / 可沿用相同月份、某一天或日期范围切换年份，并保留其余搜索条件。若遇到平年的 2 月 29 日等无效日期，会提示重新指定日期范围。
 - Jude understands requests like “Can we narrow it to videos from October?” A day such as “February 29” keeps the selected year if clear. When a range spans years, Jude asks which year to use. / 小贾可以理解「小贾，麻烦只看十月的视频」。说「2 月 29 日」时，如果已明确年份，就沿用该年份。范围跨年时，小贾会先确认年份。
 - The local version understands “the following month” across New Year. “The same month the previous year” uses your selected year. “Same month last year” uses today’s calendar year as the reference. / 本地版本理解跨年的「下一个月」。「上一年的同月」按当前所选年份往前推一年，「去年同月」按今天所在的年份往前推一年。
+- In local tests, ask “What about the day before?” and then “Only videos that day” to keep the same people and change the date and media type. Jude asks which day to use if the search spans several days. / 本地测试中，先问「前一天呢」，再说「只看当天的视频」，小贾会保留人物条件，依次调整日期和素材类型。范围有多天时，小贾会先问你指的是哪一天。
 - In the local version, ask for just photos or videos from a later page if nothing is selected. If you have picks, return to the first page and review them before sending a new search. / 在本地版本中，翻页后若没有勾选素材，可以直接要求只看照片或视频。已有勾选时，先返回第一页确认选择，再决定是否重新查找。
 
 **Gaps / 差距**
