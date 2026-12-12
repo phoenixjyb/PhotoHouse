@@ -42232,6 +42232,46 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Recognize spaces around Chinese date units and keep the digit in 1 张照片 out of the date. Exercise the bilingual guide queries with natural follow-ups and keep the historical Windows evidence separate."
+    },
+    {
+      "feature": "jude-contextual-media-questions",
+      "source_commit": "736f652c8ea0cf4706ac8a5c969863958b731c76",
+      "base_commit": "cbaa96a8a33d4c177ba51065c43932ae5b3efd12",
+      "files": [
+        {
+          "path": "server/backend/app/access/assistant.py",
+          "before_sha256": "5696c79fb8be8d1c8308ba968a554dedda36fd520ee6df412fa682284fea20c9",
+          "sha256": "e628b87f15332f98dc5b87e27ff196ff773230bc109830211963e6c27b0133f7"
+        },
+        {
+          "path": "server/backend/app/access/search_intent.py",
+          "before_sha256": "62e3f7067d0b97f890c0154fb4332881f92818518201ad40512c06a6b4678ad1",
+          "sha256": "b9a3821834807e5c496c8498a038a42ec5590c0ff6d4e9574846b228b43fc564"
+        },
+        {
+          "path": "server/backend/app/access/search_refinement.py",
+          "before_sha256": "ee9213d9476bb776dea2d1a77df4dce5182ae4857f72cd4327b6d43ae52c1a64",
+          "sha256": "6778b5525946da84818e1b8d4ed717e0eb46ea6f13fd4d230b28d6fe7763090a"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_search.py",
+          "before_sha256": "7eec9d7b4bdc08c9c5ed74bdc9c45cfec1ad7c08bc3bd850f158a3b3ad2217bf",
+          "sha256": "56581089ee73e8d904fd1cf06b19efceea3d0f2f1983e43c372b86ea7a048c51"
+        },
+        {
+          "path": "server/tests/security/test_assistant_workspace_turn_http.py",
+          "before_sha256": "aea049c7d70ef585889d092beebcea57959a26870d2fb23a283445a9a8b348dd",
+          "sha256": "fa49a3679a3cbec3cb459760f93c26452c28fb672a3c63d8dce373c0ff4259cb"
+        },
+        {
+          "path": "server/tests/security/test_search_refinement.py",
+          "before_sha256": "30326ec8ba13da2e4e9e5af86c0631b0a53ecab91bd1e3941aa3f63f5e6e9f96",
+          "sha256": "29d4385dd10fbed07627effab06a9c98c1cd802424a2e97d664813922c737394"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Keep person, date and scene filters when asking about another media type in English or Chinese. Preserve standalone media questions and refuse stale results."
     }
   ]
 }
