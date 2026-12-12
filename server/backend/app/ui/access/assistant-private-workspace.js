@@ -1049,6 +1049,10 @@
         }catch(e){const safe=safeFailure(e);if(safe.status===409||safe.status===404){
           assertCurrent(t.base,t.token);if(ticket!==readGeneration)fail('scope_changed');
           latest=null;currentResult=null;contextState='requires_search';
+          // Only the current detail's failed result read carries this
+          // notice. A conflict submitting a turn still needs recovery.
+          if(safe.status===409&&!reloadBase)
+            historyDetail=Object.freeze({...historyDetail,result_changed:true});
         }else throw safe;}}
       if(reloadBase&&!reopenedTurn){const confirm=validateThreadDetail(await call(`${threadPath(id)}?${new URLSearchParams({library_id:t.base.library})}`,'GET',undefined,t.base,t.token,detailHeaders),t.base.library,id,sceneProjection,true);assertCurrent(t.base,t.token);if(ticket!==readGeneration)fail('scope_changed');if(confirm.thread.revision!==reloadBase.revision||confirm.latest_request_id!==detail.latest_request_id||confirm.pending_turn||canonical(confirm.scene_reword??null)!==canonical(detail.scene_reword??null)||activeThread?.thread_id!==reloadBase.threadId||revision!==reloadBase.revision){currentResult=null;contextState='requires_search';publish();fail('conflict');}}
       assertCurrent(t.base,t.token);if(ticket!==readGeneration)fail('scope_changed');activeThread=latest?.status==='completed'?Object.freeze({...detail.thread,revision:latest.revision}):detail.thread;revision=latest?.status==='completed'?latest.revision:detail.thread.revision;if(reloadBase){currentResult=guardedResult;if(guardedResult)contextState=resultContextState(guardedResult);}

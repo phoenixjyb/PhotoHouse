@@ -169,6 +169,7 @@ async function expectNegotiation({supported,unsupported=[],headers}){
   {
     const {controller}=makeController({requestConflict:true});await controller.capabilities();
     const read=await controller.read(threadId);assert.equal(read.context_state,'requires_search');
+    assert.equal(controller.state().historyDetail.result_changed,true);
     assert.equal(controller.state().currentResult,null,'a source-changed readback does not retain old search context');controller.close();
   }
   {
@@ -180,6 +181,7 @@ async function expectNegotiation({supported,unsupported=[],headers}){
     const state=controller.state();
     assert.equal(state.currentResult,null,'a POST 409 removes the previous result from controller state');
     assert.equal(state.contextState,'requires_search');
+    assert.notEqual(state.historyDetail?.result_changed,true,'a conflicted submission must remain in recovery');
     assert.equal(state.pendingTurn.status,'uncertain','the submitted request remains recoverable rather than being retried or discarded');
     assert.equal(state.pendingTurn.text,'Find videos');
     assert.equal(state.draft,'Find videos','the submitted text remains available');

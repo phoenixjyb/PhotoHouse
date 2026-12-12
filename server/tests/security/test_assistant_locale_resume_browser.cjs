@@ -26,7 +26,7 @@ let browser,context,page;
   await ready;
   browser=await chromium.launch({headless:true,...(process.env.PH_BROWSER_EXECUTABLE?{executablePath:process.env.PH_BROWSER_EXECUTABLE}:{}),
     args:['--disable-background-networking','--disable-component-update','--no-first-run','--host-resolver-rules=MAP * ~NOTFOUND']});
-  context=await browser.newContext({viewport:{width:1280,height:900},serviceWorkers:'block'});context.setDefaultTimeout(15000);
+  context=await browser.newContext({viewport:{width:1280,height:900},hasTouch:true,serviceWorkers:'block'});context.setDefaultTimeout(15000);
   await context.addInitScript(()=>{
     window.__phSpeechCalls=0;window.__phMediaOpenCalls=0;window.__phGetUserMediaCalls=0;
     try{Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{speak(){window.__phSpeechCalls++;},cancel(){},get speaking(){return false;}}});}catch{}
@@ -266,6 +266,7 @@ let browser,context,page;
   await page.locator('#assistant-private-new').click();
   await page.waitForFunction(()=>!!document.getElementById('assistant-private-select')?.value);
   await turn('查找照片',0);
+  const beforeExpiry=await page.locator('#assistant-private-select').inputValue();
   await composer.fill('Any videos?');
   assert.equal((await rpc({command:'expire-member-session'})).ok,true);
   const posted=threads().length;
@@ -294,6 +295,37 @@ let browser,context,page;
   assert.equal(await composer.inputValue(),'');
   assert.equal(await page.locator('#assistant-private-select').inputValue(),'');
   console.log('PASS an expired Jude session clears the stale cookie before one explicit sign-in and never replays the turn');
+  const expiredThread=page.locator('#assistant-private-select'),editSaved=page.locator('#assistant-edit-saved');
+  if(!await expiredThread.isVisible())await page.locator('#assistant-private-management-toggle').click();
+  await expiredThread.selectOption(beforeExpiry);
+  await editSaved.waitFor({state:'visible'});
+  await page.setViewportSize({width:670,height:320});
+  await editSaved.scrollIntoViewIfNeeded();
+  assert.equal(await page.locator('#assistant-send-shortcut').isVisible(),true,'touch devices need the restart guidance');
+  const summary=page.locator('#assistant-private-current-summary');
+  assert((await summary.boundingBox()).width>210,'the summary has its own row beside the landscape composer');
+  assert.doesNotMatch(await summary.innerText(),/\b1 exchanges\b/);
+  assert((await editSaved.boundingBox()).height>=44);
+  assert.equal(await page.locator('#assistant-results .assistant-result').count(),0);
+  assert.equal(await page.locator('#assistant-send').isVisible(),false);
+  assert.equal(await page.locator('#assistant-send').isDisabled(),true);
+  assert.equal(await page.locator('#assistant-voice-start').isDisabled(),true);
+  assert.equal(await composer.getAttribute('aria-keyshortcuts'),null);
+  await composer.fill('A new thought');
+  await composer.press('Control+Enter');
+  assert.equal(await editSaved.isVisible(),false,'editing must not replace another draft');
+  assert.equal(await composer.inputValue(),'A new thought');
+  await composer.clear();await editSaved.click();
+  await page.waitForFunction(previous=>{
+    const id=document.getElementById('assistant-private-select').value;
+    return id&&id!==previous&&!document.getElementById('assistant-send').disabled;
+  },beforeExpiry);
+  assert.equal(await composer.inputValue(),'查找照片');
+  assert.equal(threads().length,posted+1,'copying a question never submits it');
+  assert.equal(await editSaved.isVisible(),false);
+  await turn('查找照片',0);
+  assert.equal(threads().at(-1).status,200);
+  console.log('PASS a saved question with unavailable results can be edited and sent explicitly in a fresh conversation');
   assert.deepEqual(pageErrors,[]);assert.deepEqual(blockedOrigins,[]);
   fs.writeFileSync(path.join(artifacts,'result.json'),JSON.stringify({requests:requests.length,pageErrors,blockedOrigins},null,2),{mode:0o600});
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(async()=>{

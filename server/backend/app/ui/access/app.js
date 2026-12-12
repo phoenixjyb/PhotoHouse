@@ -1212,6 +1212,28 @@
     const height=Math.ceil($('assistant-voice-session').getBoundingClientRect().height);
     document.documentElement.style.setProperty('--jude-dock-space',height+'px');
   });
+  Object.assign(words.en,{
+    assistantPastReply:'Saved conversation. The previous results are unavailable.',
+    assistantSearchAgain:'Edit or start fresh in a new chat. Include the filters you want to keep.',
+    assistantEditSaved:'Edit last question'
+  });
+  Object.assign(words.zh,{
+    assistantPastReply:'这是之前的对话，原来的结果已不可用。',
+    assistantSearchAgain:'在新对话中编辑或重新提问。请写明要保留的条件。',
+    assistantEditSaved:'编辑上次的问题'
+  });
+  function changedAssistantResult(snapshot){
+    const history=snapshot?.historyDetail;
+    return history?.result_changed===true&&history.thread.thread_id===snapshot.activeThread?.thread_id&&
+      history.thread.revision===snapshot.revision&&!snapshot.currentResult&&!snapshot.pendingTurn&&!snapshot.pendingCreation;
+  }
+  function savedAssistantQuestion(snapshot){
+    if(!changedAssistantResult(snapshot)||snapshot.locked||snapshot.historyLoading||
+       snapshot.draft||$('assistant-text').value)return null;
+    const history=snapshot.historyDetail,last=history.exchanges.at(-1);
+    if(!last?.request_id||last.request_id!==history.latest_request_id||last.revision!==snapshot.revision)return null;
+    return last.input_text.trim()||null;
+  }
   function syncAssistantControls(){
     if(!$('assistant-send'))return;
     const recoveryPending=assistantRecoveryPending();
@@ -1227,24 +1249,28 @@
     const paged=privateSnapshot?.resultPageActive===true;
     const voicePage=paged?assistantVoiceResultPage(privateSnapshot):null;
     const threadFull=privateSnapshot?.threadFull===true;
-    const blockedForVoice=threadFull||blocked||(paged&&!voicePage)||(sessionOwnsVoice&&session.resultPage!==voicePage);
+    const changed=changedAssistantResult(privateSnapshot),restart=threadFull||changed;
+    const blockedForVoice=restart||blocked||(paged&&!voicePage)||(sessionOwnsVoice&&session.resultPage!==voicePage);
     syncAssistantVoiceDock(sessionOwnsVoice);
     syncAssistantStripJump(privateSnapshot);
-    syncAssistantPrompts(privateSnapshot,blocked||paged||sessionOwnsVoice||threadFull);
+    syncAssistantPrompts(privateSnapshot,blocked||paged||sessionOwnsVoice||restart);
     $('assistant-text').disabled=sessionOwnsVoice;
     $('assistant-form').toggleAttribute('data-thread-full',threadFull);
-    $('assistant-send').hidden=paged||threadFull;
-    $('assistant-send').disabled=threadFull||blocked||paged||sessionOwnsVoice||!$('assistant-text').value.trim();
+    $('assistant-form').toggleAttribute('data-result-changed',changed);
+    $('assistant-edit-saved').hidden=!savedAssistantQuestion(privateSnapshot);
+    $('assistant-edit-saved').disabled=blocked||sessionOwnsVoice||!changed;
+    $('assistant-send').hidden=paged||restart;
+    $('assistant-send').disabled=restart||blocked||paged||sessionOwnsVoice||!$('assistant-text').value.trim();
     $('assistant-resume-question').hidden=!paged;
     $('assistant-resume-question').disabled=blocked||sessionOwnsVoice||!resultPageActionAllowed(privateSnapshot);
-    const hint=$('assistant-send-shortcut'),hintKey=threadFull?'assistantThreadFull':paged?'assistantResumeHint':'assistantSendShortcut';
+    const hint=$('assistant-send-shortcut'),hintKey=threadFull?'assistantThreadFull':changed?'assistantSearchAgain':paged?'assistantResumeHint':'assistantSendShortcut';
     if(hint.dataset.i18n!==hintKey){
       hint.dataset.i18n=hintKey;hint.textContent=t(hintKey);
-      if(paged||threadFull)$('assistant-text').removeAttribute('aria-keyshortcuts');
+      if(paged||restart)$('assistant-text').removeAttribute('aria-keyshortcuts');
       else $('assistant-text').setAttribute('aria-keyshortcuts','Control+Enter Meta+Enter');
     }
-    if($('assistant-agent-send')){$('assistant-agent-send').hidden=threadFull||paged||privateSnapshot?.agentAvailable!==true;$('assistant-agent-send').disabled=threadFull||blocked||paged||sessionOwnsVoice||!$('assistant-text').value.trim();}
-    $('assistant-mic').disabled=threadFull||blocked||paged||sessionOwnsVoice;
+    if($('assistant-agent-send')){$('assistant-agent-send').hidden=restart||paged||privateSnapshot?.agentAvailable!==true;$('assistant-agent-send').disabled=restart||blocked||paged||sessionOwnsVoice||!$('assistant-text').value.trim();}
+    $('assistant-mic').disabled=restart||blocked||paged||sessionOwnsVoice;
     $('assistant-voice-session').hidden=!assistantState.transcribe;
     $('assistant-workspace-footer').hidden=$('assistant-workspace-dialog').open&&(sessionOwnsVoice||$('assistant-form').hidden||$('assistant-scene').open&&!$('assistant-scene').hidden);
     $('assistant-voice-start').hidden=session.phase!=='idle';$('assistant-voice-pause').hidden=!active;$('assistant-voice-resume').hidden=!paused;$('assistant-voice-end').hidden=!(active||paused);
@@ -2617,7 +2643,7 @@
     $('assistant-scene-reload').disabled=privateAssistantBusy||state.locked||!snapshot?.activeThread?.thread_id;
     const blocked=!snapshot?.sceneReady||!!snapshot?.scenePageActive===true||snapshot?.scenePageLoading===true||privateAssistantBusy||assistantState.busy||assistantState.captureStarting||!!assistantState.capture||assistantState.transcribing||assistantState.transcriptReviewPending||assistantState.voiceSession.phase!=='idle'||state.locked;
     input.disabled=blocked;$('assistant-scene-confirm').disabled=blocked;
-    $('assistant-scene-send').disabled=snapshot?.threadFull===true||blocked||!text.trim()||bytes>512||/\p{Cc}/u.test(text)||!$('assistant-scene-confirm').checked;
+    $('assistant-scene-send').disabled=snapshot?.threadFull===true||changedAssistantResult(snapshot)||blocked||!text.trim()||bytes>512||/\p{Cc}/u.test(text)||!$('assistant-scene-confirm').checked;
     const pages=$('assistant-scene-pages'),pageResult=snapshot?.scenePageResult,pageActive=snapshot?.scenePageActive===true,available=(snapshot?.scenePageAvailable===true&&snapshot?.sceneAvailable===true&&snapshot?.currentResult?.version===4&&snapshot.currentResult.total>20)||pageActive;
     if(pages){pages.hidden=!available;const current=pageResult?.page||1,total=snapshot?.currentResult?.total||0,pageCount=Math.ceil(total/20),shown=pageResult?.items?.length||Math.min(20,total),start=pageResult?(current-1)*20+1:total?1:0,end=pageResult?(current-1)*20+shown:shown;
       $('assistant-scene-page-position').textContent=pageResult?t('assistantScenePage').replace('{start}',String(start)).replace('{end}',String(end)).replace('{total}',String(total)).replace('{page}',String(current)).replace('{pages}',String(pageCount)):snapshot?.scenePageLoading?t('assistantScenePageBusy'):t('assistantScenePage').replace('{start}','1').replace('{end}',String(shown)).replace('{total}',String(total)).replace('{page}','1').replace('{pages}',String(pageCount));
@@ -3130,6 +3156,7 @@
   }
   async function submitAssistant(event,overrideText=null,voiceToken=null,agent=false) {
     event?.preventDefault();
+    if(changedAssistantResult(privateAssistant?.state()))return;
     if(assistantRestoreGate||assistantNeedsRestore){retainVoiceRequestForReview(overrideText,voiceToken);return;}
     if(Number.isSafeInteger(voiceToken)&&!currentAssistantVoice(voiceToken))return;
     if(assistantState.busy||assistantState.pendingTurn||assistantRecoveryPending()||assistantState.transcriptReviewPending||assistantState.capture||assistantState.captureStarting||assistantState.transcribing||state.locked||!state.profile||!state.library){retainVoiceRequestForReview(overrideText,voiceToken);return;}
@@ -3428,7 +3455,9 @@
         const current= freshDetail?detail.thread:(listed?.revision===thread.revision?listed:null);
         if(current&&Number.isSafeInteger(current.exchange_count)&&typeof current.updated_at==='string'){
           const date=new Intl.DateTimeFormat(state.language==='zh'?'zh-CN':'en',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(current.updated_at));
-          summary.textContent=`${date} · ${t('assistantPrivateExchangeCount').replace('{count}',String(current.exchange_count))}`;
+          const count=current.exchange_count===1&&state.language==='en'?'1 exchange':
+            t('assistantPrivateExchangeCount').replace('{count}',String(current.exchange_count));
+          summary.textContent=`${date} · ${count}`;
         }else if(typeof listed?.label==='string'&&listed.label.trim())summary.textContent=listed.label;
         else summary.textContent=t('assistantPrivateContinue');
       }else summary.textContent=t('assistantPrivateNoCurrent');
@@ -3575,7 +3604,8 @@
     try{
       await action();
       if(!stale(epoch))$('assistant-private-status').textContent=t(
-        privateAssistant.state().pendingTurn?.mode==='reopened'?'assistantPrivateReceived':'assistantPrivateReady');
+        privateAssistant.state().pendingTurn?.mode==='reopened'?'assistantPrivateReceived':
+        changedAssistantResult(privateAssistant.state())?'assistantPastReply':'assistantPrivateReady');
     }
     catch(error){if(!stale(epoch)&&error.code!=='scope_changed')$('assistant-private-status').textContent=t('assistantPrivateFailed');}
     finally{privateAssistantBusy=false;renderPrivateAssistant(privateAssistant.state());syncAssistantControls();}
@@ -6828,6 +6858,17 @@
   const clearPrivateView=()=>{stopAssistantSpeech();assistantState.context=null;assistantState.items=[];assistantState.turnTrail=[];assistantState.turnTrailHasNewer=false;assistantState.voicePendingText=null;assistantState.voicePendingStatusKey='assistantVoiceWorking';assistantState.pendingTurn=null;assistantState.turnReceipt=null;assistantState.turnRequestId=null;$('assistant-results').replaceChildren();$('assistant-reply').textContent='';clearAssistantSearchSummary();$('assistant-receipt').hidden=true;$('assistant-private-older').hidden=true;$('assistant-private-delete-confirm').hidden=true;renderAssistantTrail();syncAssistantControls();};
   const newPrivateConversation=()=>privateAssistantAction(async()=>{await privateAssistant.create();clearPrivateView();$('assistant-status').textContent='';$('assistant-text').value=privateAssistant.state().draft;await privateAssistant.list();});
   $('assistant-private-new').addEventListener('click',()=>void newPrivateConversation());
+  $('assistant-edit-saved').addEventListener('click',async event=>{
+    if(event.currentTarget.disabled||event.currentTarget.hidden||document.hidden||state.locked)return;
+    const snapshot=privateAssistant?.state(),question=savedAssistantQuestion(snapshot);
+    if(!question)return;
+    const epoch=state.generation,composer=$('assistant-text');
+    fillAssistantSearchDraft(question);
+    if(composer.value!==question)return;
+    await newPrivateConversation();
+    if(!stale(epoch)&&!document.hidden&&composer.value===question&&
+       privateAssistant?.state().activeThread?.thread_id!==snapshot.activeThread.thread_id)composer.focus();
+  });
   $('assistant-private-continue-latest').addEventListener('click',async event=>{
     const action=event.currentTarget;
     const snapshot=privateAssistant?.state();
