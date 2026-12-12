@@ -6753,7 +6753,11 @@
     void privateAssistantAction(async()=>{const draft=privateAssistant.abandonPending();$('assistant-text').value=draft;
       $('assistant-private-abandon-confirm').hidden=true;$('assistant-status').textContent='';await privateAssistant.create();clearPrivateView();await privateAssistant.list();});
   });
-  $('assistant-private-locale').addEventListener('change',()=>void privateAssistantAction(()=>privateAssistant.updatePreferences({locale:$('assistant-private-locale').value||null})));
+  $('assistant-private-locale').addEventListener('change',event=>{
+    // The busy render restores the previous selection before the action runs.
+    const locale=event.currentTarget.value||null;
+    void privateAssistantAction(()=>privateAssistant.updatePreferences({locale}));
+  });
   $('assistant-private-voice-pace').addEventListener('change',event=>{
     const voicePace=event.currentTarget.value;
     if(['normal','slow'].includes(voicePace))void privateAssistantAction(()=>privateAssistant.updatePreferences({voice_pace:voicePace}));

@@ -147,18 +147,20 @@ async function installSyntheticTransport(targetContext){
   // Locale is persisted per account; English and Chinese replies follow the saved preference.
   await page.locator('#assistant-private .assistant-private-preferences > summary').click();
   const englishPreference=page.waitForResponse(response=>response.request().method()==='PUT'&&response.url().includes(`${workspace}/preferences`));
-  await page.locator('#assistant-private-locale').selectOption('en');await englishPreference;
+  await page.locator('#assistant-private-locale').selectOption('en');
+  assert.equal((await englishPreference).request().postDataJSON().locale,'en');
   await page.waitForFunction(()=>!document.getElementById('assistant-private-locale').disabled);
   const chineseBaseline=await page.locator('#assistant-reply').innerText();
-  await page.locator('#assistant-text').fill('find photos');await page.locator('#assistant-send').click();
+  await page.locator('#assistant-text').fill('找照片');await page.locator('#assistant-send').click();
   await page.waitForFunction(baseline=>document.getElementById('assistant-reply').innerText!==baseline&&/Found|photo|item/i.test(document.getElementById('assistant-reply').innerText),chineseBaseline);
   assert.match(await page.locator('#assistant-reply').innerText(),/Found|photo|item/i);
   const enTurn=turns().at(-1),enPayload=JSON.parse(enTurn.body);assert.equal(enPayload.expected_revision,1);
   const chinesePreference=page.waitForResponse(response=>response.request().method()==='PUT'&&response.url().includes(`${workspace}/preferences`));
-  await page.locator('#assistant-private-locale').selectOption('zh');await chinesePreference;
+  await page.locator('#assistant-private-locale').selectOption('zh');
+  assert.equal((await chinesePreference).request().postDataJSON().locale,'zh');
   await page.waitForFunction(()=>!document.getElementById('assistant-private-locale').disabled);
   const englishBaseline=await page.locator('#assistant-reply').innerText();
-  await page.locator('#assistant-text').fill('查找照片');await page.locator('#assistant-send').click();
+  await page.locator('#assistant-text').fill('find photos');await page.locator('#assistant-send').click();
   await page.waitForFunction(baseline=>document.getElementById('assistant-reply').innerText!==baseline&&/找到|照片|项/.test(document.getElementById('assistant-reply').innerText),englishBaseline);
   const zhTurn=turns().at(-1);assert.equal(JSON.parse(zhTurn.body).expected_revision,2);
   const threadFromPath=turn=>turn.path.split('/')[5];
