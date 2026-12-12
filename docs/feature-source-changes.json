@@ -42702,6 +42702,61 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Recheck visible order before typed and spoken previews on the first page. Keep picks, edits, and the current conversation, honor pause and allow explicit server-backed item ordinals only within the checked list."
+    },
+    {
+      "feature": "jude-single-day-refinements-20261213",
+      "source_commit": "bfe2a948dcb6f46a23e85206478cb40bf76f3cae",
+      "base_commit": "3fbfc17bbd88b13f20a8e3208a64d9fbbec76d2c",
+      "files": [
+        {
+          "path": "docs/JUDE_ASSISTANT.md",
+          "before_sha256": "aadf0818b00acd67fbad5e2b2932b9983badc27651608840239735997a671d87",
+          "sha256": "cd4c9c8ee1f910cf657aa2a693ce9adbe67f3c6f3e6da41005e2efa17911838e"
+        },
+        {
+          "path": "docs/product-roadmap/data.js",
+          "before_sha256": "c47567d1ea320f7af5b317df90cae8626f856a0539b0667993ef183cac389fbe",
+          "sha256": "eb00363ed4e41ba0e3a15b02f02a36a54ec7a0cbc5e611f72d571b31208b493f"
+        },
+        {
+          "path": "docs/product-roadmap/roadmap.md",
+          "before_sha256": "1fdd5573f89c0c4857da40c203fff7f15330513004a752711387fbf5425b055b",
+          "sha256": "a165550d391ed5d27315bc58dadb976a68c3e037fcfcfe37ac2a9a3faaf5fadc"
+        },
+        {
+          "path": "server/backend/app/access/assistant.py",
+          "before_sha256": "3cc0a06130e36a967091674f004acb859007a21fa2bdde7c04f767912e874600",
+          "sha256": "328a3f1ca228fddb277412bde960717122013278b5a9510c1a14518522b8074b"
+        },
+        {
+          "path": "server/backend/app/access/assistant_query_plan.py",
+          "before_sha256": "1a2548426fa2e70c1c7ca5af71977e9402cd23712eb235cc696e9b2cc3eccd12",
+          "sha256": "4b74b1f489712e8be2d704fbca3a865213ce14307749de6f66647d38041793c2"
+        },
+        {
+          "path": "server/backend/app/access/search_refinement.py",
+          "before_sha256": "6778b5525946da84818e1b8d4ed717e0eb46ea6f13fd4d230b28d6fe7763090a",
+          "sha256": "bfb4799b90502a11f7778549f06866884cbef15872b0df5ab3c9c97741314dc1"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_search.py",
+          "before_sha256": "1414a534ca23c7d87027a35a800c87b3a3702eb947b68c1167dccfa63ba81dbf",
+          "sha256": "1fc2ef602551be2358443cd80b713b71c82737de0ae058e59fd874291f8b683d"
+        },
+        {
+          "path": "server/tests/security/test_assistant_query_plan.py",
+          "before_sha256": "16c72e74132683c8f0a99e64fdc2cb78aa556ecd1d1edd3340c3341d1d698b8b",
+          "sha256": "c1f64cf2c382a060f3cf304f56d986d1048973cf95a7d670921cce1561ba6b85"
+        },
+        {
+          "path": "server/tests/security/test_search_refinement.py",
+          "before_sha256": "29d4385dd10fbed07627effab06a9c98c1cd802424a2e97d664813922c737394",
+          "sha256": "2fd36e796fb369e10ace228f9a15d80763f07aab0dd692af3c103d59e59af74a"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Handle explicit daily steps, media on that day, and clock-relative day-before-yesterday requests. Preserve date ambiguity, name collisions, quote boundaries and access revalidation. Add guarded bilingual journey tests and update the guide and local roadmap."
     }
   ]
 }
