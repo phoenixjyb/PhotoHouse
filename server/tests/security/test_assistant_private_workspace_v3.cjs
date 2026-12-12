@@ -72,6 +72,27 @@ async function expectNegotiation({supported,unsupported=[],headers}){
 }
 
 (async()=>{
+  for(const status of [401,403]){
+    const scope={account:'generated-one',library,generation:1,locked:false};
+    let deny;
+    const old=new Promise((_,reject)=>{deny=reject;});
+    const controller=PrivateAssistant.createController({scope:()=>scope,request:path=>
+      path.includes('/preferences?')?old:Promise.resolve(capabilities(3))});
+    await controller.capabilities();
+    const late=controller.readPreferences();
+    scope.account='generated-two';scope.generation++;
+    await controller.capabilities();
+    controller.setDraft('next account only');
+    deny(httpError(status,'access_denied'));
+    await assert.rejects(late,{code:'scope_changed'});
+    assert.equal(controller.state().draft,'next account only','a late denial cannot clear the next account');
+    assert.equal(controller.state().capabilities.search.version,3);
+    await assert.rejects(controller.readPreferences(),{code:'access_denied'});
+    assert.equal(controller.state().draft,'','a denial in the current scope still clears the draft');
+    assert.equal(controller.state().capabilities,null);
+    assert.throws(()=>controller.setDraft('blocked'),{code:'scope_changed'});
+    controller.close();
+  }
   const caps3=PrivateAssistant.validateCapabilities(capabilities(3));assert.equal(caps3.search.version,3);
   await expectNegotiation({supported:3,headers:['3']});
   await expectNegotiation({supported:2,unsupported:['3'],headers:['3','2']});

@@ -21,6 +21,8 @@ function gateTurn(){let arrive,release;const seen=new Promise(resolve=>{arrive=r
 function checkpoint(text){checkpoints.push(text);console.log('PASS '+text);}
 function body(response){return JSON.parse(Buffer.from(response.body,'base64').toString());}
 let browser,context,phoneContext,page;
+let releaseInitialThreads;
+const initialThreads=new Promise(resolve=>{releaseInitialThreads=resolve;});
 async function installSyntheticTransport(targetContext){
   await targetContext.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url());
@@ -37,6 +39,7 @@ async function installSyntheticTransport(targetContext){
     const response=await rpc({method:entry.method,path:entry.path,headers,body:(request.postDataBuffer()||Buffer.alloc(0)).toString('base64')});
     entry.status=response.status;
     try{entry.response=body(response);}catch{}
+    if(entry.method==='GET'&&url.pathname==='/assistant/workspace/v1/threads')await initialThreads;
     if(entry.method==='POST'&&/^\/assistant\/workspace\/v1\/threads\/[0-9a-f-]+\/turns$/.test(url.pathname)&&holdNextTurn){
       const gate=holdNextTurn;holdNextTurn=null;gate.arrive();await gate.released;
     }
@@ -63,8 +66,21 @@ async function installSyntheticTransport(targetContext){
   await page.locator('#grid .asset').first().waitFor();
   const desktopPage=page;
   const assistantPanel=page.locator('#assistant-panel');
-  if(!await assistantPanel.evaluate(el=>el.open))await assistantPanel.locator(':scope > summary').click();
   const workspace='/assistant/workspace/v1';
+  const startup=['threads','preferences','scene-search-capabilities'].map(name=>
+    page.waitForRequest(request=>new URL(request.url()).pathname===workspace+'/'+name,{timeout:5000}));
+  try{
+    if(!await assistantPanel.evaluate(el=>el.open))await assistantPanel.locator(':scope > summary').click();
+    await Promise.all(startup);
+    const composer=page.locator('#assistant-text');
+    await composer.fill('保留这段文字');
+    assert.equal(await page.locator('#assistant-send').isDisabled(),true,'a pending restore cannot send an early turn');
+    assert.equal(browserRequests.filter(entry=>entry.method==='POST'&&entry.path.startsWith(workspace+'/')).length,0);
+  }finally{releaseInitialThreads();}
+  await page.waitForFunction(()=>!document.getElementById('assistant-send').disabled);
+  assert.equal(await page.locator('#assistant-text').inputValue(),'保留这段文字');
+  await page.locator('#assistant-text').fill('');
+  checkpoint('Private history, preferences and scene availability overlap while the draft waits safely for restoration');
   const requests=(method,suffix)=>browserRequests.filter(x=>x.method===method&&x.path.startsWith(suffix));
   const turns=()=>browserRequests.filter(x=>x.method==='POST'&&/^\/assistant\/workspace\/v1\/threads\/[0-9a-f-]+\/turns$/.test(x.path));
   const threadCreates=()=>browserRequests.filter(x=>x.method==='POST'&&x.path===workspace+'/threads');

@@ -634,7 +634,28 @@
     function sync(){const s=snapshot(),key=stamp(s);if(key!==scopeStamp){scopeStamp=key;revokedStamp=null;clearScopeData();publish();}return s;}
     const assertCurrent=(base,token)=>{if(closed)fail('closed');const now=snapshot();if(stamp(now)!==scopeStamp)sync();if(stamp(now)!==stamp(base)||token!==instance||base.locked||!base.account||!base.library||revokedStamp===stamp(now))fail('scope_changed');};
     function revoke(base){revokedStamp=stamp(base);writeStoryResume(null);clearScopeData();publish();}
-    async function call(path,method,body,base,token,extra={}) {assertCurrent(base,token);const c=new AbortController(),upstream=extra.signal,abort=()=>c.abort(),{maxJsonBytes,...requestOptions}=extra;if(upstream?.aborted)c.abort();else upstream?.addEventListener('abort',abort,{once:true});controllers.add(c);try{const raw=await request(path,{...requestOptions,method,body,signal:c.signal});assertCurrent(base,token);return safeJson(raw,maxJsonBytes??262144);}catch(e){const safe=safeFailure(e);if(safe.status===401||safe.status===403)revoke(base);throw safe;}finally{upstream?.removeEventListener('abort',abort);controllers.delete(c);}}
+    async function call(path,method,body,base,token,extra={}){
+      assertCurrent(base,token);
+      const c=new AbortController(),upstream=extra.signal,abort=()=>c.abort(),{maxJsonBytes,...requestOptions}=extra;
+      if(upstream?.aborted)c.abort();else upstream?.addEventListener('abort',abort,{once:true});
+      controllers.add(c);
+      try{
+        const raw=await request(path,{...requestOptions,method,body,signal:c.signal});
+        assertCurrent(base,token);
+        return safeJson(raw,maxJsonBytes??262144);
+      }catch(e){
+        const safe=safeFailure(e);
+        if(safe.status===401||safe.status===403){
+          // Aborting an old read can race with a denial already in flight.
+          assertCurrent(base,token);
+          revoke(base);
+        }
+        throw safe;
+      }finally{
+        upstream?.removeEventListener('abort',abort);
+        controllers.delete(c);
+      }
+    }
     // Optional feature routes on older APIs can return a boundary 403. Keep that
     // denial local until the base workspace capability route is rechecked.
     async function callOptionalCapability(path,base,token,extraHeaders){assertCurrent(base,token);const c=new AbortController();controllers.add(c);try{const raw=await request(path,{method:'GET',signal:c.signal,...(extraHeaders?{extraHeaders}:{})});assertCurrent(base,token);return safeJson(raw);}catch(e){const safe=safeFailure(e);if(safe.status===401){assertCurrent(base,token);revoke(base);}throw safe;}finally{controllers.delete(c);}}

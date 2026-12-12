@@ -3401,18 +3401,40 @@
       discardLocaleAssistantResume(intent,{clearDraft:true});return false;
     }
   }
+  async function assistantStartupReads(...reads){
+    // The restore gate must cover every started read, even if one fails.
+    const settled=await Promise.allSettled(reads);
+    const failure=settled.find(read=>read.status==='rejected');
+    if(failure)throw failure.reason;
+    return settled.map(read=>read.value);
+  }
   async function loadPrivateAssistant(epoch){
     if(!privateAssistant)return;
     const intent=localeAssistantResume?.targetGeneration===epoch?localeAssistantResume:null;
     if(intent)localeAssistantResume=null;
-    try{const capabilities=await privateAssistant.capabilities();if(stale(epoch))return;if(!capabilities.available||!capabilities.threads){if(intent)discardLocaleAssistantResume(intent,{clearDraft:true});return;}const threads=await privateAssistant.list();if(stale(epoch))return;
-      if(intent)await resumeLocaleAssistant(intent,epoch,threads);
-      await privateAssistant.readPreferences();
-      if(!stale(epoch))await privateAssistant.sceneCapabilities();
-      if(!stale(epoch)&&typeof privateAssistant.agentCapabilities==='function')await privateAssistant.agentCapabilities();
+    try{
+      const capabilities=await privateAssistant.capabilities();
+      if(stale(epoch))return;
+      if(!capabilities.available||!capabilities.threads){
+        if(intent)discardLocaleAssistantResume(intent,{clearDraft:true});
+        return;
+      }
+      // On locale resume the selected conversation must first be rebound.
+      if(intent){
+        const threads=await privateAssistant.list();
+        if(stale(epoch))return;
+        await resumeLocaleAssistant(intent,epoch,threads);
+        if(stale(epoch))return;
+      }
+      // Keep optional routes that may re-negotiate the base capability on
+      // a 403 in order. The independent, scope-checked reads can overlap.
+      await assistantStartupReads(intent?undefined:privateAssistant.list(),
+        privateAssistant.readPreferences(),privateAssistant.sceneCapabilities());
+      if(stale(epoch))return;
+      await assistantStartupReads(privateAssistant.agentCapabilities?.(),
+        privateAssistant.savedMemoryCapabilities?.());
       if(!stale(epoch)&&typeof privateAssistant.scenePageCapabilities==='function')await privateAssistant.scenePageCapabilities();
       if(!stale(epoch)&&typeof privateAssistant.resultPageCapabilities==='function')await privateAssistant.resultPageCapabilities({reuse:true});
-      if(!stale(epoch)&&typeof privateAssistant.savedMemoryCapabilities==='function')await privateAssistant.savedMemoryCapabilities();
       if(!stale(epoch)&&typeof privateAssistant.savedMemoryActionsCapabilities==='function')await privateAssistant.savedMemoryActionsCapabilities();
       if(!stale(epoch)&&typeof privateAssistant.savedMemoryReadingCapabilities==='function')await privateAssistant.savedMemoryReadingCapabilities();
       if(!stale(epoch)&&typeof privateAssistant.savedMemorySegmentReadingCapabilities==='function')await privateAssistant.savedMemorySegmentReadingCapabilities();
@@ -4731,9 +4753,8 @@
       initializePrivateAssistant();
       const binding=assistantState.binding;
       if(binding)assistantState.binding=Object.freeze({...binding,generation:epoch});
-      retryCapabilitiesOnReopen=await loadAssistantCapabilities(epoch);
-      if(stale(epoch))return;
-      await loadPrivateAssistant(epoch);
+      [retryCapabilitiesOnReopen]=await assistantStartupReads(
+        loadAssistantCapabilities(epoch),loadPrivateAssistant(epoch));
       if(stale(epoch))return;
       assistantNeedsRestore=retryCapabilitiesOnReopen;
       presentAssistantRecovery(epoch,available,recovery,focusRevision,scrollY);
