@@ -14,7 +14,7 @@ from .assistant_query_plan import (QueryPlan, _QUOTE, _MEDIA, _NEGATION, _entity
                                    _extract_dates, _consumed_label, _valid_previous,
                                    _strip_prefix, _remove_occurrences)
 from .kinship import SELECTORS
-from .search_refinement import _operations, plan_query as literal_plan, query_mode
+from .search_refinement import _ADJACENT_MONTH, _operations, plan_query as literal_plan, query_mode
 from .search_description import MAX_CONCEPTS, normalize_description
 from .search_pending import _AGE_PHRASE
 from .search_intent_view import REDACTION_MARKER, scene_view
@@ -358,8 +358,11 @@ def _compile_plan(words, *, now, entities, previous_search, hard_previous,
     if disposal_particle is not None:
         masked[disposal_particle] = ' '
     residue = ''.join(masked)
+    # A standalone month move must come from the user. A masked scene span
+    # cannot join separate words into a calendar command.
     if (_kinship_hits(grammar_words) != _kinship_hits(residue) or
-            _vague_date_hits(grammar_words) != _vague_date_hits(residue)):
+            _vague_date_hits(grammar_words) != _vague_date_hits(residue) or
+            _ADJACENT_MONTH.fullmatch(d.fold(residue.strip()))):
         return QueryPlan(3, 'clarification', kept, 'invalid_intent')
     original_surface, hard_surface = _hard_surface(words), _hard_surface(residue)
     labels = entities.get('labels', [])

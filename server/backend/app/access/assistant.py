@@ -929,6 +929,12 @@ def _turn_impl(engine, token, library, words, previous, clock, *, language=None,
             elif plan.reason == 'date_context_unavailable':
                 reply = ('当前查找尚未限定拍摄日期。请告诉我想查哪个日期或月份。' if lang == 'zh' else
                          'This search has no capture-date filter yet. Which date or month should I use?')
+            elif plan.reason == 'unsupported_adjacent_month_refinement':
+                reply = ('请先切换到前一个月或后一个月，再单独调整其他查找条件。' if lang == 'zh' else
+                         'Move to the previous or following month first, then change the other filters separately.')
+            elif plan.reason == 'adjacent_month_reference_unavailable':
+                reply = ('请先选定一个完整的拍摄月份，再切换到前一个月或后一个月。' if lang == 'zh' else
+                         'Choose one full capture month before moving to the previous or following month.')
             elif plan.reason == 'month_reference_unavailable':
                 reply = ('当前日期范围跨越多个月，请先选定要沿用的月份。' if lang == 'zh' else
                          'Your current dates cover several months. Choose the month you want to reuse.')

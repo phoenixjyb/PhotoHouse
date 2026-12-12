@@ -1,4 +1,4 @@
-"""Explicit slot removal and grounded people references in search contexts.
+"""Explicit slot removal and grounded date and people references in search contexts.
 
 Removal phrases are syntax only outside quotes. They never mean excluding a
 person or deleting data, and never reset another constraint implicitly.
@@ -57,6 +57,18 @@ _DATE_YEAR_REFERENCE = re.compile(
     r'(?:(?:(?:what|how)\s+about\s+)?(?:the\s+)?same\s+(?P<en>month|dates?|day)\s+in\s+(?P<en_year>(?:19|20)[0-9]{2})'
     r'|(?:换到\s*)?(?P<zh_year>(?:19|20)[0-9]{2})\s*年\s*(?P<zh>同月|同期|同一天|同一日期范围))'
     r'[\s,，。.!！?？]*$', re.I)
+# These forms move from the result's month, unlike "last month" and 上个月.
+_ADJACENT_MONTH_PHRASE = (
+    r'(?:(?P<earlier>(?a:\b)(?:(?:the\s+)?(?:month\s+before\s+that|preceding\s+month)'
+    r'|one\s+month\s+earlier)(?a:\b)'
+    r'|(?:再\s*)?往前\s*一[个個]月|[上前]\s*一[个個]月)'
+    r'|(?P<later>(?a:\b)(?:(?:the\s+)?(?:month\s+after\s+that|following\s+month)'
+    r'|one\s+month\s+later)(?a:\b)'
+    r'|(?:再\s*)?往[后後]\s*一[个個]月|[下后後]\s*一[个個]月))')
+_ADJACENT_MONTH_MENTION = re.compile(_ADJACENT_MONTH_PHRASE, re.I)
+_ADJACENT_MONTH = re.compile(
+    rf'(?:(?:what|how)\s+about\s+|[请請]\s*)?{_ADJACENT_MONTH_PHRASE}'
+    r'(?:\s*呢)?[\s,，。.!！?？]*', re.I)
 _KEEP_DATE_MEDIA = re.compile(
     r'(?:(?:keep\s+)?(?:the\s+)?same\s+(?:dates?|date\s+range)\s*[,，]\s*'
     r'(?:just|only)\s+(?P<en>photos?|videos?|pictures?|images?)'
@@ -184,6 +196,47 @@ def _plan_date_year_reference(words, match, *, now, entities, previous_filters, 
             start, end = start.replace(year=year), end.replace(year=year)
         except ValueError:
             return clarify('date_reference_invalid_day')
+    return QueryPlan(1, 'ready', {**previous_filters, 'date': _date_range(start, end)})
+
+
+def _plan_adjacent_month(words, match, *, now, entities, previous_filters, refine):
+    original = _plan_query(words, now=now, entities=entities,
+                           previous_filters=previous_filters, refine=refine)
+    unsupported_forms = {'unsupported_condition', 'missing_conditions', 'incomplete_people_relation'}
+    if original.status != 'ready' and original.reason not in unsupported_forms:
+        return original
+    if match is None:
+        # Compound requests cannot feed the month reference to the scene model.
+        # Keep complete plans that already treat the words as text or a label.
+        if original.status == 'ready':
+            return original
+        return QueryPlan(1, 'clarification', original.filters, 'unsupported_adjacent_month_refinement')
+    if not refine or previous_filters is None:
+        return QueryPlan(1, 'clarification', {}, 'refine_without_context')
+
+    def clarify(reason):
+        return QueryPlan(1, 'clarification', dict(previous_filters), reason)
+
+    surface = match.group(0)
+    if _consumed_label(surface, ' ' * len(surface), entities.get('labels', [])):
+        return clarify('ambiguous_date_entity')
+    if 'date' not in entities['enabled']:
+        return clarify('date_unavailable')
+    prior = previous_filters.get('date')
+    if not prior:
+        return clarify('date_context_unavailable')
+    if not prior['from'] or not prior['to']:
+        return clarify('adjacent_month_reference_unavailable')
+    start, end = date.fromisoformat(prior['from']), date.fromisoformat(prior['to'])
+    if (start, end) != _month_bounds(start.year, start.month):
+        return clarify('adjacent_month_reference_unavailable')
+
+    direction = -1 if match.group('earlier') else 1
+    year_offset, month_index = divmod(start.month - 1 + direction, 12)
+    year = start.year + year_offset
+    if not date.min.year <= year <= date.max.year:
+        return clarify('invalid_date')
+    start, end = _month_bounds(year, month_index + 1)
     return QueryPlan(1, 'ready', {**previous_filters, 'date': _date_range(start, end)})
 
 
@@ -364,6 +417,7 @@ def query_mode(words):
         return _query_mode(words)
     surface = d.fold(words.strip())
     if (_RELATIVE_EARLIER.fullmatch(surface) or _DATE_YEAR_REFERENCE.fullmatch(surface)
+            or _ADJACENT_MONTH.fullmatch(surface)
             or _KEEP_DATE_MEDIA.fullmatch(surface) or _MEDIA_EXPANSION.fullmatch(surface)):
         return 'refine'
     if _correction_parts(words) is not None:
@@ -376,6 +430,8 @@ def query_mode(words):
     mode = _query_mode(words)
     if mode is not None:
         return mode
+    if _ADJACENT_MONTH.match(surface):
+        return 'refine'
     # An explicit removal is a read-only refinement. Unknown residue is still
     # validated by plan_query; detecting a command does not authorize a guess.
     return 'refine' if operations[2] else None
@@ -423,6 +479,10 @@ def plan_query(words, *, now, entities, previous_filters, refine):
     if match := _DATE_YEAR_REFERENCE.fullmatch(surface):
         return _plan_date_year_reference(words, match, now=now, entities=entities,
                                          previous_filters=previous_filters, refine=refine)
+    match = _ADJACENT_MONTH.fullmatch(surface)
+    if match or _ADJACENT_MONTH_MENTION.search(d.fold(_QUOTE.sub(' ', words))):
+        return _plan_adjacent_month(words, match, now=now, entities=entities,
+                                    previous_filters=previous_filters, refine=refine)
     if match := _KEEP_DATE_MEDIA.fullmatch(surface):
         return _plan_keep_date_media(words, match, now=now, entities=entities,
                                      previous_filters=previous_filters, refine=refine)
