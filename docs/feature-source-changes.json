@@ -41977,6 +41977,36 @@
       "runtime_changed": false,
       "authorization_changed": false,
       "notes": "Document the new conversation outcomes and timing denominators in the tracked private search guide."
+    },
+    {
+      "feature": "jude-private-turn-projection",
+      "source_commit": "fae2b7e5a5b639595ee18483dc7e421d0a1997d1",
+      "base_commit": "e403d464013bf001f07c618e4b7e9fe695cbb3c0",
+      "files": [
+        {
+          "path": "server/backend/app/access/assistant.py",
+          "before_sha256": "0ca42623e87e224aab479d0509e9b701708f7af9087061d5db04bd87ae7e371a",
+          "sha256": "5696c79fb8be8d1c8308ba968a554dedda36fd520ee6df412fa682284fea20c9"
+        },
+        {
+          "path": "server/backend/app/access/assistant_search.py",
+          "before_sha256": "3d225e2558023f51771d565306f8943499492d75f7f3d48cbd151a1b9be2d80f",
+          "sha256": "4e89896cd4b6c39e252489fcf214cdc21f8ee3426fe2f14dc9e29698adf7c99b"
+        },
+        {
+          "path": "server/backend/app/access/assistant_workspace_transport.py",
+          "before_sha256": "27fe06f359973aae6b92df08d897eaf3547ac79ef82ce94e6f2581b617241253",
+          "sha256": "7093f09ce7464cb9b6967990d8471d934dad2d44a3ce1c47e708f70f5abfe87d"
+        },
+        {
+          "path": "server/tests/security/test_assistant_current_result.py",
+          "before_sha256": "cd0efc0ac3a8b71d6f3e1eae3016c19728af5ae05b60aaf84c38f30f54aae1c3",
+          "sha256": "d18d80cc0c75b35951cf7ae634b8bc387fadc7e3ee28a87160d55fd3b5468f85"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Share derived facts only within the same private turn and runtime. Preserve complete account, source, binding and response checks at each read."
     }
   ]
 }
