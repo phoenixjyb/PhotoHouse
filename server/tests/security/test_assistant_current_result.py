@@ -52,6 +52,28 @@ class AssistantCurrentResultTests(unittest.TestCase):
                  revision, 'newer request', lease_id, lease_expires, revision, None, error))
         return request_id
 
+    def test_page_and_resume_revalidate_twice_but_reuse_only_request_local_facts(self):
+        from app.access.assistant_search import AssistantSearchReads
+        read = AssistantSearchReads._extra_source
+        build = AssistantSearchReads._facts
+        for version in (2, 3):
+            thread, request, turn, _ = self.fixture._turn_with_many_results(version)
+            revision = turn['revision']
+            with self.subTest(version=version), patch.object(
+                    AssistantSearchReads, '_extra_source', autospec=True, side_effect=read
+            ) as reads, patch.object(
+                    AssistantSearchReads, '_facts', autospec=True, side_effect=build
+            ) as builds:
+                for count in (1, 2):
+                    page = self.fixture._page(thread, request, revision, 2, version=version)
+                    self.assertEqual(page.status_code, 200, page.text)
+                    self.assertEqual((reads.call_count, builds.call_count),
+                                     (count * 2, count))
+                resume = self._read(thread, request, revision, version=version)
+                self.assertEqual(resume.status_code, 200, resume.text)
+                self.assertEqual(resume.json()['result']['items'], turn['result']['items'])
+                self.assertEqual((reads.call_count, builds.call_count), (6, 3))
+
     def test_current_result_envelope_revalidates_and_preserves_original_context(self):
         thread_id, request_id, turn, headers = self.fixture._turn_with_many_results(2)
         before = self.fixture.workspace.get_thread('one', 'family-a', thread_id)

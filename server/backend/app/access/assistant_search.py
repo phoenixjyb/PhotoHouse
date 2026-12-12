@@ -129,7 +129,7 @@ class AssistantSearchReads(d.DiscoveryReads):
     def _prepared_facts(self, index, source, people, places, check, binding):
         # Authorization, index/source validation and the complete bounded reads
         # have ALREADY run on every call. Reuse only derived facts for the exact
-        # same opaque binding within one synchronous turn, never across turns.
+        # same opaque binding within one turn or one sequential result read.
         self._check = check
         check()
         projection_required = self._text_projection_required

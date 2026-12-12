@@ -9,7 +9,7 @@ import re
 import threading
 import unicodedata
 import uuid
-from contextlib import suppress
+from contextlib import nullcontext, suppress
 from urllib.parse import parse_qsl
 
 from fastapi import APIRouter, Request
@@ -1868,6 +1868,13 @@ def _current_result_runtime_ready(request, engine, store, version, *, allow_quer
             _result_page_runtime_ready(request, engine, store, allow_query=allow_query))
 
 
+def _result_read_scope(engine):
+    # Sequential threadpool calls inherit this request's ContextVar. Each
+    # still reauthorizes and hashes fresh sources before using derived facts.
+    from .assistant_search import SearchRuntime
+    return engine.turn_scope() if isinstance(engine, SearchRuntime) else nullcontext()
+
+
 @router.get('/assistant/workspace/v1/threads/{thread_id}/requests/{request_id}/current-result')
 async def current_result(request: Request, thread_id: str, request_id: str):
     query = _query(request, {'library_id', 'expected_revision'},
@@ -1919,16 +1926,17 @@ async def current_result(request: Request, thread_id: str, request_id: str):
                 raise discovery_engine.DiscoveryUnavailable()
 
         request_check()
-        result = await run_in_threadpool(_turn_result, engine, token, library,
-                                         summary, recovered=True,
-                                         cancelled=cancelled.is_set)
-        request_check()
-        if version in (1, 2, 3):
-            context = assistant_engine._context(summary['context'], library)
-            await run_in_threadpool(engine.call, 'facets', token, library,
-                cancelled.is_set, {'facet': 'people', 'page': 1, 'page_size': 1,
-                                   'binding': context['binding']})
+        with _result_read_scope(engine):
+            result = await run_in_threadpool(_turn_result, engine, token, library,
+                                             summary, recovered=True,
+                                             cancelled=cancelled.is_set)
             request_check()
+            if version in (1, 2, 3):
+                context = assistant_engine._context(summary['context'], library)
+                await run_in_threadpool(engine.call, 'facets', token, library,
+                    cancelled.is_set, {'facet': 'people', 'page': 1, 'page_size': 1,
+                                       'binding': context['binding']})
+                request_check()
         current = await _call(store, source_reader, account, library,
                               selected_thread, selected_request, revision)
         if current['source_identity'] != source['source_identity']:
@@ -2029,25 +2037,26 @@ async def result_page(request: Request, thread_id: str, request_id: str):
                 raise discovery_engine.DiscoveryUnavailable()
 
         request_check()
-        found = await run_in_threadpool(engine.call, 'search', token, library,
-            cancelled.is_set, {'binding': context['binding'], 'filters': context['filters'],
-                               'fingerprint': context['fingerprint'], 'page': page,
-                               'page_size': 20})
-        request_check()
-        expected_items = min(20, max(0, total - (page - 1) * 20))
-        if (type(found) is not dict or found.get('binding') != context['binding'] or
-                found.get('fingerprint') != context['fingerprint'] or
-                found.get('page') != page or found.get('page_size') != 20 or
-                found.get('total') != total or type(found.get('has_more')) is not bool or
-                found.get('has_more') != (page * 20 < total) or
-                type(found.get('items')) is not list or len(found['items']) != expected_items):
-            raise discovery_engine.DiscoveryChanged()
-        items = assistant_engine._normalize_cards({'items': found['items']})['items']
+        with _result_read_scope(engine):
+            found = await run_in_threadpool(engine.call, 'search', token, library,
+                cancelled.is_set, {'binding': context['binding'], 'filters': context['filters'],
+                                   'fingerprint': context['fingerprint'], 'page': page,
+                                   'page_size': 20})
+            request_check()
+            expected_items = min(20, max(0, total - (page - 1) * 20))
+            if (type(found) is not dict or found.get('binding') != context['binding'] or
+                    found.get('fingerprint') != context['fingerprint'] or
+                    found.get('page') != page or found.get('page_size') != 20 or
+                    found.get('total') != total or type(found.get('has_more')) is not bool or
+                    found.get('has_more') != (page * 20 < total) or
+                    type(found.get('items')) is not list or len(found['items']) != expected_items):
+                raise discovery_engine.DiscoveryChanged()
+            items = assistant_engine._normalize_cards({'items': found['items']})['items']
 
-        # Revalidate the original source binding after paging. This is a fresh
-        # authorized read, not a parser/planner call or another result search.
-        await run_in_threadpool(engine.call, 'facets', token, library, cancelled.is_set,
-            {'facet': 'people', 'page': 1, 'page_size': 1, 'binding': context['binding']})
+            # Revalidate the original source binding after paging. This is a fresh
+            # authorized read, not a parser/planner call or another result search.
+            await run_in_threadpool(engine.call, 'facets', token, library, cancelled.is_set,
+                {'facet': 'people', 'page': 1, 'page_size': 1, 'binding': context['binding']})
         current = await _call(store, 'get_result_page_source', account, library,
                               selected_thread, selected_request, revision)
         if current['source_identity'] != source['source_identity']:
