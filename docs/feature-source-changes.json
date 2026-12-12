@@ -42757,6 +42757,26 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Handle explicit daily steps, media on that day, and clock-relative day-before-yesterday requests. Preserve date ambiguity, name collisions, quote boundaries and access revalidation. Add guarded bilingual journey tests and update the guide and local roadmap."
+    },
+    {
+      "feature": "jude-restored-voice-preview-on-mobile-20261213",
+      "source_commit": "4db60a13dbc03702db29c42cf705ad857dbc0ad8",
+      "base_commit": "e6f7f151f1d72376ff9ba55a5ba1cab8128b71e3",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "a705d4350767a29f2769258d8c27d7f05d78c9726674a2e14e1b36af45e8b326",
+          "sha256": "738ff186c203552291cb5f25741d147060b009ca7c880a9b7c925d90a636a486"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "40059725c892743f27b644648d6ccb69d7125cc40fde944c0d5712f6b9ea74ed",
+          "sha256": "ffa31b5b9d33452552069f858e9d75aa5734e42fb4c8baba68f405fed8ce5388"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Measure an incoming private search strip after the idle voice prompt finishes wrapping. Check that the first photo can be tapped on a phone after reopening, with no new turn or speech."
     }
   ]
 }
