@@ -42412,6 +42412,41 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Use the freshly verified catalogue IDs for standalone menu counts and coverage. Keep label, date, membership, source and cancellation checks. Extended readers keep their full projection."
+    },
+    {
+      "feature": "web-session-navigation-compatibility",
+      "source_commit": "7426227d93b692b94b64437f0937b04bd7957102",
+      "base_commit": "b030c0aca788e3c182dbead079ed028d99111249",
+      "files": [
+        {
+          "path": "server/tests/security/test_web_browser.cjs",
+          "before_sha256": "58d15ec6bc57a141bb1c9b0cd824a169835526f137450be76473345333ecc454",
+          "sha256": "bb5eb6b60befc90db45e1146ce0d6e5d66968f90933af41e5d66d695dd60fd38"
+        }
+      ],
+      "runtime_changed": false,
+      "authorization_changed": false,
+      "notes": "Exercise the real bundled navigation response. For one signed-in legacy login, request an unbundled session and require exactly one separate count-free catalogue read."
+    },
+    {
+      "feature": "gallery-paint-before-filter-discovery",
+      "source_commit": "e14f07b28f563e9f0a0a91cf0419f7b0b82a7309",
+      "base_commit": "7426227d93b692b94b64437f0937b04bd7957102",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "43aa1281e754ab814d7881c6c6cf34cef53b2dfec4c3fbc767d636b223a5ee55",
+          "sha256": "ee3da4e72745c31eb9c72cfd148cee2f4efc32ea455d417af094fcafd958ee1a"
+        },
+        {
+          "path": "server/tests/security/test_memory_home_navigation_browser.cjs",
+          "before_sha256": "3b9dbf287be9be02f728440f21ea47dfa43b9638886f1ba5aef22edb403a3233",
+          "sha256": "8bcbd62f319ba2ef718a3f61500cae219e0efc52e4a0d46bdf71f23cf91d199e"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Run the initial closed filter lookup after gallery rendering. Keep open filters immediate, discard obsolete reads, and verify request ordering in the browser."
     }
   ]
 }
