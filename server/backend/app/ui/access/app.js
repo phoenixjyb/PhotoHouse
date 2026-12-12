@@ -2975,7 +2975,7 @@
     const parentRequestId=pending.parentRequestId,extraHeaders={'X-PhotoHouse-Request-Id':requestId};if(parentRequestId)extraHeaders['X-PhotoHouse-Parent-Request-Id']=parentRequestId;
     try {
       const turnPromise=request('/assistant/v1/turns',{method:'POST',body:{library_id:binding.library,text:pending.text,context:pending.context},epoch,signal:attempt.controller.signal,extraHeaders,onResponse:response=>recordAssistantResponse(response,receipt)});
-      if($('assistant-text').value.trim()===text)$('assistant-text').value='';
+      if(!Number.isSafeInteger(voiceToken)&&$('assistant-text').value.trim()===text)$('assistant-text').value='';
       syncAssistantControls();
       const turn=await turnPromise;
       if(assistantState.turnAttempt!==attempt||!currentAssistantPending(pending))return;
@@ -3386,12 +3386,14 @@
     privateAssistantBusy=true;stopAssistantSpeech();assistantState.busy=true;assistantState.binding=binding;
     $('assistant-status').textContent=t('assistantWorking');syncAssistantControls();
     try{
-      privateAssistant.setDraft(text);
+      const spoken=Number.isSafeInteger(voiceToken);
+      if(!spoken)privateAssistant.setDraft(text);
       if(!privateAssistant.state().activeThread)await privateAssistant.create();
-      const envelope=await privateAssistant.send(text,{agent,parentRequestId});
+      if(!assistantBindingCurrent(binding)||spoken&&!currentAssistantVoice(voiceToken,binding))return;
+      const envelope=await privateAssistant.send(text,{agent,parentRequestId,preserveDraft:spoken});
       if(!assistantBindingCurrent(binding))return;
       if(envelope.status==='completed'){
-        $('assistant-text').value=privateAssistant.state().draft;
+        if(!spoken||!$('assistant-text').value)$('assistant-text').value=privateAssistant.state().draft;
         showPrivateAssistantResult(envelope,text);
         assistantState.transcriptRequestId=null;
         if(Number.isSafeInteger(voiceToken)&&currentAssistantVoice(voiceToken,binding)){
@@ -3412,7 +3414,10 @@
     const pending=privateAssistant?.state().pendingTurn;if(!pending||privateAssistantBusy)return;
     const epoch=state.generation,restoreFocus=document.activeElement===trigger;privateAssistantBusy=true;
     try{const envelope=await privateAssistant.recover(pending.thread_id,pending.request_id);if(stale(epoch))return;
-      if(envelope.status==='completed'){showPrivateAssistantResult(envelope,pending.text);$('assistant-text').value=privateAssistant.state().draft;}
+      if(envelope.status==='completed'){
+        showPrivateAssistantResult(envelope,pending.text);
+        if(!pending.preserveDraft||!$('assistant-text').value)$('assistant-text').value=privateAssistant.state().draft;
+      }
       else{
         const key=envelope.status==='pending'?(pending.mode==='reopened'?'assistantPrivateReceived':'assistantPrivateUnknown'):
           envelope.error==='request_cancelled'?'assistantPrivateDiscarded':'assistantPrivateFailed';

@@ -1056,7 +1056,7 @@
         activeThread=Object.freeze({...activeThread,revision:env.revision});revision=env.revision;
         if(submitted.mode==='scene'||env.result.version===4){
           if(sceneDraft===sentText)sceneDraft='';
-        }else if(submitted.mode!=='reopened'&&draft===sentText)draft='';
+        }else if(submitted.mode!=='reopened'&&!submitted.preserveDraft&&draft===sentText)draft='';
         currentResult=env.result;contextState=resultContextState(env.result);
         sceneRequestId=env.result.version===4?rid:null;
         bindStoryResult(t,id,rid,env.revision,env.result);
@@ -1168,7 +1168,17 @@
         pendingTurn={...sent,status:'uncertain'};publish();return v;
       }catch(error){const safe=safeFailure(error);if(safe.code==='scope_changed'||safe.code==='closed'||safe.status===401||safe.status===403)throw safe;if(safe.status===400||safe.status===409){pendingTurn=null;currentResult=null;contextState='requires_search';invalidateStorySelection();if(safe.code==='search_version_unsupported'){sceneProbeNonce++;sceneAvailable=false;}invalidateHistory();publish();throw safe;}pendingTurn={...sent,status:'uncertain'};currentResult=null;contextState='requires_search';invalidateStorySelection();publish();throw safe;}
     }
-    async function send(text=draft,options={}){const optionKeys=isObject(options)?Reflect.ownKeys(options):[];if(!isObject(options)||optionKeys.some(key=>key!=='agent'&&key!=='parentRequestId')||Object.hasOwn(options,'agent')&&typeof options.agent!=='boolean')fail('invalid_input');const agentRequested=Object.hasOwn(options,'agent')&&options.agent===true,parentRequestId=Object.hasOwn(options,'parentRequestId')?options.parentRequestId:null;if(parentRequestId!==null&&!uuid(parentRequestId))fail('invalid_input');const t=begin();if(agentRequested&&(!agentAvailable||capabilities?.available!==true||capabilities?.server_owned_turns!==true))fail('unavailable');if(scenePageActive||resultPageActive||resultPageLoading)fail('conflict');if(!activeThread||activeThread.library_id!==t.base.library)fail('invalid_input');if(typeof text!=='string'||!text.trim()||byteLength(text)>1024)fail('invalid_input');if(pendingTurn)fail('conflict');sceneRewordRequired=false;const rid=typeof newUUID==='function'?newUUID():null;if(!uuid(rid)||rid===parentRequestId)fail('invalid_input');const searchVersion=agentRequested?2:negotiatedSearchVersion();const memoryOptIn=!agentRequested&&savedMemoryAvailable===true&&capabilities?.available===true&&capabilities?.server_owned_turns===true,memoryProbeNonce=savedMemoryProbeNonce,memorySpeechProbeNonce=savedMemorySpeechProbeNonce,memorySpeechAllowedAtSend=memoryOptIn&&savedMemorySpeechAvailable&&capabilities?.reply_speech===true;
+    async function send(text=draft,options={}){
+      const optionKeys=isObject(options)?Reflect.ownKeys(options):[];
+      if(!isObject(options)||optionKeys.some(key=>!['agent','parentRequestId','preserveDraft'].includes(key))||
+         ['agent','preserveDraft'].some(key=>Object.hasOwn(options,key)&&typeof options[key]!=='boolean'))fail('invalid_input');
+      const agentRequested=Object.hasOwn(options,'agent')&&options.agent===true;
+      const parentRequestId=Object.hasOwn(options,'parentRequestId')?options.parentRequestId:null;
+      if(parentRequestId!==null&&!uuid(parentRequestId))fail('invalid_input');
+      // Local UI ownership only. A spoken turn can equal the typed draft
+      // verbatim, so comparing text alone cannot decide who may clear it.
+      const preserveDraft=Object.hasOwn(options,'preserveDraft')&&options.preserveDraft;
+      const t=begin();if(agentRequested&&(!agentAvailable||capabilities?.available!==true||capabilities?.server_owned_turns!==true))fail('unavailable');if(scenePageActive||resultPageActive||resultPageLoading)fail('conflict');if(!activeThread||activeThread.library_id!==t.base.library)fail('invalid_input');if(typeof text!=='string'||!text.trim()||byteLength(text)>1024)fail('invalid_input');if(pendingTurn)fail('conflict');sceneRewordRequired=false;const rid=typeof newUUID==='function'?newUUID():null;if(!uuid(rid)||rid===parentRequestId)fail('invalid_input');const searchVersion=agentRequested?2:negotiatedSearchVersion();const memoryOptIn=!agentRequested&&savedMemoryAvailable===true&&capabilities?.available===true&&capabilities?.server_owned_turns===true,memoryProbeNonce=savedMemoryProbeNonce,memorySpeechProbeNonce=savedMemorySpeechProbeNonce,memorySpeechAllowedAtSend=memoryOptIn&&savedMemorySpeechAvailable&&capabilities?.reply_speech===true;
       // Capture the current fresh display cohort before the send clears the result
       // and reader source. This anchor is independent of reply speech and survives
       // the voice End action until an explicit new turn or history/scope change.
@@ -1181,7 +1191,7 @@
         ?{result:currentResult,picks:storySelection.slice(),direction:storyDirectionCandidate()?.text??null}:null;
       storyDirectionInput=null;writeStoryResume(null);invalidateStorySelection();sceneRequestId=null;sceneRankingDigest=null;clearScenePage();clearResultPage();clearSpeechSource();savedMemoryReaderSource=null;openingMemoryCard=false;readGeneration++;abortHydrations();invalidateHistory();
       const selectionNonceAtSend=storySelectionNonce;
-      const sent={thread_id:activeThread.thread_id,request_id:rid,expected_revision:revision,text,search_version:searchVersion,...(agentRequested?{agent:true}:{})};
+      const sent={thread_id:activeThread.thread_id,request_id:rid,expected_revision:revision,text,search_version:searchVersion,...(agentRequested?{agent:true}:{}),...(preserveDraft?{preserveDraft:true}:{})};
       pendingTurn={...sent,status:'sending'};publish();
       const memoryActionsOptIn=memoryOptIn&&savedMemoryActionsAvailable===true,memoryActionsProbeNonce=savedMemoryActionsProbeNonce;
       try{const body={library_id:t.base.library,request_id:rid,expected_revision:sent.expected_revision,text};if(agentRequested)body.accepts=['agent_media_search_v1'];else if(memoryOptIn)body.accepts=memoryActionsOptIn?['saved_memory_cards_v1','saved_memory_actions_v1']:['saved_memory_cards_v1'];if(memoryParent&&memoryOptIn&&(savedMemoryFollowupAvailable||savedMemoryActionsAvailable))body.memory_parent=memoryParent;
@@ -1211,7 +1221,7 @@
           }
           storyDirectionInput=direction===null?null:{text:direction,account:t.base.account,library:t.base.library,
             generation:t.base.generation,thread_id:sent.thread_id,request_id:rid,revision:v.revision};
-          if(draft===text)draft='';
+          if(!preserveDraft&&draft===text)draft='';
           if(!v.recovered&&memoryResult)savedMemoryReaderSource={thread_id:sent.thread_id,request_id:rid,revision:v.revision,account:t.base.account,library:t.base.library,generation:t.base.generation,result};
           if(!v.recovered&&memoryResult&&memorySpeechAllowedAtSend&&memorySpeechProbeNonce===savedMemorySpeechProbeNonce&&savedMemoryAvailable&&savedMemorySpeechAvailable&&capabilities?.reply_speech===true)speechSource={thread_id:sent.thread_id,request_id:rid,revision:v.revision,account:t.base.account,library:t.base.library,generation:t.base.generation,replyBytes:byteLength(result.reply),kind:result.kind,savedMemory:true,search_version:1};
           else if(!v.recovered&&!memoryResult)speechSource={thread_id:sent.thread_id,request_id:rid,revision:v.revision,account:t.base.account,library:t.base.library,generation:t.base.generation,replyBytes:byteLength(result.reply),kind:result.kind,search_version:result.version>=2?result.version:1};

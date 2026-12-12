@@ -113,6 +113,43 @@ test('ambiguous turn keeps the draft and exact identity; recovery is GET-only',a
   assert.equal(h2.calls.at(-1).method,'GET');assert.equal(h2.controller.state().pendingTurn,null);
 });
 
+test('spoken turns never consume a composer draft, even on an identical transcript or receipt recovery',async()=>{
+  for(const draft of ['unrelated private notes','find September photos'])for(const lost of [false,true]){
+    const h=harness(async(path,options)=>{
+      if(path.endsWith('/threads'))return {version:1,thread:thread()};
+      if(path.endsWith('/turns')){
+        assert.deepEqual(options.body,{library_id:library,request_id:requestId,expected_revision:0,text:'find September photos'});
+        if(lost)throw Error('lost');
+        return envelope();
+      }
+      if(path.includes('/requests/'))return envelope('completed',true);
+      throw Error('unexpected route');
+    },{ids:[threadId,requestId]});
+    await h.controller.create();h.controller.setDraft(draft);
+    const send=h.controller.send('find September photos',{preserveDraft:true});
+    if(lost){
+      await assert.rejects(send,error=>error.code==='request_failed');
+      assert.equal(h.controller.state().draft,draft);
+      assert.equal(h.controller.state().pendingTurn.text,'find September photos');
+      await h.controller.recover(threadId,requestId);
+      assert.equal(h.calls.at(-1).method,'GET');
+    }else await send;
+    assert.equal(h.controller.state().draft,draft);
+    assert.equal(h.controller.state().pendingTurn,null);
+    assert.equal(h.calls.filter(call=>call.path.endsWith('/turns')).length,1);
+    h.setScope({generation:2,library:'library-b'});
+    assert.equal(h.controller.state().draft,'','changing scope clears the preserved draft');
+  }
+});
+test('the composer still clears its own submitted draft and rejects invalid input ownership',async()=>{
+  const h=harness(async path=>path.endsWith('/threads')?{version:1,thread:thread()}:envelope(),{ids:[threadId,requestId]});
+  await h.controller.create();h.controller.setDraft('find videos');
+  await assert.rejects(h.controller.send('find videos',{preserveDraft:'yes'}),error=>error.code==='invalid_input');
+  assert.equal(h.calls.length,1);
+  await h.controller.send();
+  assert.equal(h.controller.state().draft,'');
+});
+
 test('scope change aborts requests and discards their completions and drafts',async()=>{
   const gate=deferred(),started=deferred();
   const h=harness(async(_path,{signal})=>{started.resolve();await gate.promise;if(signal.aborted){const e=new Error('aborted');e.name='AbortError';throw e;}return {version:1,threads:[]};});

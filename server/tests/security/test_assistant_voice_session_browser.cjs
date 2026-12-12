@@ -9,7 +9,7 @@ const root=path.resolve(__dirname,'../..');
 const artifacts=process.env.PH_BROWSER_ARTIFACTS||fs.mkdtempSync(path.join(os.tmpdir(),'photohouse-assistant-voice-'));
 fs.mkdirSync(artifacts,{recursive:true,mode:0o700});fs.chmodSync(artifacts,0o700);console.log('ARTIFACTS_DIR '+artifacts);
 const bridge=spawn(process.env.PH_BROWSER_PYTHON||path.join(root,'.venv/bin/python'),[path.join(__dirname,'assistant_pending_recovery_browser_bridge.py'),'--private-workspace'],{cwd:root,stdio:['pipe','pipe','pipe']});
-let latestLegacyResult=null,pagedFixture=null,pageReturnGate=null,pageForwardGate=null,pagedTotal=21;
+let latestLegacyResult=null,pagedFixture=null,pageReturnGate=null,pageForwardGate=null,pagedTotal=21,createResponseGate=null;
 let serial=0,readyResolve,readyReject,nextTurn=0,turnMode=null,privateReplyMode='results',privateSpeechGate=null,playbackTrackingEnabled=false,asrErrorCode=null,loggedPhone=null,restoreSessionGate=null,nextAsrGate=null,nextAsrText=null;const pendingRpc=new Map(),requests=[],transcriptionRequests=[],privateSpeechRequests=[],playbackRequests=[],privateTurnVersions=[],errors=[],origins=[],gates=new Set(),receiptReplies=new Map();
 const ready=new Promise((resolve,reject)=>{readyResolve=resolve;readyReject=reject;});bridge.stderr.on('data',chunk=>process.stderr.write(chunk));
 createInterface({input:bridge.stdout}).on('line',line=>{const value=JSON.parse(line);if(value.ready){readyResolve();return;}const call=pendingRpc.get(value.id);if(call){pendingRpc.delete(value.id);call.resolve(value);}});
@@ -132,6 +132,9 @@ let browser,context,page;
     if(entry.method==='POST'&&url.pathname.endsWith('/outcome')){await route.fulfill({status:204,headers:{'cache-control':'no-store'},body:''});return;}
     const headers={...entry.headers};delete headers['content-length'];if(!headers['sec-fetch-site'])headers['sec-fetch-site']='same-origin';const result=await rpc({method:entry.method,path:entry.path,headers,body:(request.postDataBuffer()||Buffer.alloc(0)).toString('base64')});
     let response={...result};
+    if(createResponseGate&&entry.method==='POST'&&url.pathname==='/assistant/workspace/v1/threads'){
+      const held=createResponseGate;createResponseGate=null;held.arrive();await held.released;
+    }
     if(entry.method==='GET'&&url.pathname==='/assistant/workspace/v1/capabilities'&&response.status===200){const caps=JSON.parse(Buffer.from(response.body,'base64').toString());if(loggedPhone==='+12025550100'){caps.available=false;caps.threads=false;caps.server_owned_turns=false;caps.reply_speech=false;}else{caps.reply_speech=true;}response.body=Buffer.from(JSON.stringify(caps)).toString('base64');}
     const outputHeaders={...response.headers};delete outputHeaders['content-length'];delete outputHeaders['content-encoding'];try{await route.fulfill({status:response.status,headers:outputHeaders,body:Buffer.from(response.body,'base64')});}catch(error){if(!/closed|handled|cancel|Invalid InterceptionId/.test(error.message))throw error;}
   });
@@ -512,6 +515,9 @@ let browser,context,page;
   const ordinaryControlTurn=requests.filter(entry=>entry.method==='POST'&&/^\/assistant\/workspace\/v1\/threads\/[^/]+\/turns$/.test(entry.path)).at(-1);
   assert.equal(JSON.parse(ordinaryControlTurn.body).text,controlText);
   await page.locator('#assistant-voice-end').click();
+  assert.equal(await page.locator('#assistant-text').inputValue(),'Keep this unsent draft',
+    'a successful private voice request preserves an unrelated composer draft');
+  assert(!ordinaryControlTurn.body.includes('Keep this unsent draft'),'unsubmitted text stays out of the voice request');
   // Outside the opted-in session, the same words remain editable dictation.
   controlText='暂停';
   await page.locator('#assistant-mic').evaluate(button=>button.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true})));
@@ -700,6 +706,26 @@ let browser,context,page;
   await page.locator('#assistant-voice-end').click();
   console.log('PASS spoken paging across three pages, both boundaries, late receipt fencing and no conversational writes');
 
+  // A fresh tab has no current conversation. Pause while the server's
+  // creation acknowledgement is in flight. No turn may follow it implicitly.
+  await page.reload();
+  await page.locator('#grid .asset').first().waitFor({timeout:6000});
+  await page.locator('#memory-assistant').click();
+  await waitFor(()=>document.querySelector('#assistant-private-welcome')?.hidden===false,'fresh tab awaits private selection');
+  await page.locator('#assistant-text').fill('My separate draft');
+  const heldCreation=gate(),beforeCreation=turnCount();
+  createResponseGate=heldCreation;
+  controlText='Show me photos from September';
+  await page.locator('#assistant-voice-start').click({timeout:5000});
+  await makeUtterance();
+  await waitForNode(()=>!createResponseGate,'fresh voice creates a thread');
+  await page.locator('#assistant-voice-pause').click();
+  heldCreation.release();
+  await waitFor(()=>!document.querySelector('#assistant-voice-resume').disabled,'create response delivered without sending the voice request');
+  assert.equal(turnCount(),beforeCreation,'pause during thread creation prevents the subsequent protected turn');
+  assert.equal(await page.locator('#assistant-text').inputValue(),'My separate draft');
+  await page.locator('#assistant-voice-end').click();
+  console.log('PASS voice preserves typed drafts and a delayed thread creation cannot submit after Pause');
   console.log('PASS receipt readback review and explicit single-send recovery; first private voice ASR creates and searches a fresh protected conversation');
   console.log('PASS spoken Pause/End, explicit resume, stale ASR fence, negation, manual dictation, no control turn/TTS/recapture, preserved draft');
   assert.deepEqual(origins,[],'no external origins were contacted');assert.deepEqual(errors,[],'browser session has no uncaught errors');
