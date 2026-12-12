@@ -42127,6 +42127,36 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Use results from the current reply to choose a media follow-up. Keep clarification and recovery ahead of suggestions and require explicit Send. Preserve focus and page position when a reply arrives."
+    },
+    {
+      "feature": "jude-year-reference",
+      "source_commit": "383aed0d3adbb185cb755813fd9b2144d184c16d",
+      "base_commit": "3cde4874872fd4e552ebcf181c7f770fd79b5a42",
+      "files": [
+        {
+          "path": "server/backend/app/access/assistant_query_plan.py",
+          "before_sha256": "72a7983a72c0be35618be84f3fdae417c92631f140bbb8f93057a37101bb88dc",
+          "sha256": "108047fbf24eaca17350f8f8201bfc3e3b8be4c174c469a854b35605cc6c664f"
+        },
+        {
+          "path": "server/backend/app/access/search_refinement.py",
+          "before_sha256": "0a79906e4af3880d18b1f6c82d264f15c0968976e09a7858893987aff6959de1",
+          "sha256": "ee9213d9476bb776dea2d1a77df4dce5182ae4857f72cd4327b6d43ae52c1a64"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_search.py",
+          "before_sha256": "7ee017addd980bb1d3c2cbba30044dac06a20b8f599c6878021a5f86e71d3d91",
+          "sha256": "9e8a0eed5ad686f131051b854c5922000e97dcc862566812fbade8d88698ca58"
+        },
+        {
+          "path": "server/tests/security/test_search_refinement.py",
+          "before_sha256": "006c51b584cc9d528aa65cc6a030878652f2ba5b4d911ce4dcd19a01b35d851d",
+          "sha256": "30326ec8ba13da2e4e9e5af86c0631b0a53ecab91bd1e3941aa3f63f5e6e9f96"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Distinguish the selected year from last calendar year. Preserve media, names and other conditions across empty results. Reject ambiguous dates, unavailable days and invented scene commands."
     }
   ]
 }
