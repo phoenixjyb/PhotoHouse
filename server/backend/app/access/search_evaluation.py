@@ -211,6 +211,40 @@ def _cohort_metrics(pairs):
     }
 
 
+def _dialogue_metrics(cases, reports):
+    """Measure linked turns, even when the optional category label is absent."""
+    parents = {case['after'] for case in cases if 'after' in case}
+    turns = {'initial': [], 'followup': []}
+    prefixes = {}
+    endings = []
+    for case, report in zip(cases, reports):
+        parent = case.get('after')
+        turns['initial' if parent is None else 'followup'].append((case, report))
+        # Validation requires every dependency to precede its children.
+        depth, passed_before = (0, True) if parent is None else prefixes[parent]
+        passed = passed_before and report['passed']
+        prefixes[case['id']] = depth + 1, passed
+        if parent is not None and case['id'] not in parents:
+            endings.append((depth + 1, passed, report['passed']))
+
+    metrics = {}
+    for name, pairs in turns.items():
+        current = _cohort_metrics(pairs)
+        metrics[name] = {key: current[key] for key in (
+            'denominator', 'passed_count', 'failed_count', 'failed_dependency_count',
+            'hard_filter_checked_count', 'hard_filter_failed_count',
+            'latency_sample_count', 'elapsed_ms_median', 'elapsed_ms_p95')}
+    passed_paths = sum(passed for _, passed, _ in endings)
+    metrics['paths'] = {
+        'denominator': len(endings),
+        'passed_count': passed_paths,
+        'failed_count': len(endings) - passed_paths,
+        'passed_last_only_count': sum(last and not passed for _, passed, last in endings),
+        'longest_turn_count': max((length for length, _, _ in endings), default=0),
+    }
+    return metrics
+
+
 def _scorecard(cases, reports):
     """Build fixed-label, content-free cohorts without a pooled score."""
     cohorts = {name: [] for name in ('en', 'zh', 'mixed', 'unassigned')}
@@ -227,6 +261,7 @@ def _scorecard(cases, reports):
     return {
         'cohorts': result,
         'categories': category_result,
+        'dialogue': _dialogue_metrics(cases, reports),
         'recall_at_5_note': 'Fraction of supplied relevant IDs retrieved; incomplete labels do not measure population recall.',
     }
 
