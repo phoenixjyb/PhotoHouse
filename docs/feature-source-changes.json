@@ -41797,6 +41797,71 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Jude counts all authorized matches by media type using the active search, handles spoken counts from a later page, and preserves ordered picks when the confirmed result is identical."
+    },
+    {
+      "feature": "jude-thread-capacity-dec13",
+      "source_commit": "1662500348152bea426ff70b4c6abea8ea9a494f",
+      "base_commit": "61b573848005da99df4d783bbb48b6723894db6d",
+      "files": [
+        {
+          "path": "server/backend/app/access/assistant_workspace_store.py",
+          "before_sha256": "472748ae80c9f0e1acc39f5df676347f399eafddde2be7a75b7d4c58cac613df",
+          "sha256": "c7c43f6c242e47b16f3f50eca45cb266e258ee7e156069b919720d48dc1b1f96"
+        },
+        {
+          "path": "server/backend/app/access/assistant_workspace_transport.py",
+          "before_sha256": "5d0ed0efcd703349613e3738615c77fd1eb450cb9f2c7752e203a6664023e805",
+          "sha256": "6b47cfbfbb081d6d50261a597b8642ae86aba1d95eba3b753c1c3ee6f054b92a"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "d8050bed4ed23b64ff1c780432a53b9459f8450e02db5bbe0bbbaef02861696c",
+          "sha256": "aa735f04d9c721a4df123e24b5844d7f360f476e6f5193e6ccc739f0ae2fee50"
+        },
+        {
+          "path": "server/backend/app/ui/access/assistant-private-workspace.js",
+          "before_sha256": "c83833c5b2f60ee423537453dcc2a62d21fc0fe0e894495dc8ccc030c0e5366e",
+          "sha256": "6a27bef4decb3bcf2962a58742789ed94ca96c7445540d3c9bf7f6115963c1a1"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "df91b9856218748204eb1795c8e75950273764a9e16cbb39a68af84fa8e95295",
+          "sha256": "48324929c1615dc151369436e84cc0287179beea8d31585d1e5f8fca214191f0"
+        },
+        {
+          "path": "server/tests/security/assistant_story_selection_browser_bridge.py",
+          "before_sha256": "676c4e5440475862113d08f64985d7b6dcc9579555eba409e90b2f95b2a0ac86",
+          "sha256": "5bb0435088fc48241a8d88ca097bd3a2b7a9a22db2446914e8d23882a4dbd4e7"
+        },
+        {
+          "path": "server/tests/security/test_assistant_agent_workspace.py",
+          "before_sha256": "1e16e5448358e703e426e065eeaaf154deced3e5a749baa9523c0d326a8e8b73",
+          "sha256": "f1b758ccc6e7b931e3b47832418550137efd3b00caf5c75eae6e2b3208cd02a6"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "7861b06d71df2aae2ef7b3530a6a777f06ee543464ebaa2b076f37a85e58267d",
+          "sha256": "14c3b8a0e174893dc7459a18ea90e05403763315fb7a8c6aadc8cdaed7b3e72b"
+        },
+        {
+          "path": "server/tests/security/test_assistant_workspace_turn_http.py",
+          "before_sha256": "f863f67baf3fd54664a3b4be905e05fd278c3f5697c056a2f320d69e262caa3e",
+          "sha256": "aea049c7d70ef585889d092beebcea57959a26870d2fb23a283445a9a8b348dd"
+        },
+        {
+          "path": "server/tests/ui/assistant-private-workspace.test.mjs",
+          "before_sha256": "fcc2e8673515731eb1282dd757e7ff04f08793c8cc9f959371e9e9626f136bd0",
+          "sha256": "54722ba77fef0ae6dd718540f18b531a9fe0cf64fcbae2f7be76516ef1ee0446"
+        },
+        {
+          "path": "server/tests/ui/assistant-scene-workspace.test.mjs",
+          "before_sha256": "fa251e0f4204c54a58575019a6c39d43ca082f115f3bd2dbb65489d6cd180960",
+          "sha256": "d5c422a84251c780f6a4c082088f52c442e554d483f65c816bc605bc97627d84"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "A definite per-thread refusal is scoped before reservation. Keep the optional agent available, show the new conversation action by the preserved draft, and retain receipt recovery for uncertain failures."
     }
   ]
 }
