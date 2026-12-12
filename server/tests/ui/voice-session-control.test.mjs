@@ -32,11 +32,13 @@ test('result paging recognizes only whole page commands', () => {
 });
 
 test('only whole media filters may rejoin a paged search and none are local controls', () => {
-  for (const text of [' 只看照片！ ', '只看视频。', 'Only photos?', 'ONLY VIDEOS']) {
+  for (const text of [' 只看照片！ ', '只看视频。', 'Only photos?', 'ONLY VIDEOS',
+    '视频呢？', '那照片呢', 'What about videos?', 'HOW ABOUT PHOTOS!']) {
     assert.equal(root.PhotoHouseVoiceMediaFilter(text), true);
     assert.equal(classify(text), null);
   }
   for (const text of ['别只看视频', '只看视频和照片', '“只看照片”', '只看视频，打开第21项', '只看视频 。',
+    'what about videos in May', 'How about videos and photos?', '“视频呢”', '那视频呢，发给我',
     'not only videos', 'only photos in March', '"only photos"', 'videos', 'only\nvideos', ' '.repeat(65)+'only photos', null, {}])
     assert.equal(root.PhotoHouseVoiceMediaFilter(text), false);
 });

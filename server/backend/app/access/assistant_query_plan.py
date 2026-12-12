@@ -84,9 +84,10 @@ _SEARCH_OPEN = re.compile(
     r'(?:\s+(?:me|for)(?a:\b))?)|'
     r'(?:(?:请)?(?:我想看看|我想看|我想找|想找|想看|还有没有|有没有))'
     r')', re.I)
+_ABOUT_OPEN = r'(?:what|how)\s+about(?a:\b)'
 _REFINE_OPEN = re.compile(
     rf'^(?:{_NARROW_REFINEMENT_OPEN}|{_ZH_ONLY_REFINEMENT_OPEN}|只要|筛选|再找|再看看|再看|缩小|换成|改成|那么|那|'
-    r'refine(?a:\b)|only(?a:\b)|filter(?a:\b)|just(?a:\b)|what about(?a:\b)|how about(?a:\b)|same but(?a:\b)|make it(?a:\b))', re.I)
+    rf'refine(?a:\b)|only(?a:\b)|filter(?a:\b)|just(?a:\b)|{_ABOUT_OPEN}|same but(?a:\b)|make it(?a:\b))', re.I)
 _KEEP_PEOPLE_DIRECTIVE = re.compile(
     r'(?:不要(?:改变|更改|变更)|保留)人物(?:条件|筛选)|'
     r'(?<![a-z0-9_])keep\s+(?:(?:the\s+)?same\s+|the\s+)?'
@@ -142,6 +143,12 @@ _SCENES = {
 
 def _clarify(reason, filters=None):
     return QueryPlan(1, 'clarification', dict(filters or {}), reason)
+
+
+def _mask_about_opener(words):
+    """Hide only the initial question stem. Preserve every later caption cue and offset."""
+    return re.sub(r'^\s*' + _ABOUT_OPEN, lambda match: ' ' * len(match.group()), words,
+                  count=1, flags=re.I)
 
 
 def _media_only_refinement(words):
@@ -661,7 +668,13 @@ def plan_query(words, *, now: datetime, entities: dict,
 
     query = words.strip()
     quoted = list(_QUOTE.finditer(query))
-    quote_removed = _QUOTE.sub(' ', query)
+    syntax = _mask_about_opener(query) if refine else query
+    if syntax != query:
+        if _consumed_label(d.fold(query), d.fold(syntax), labels):
+            return _clarify('ambiguous_entities', previous_filters)
+        if not syntax.strip(' \t\r\n。.！!?？,，'):
+            return _clarify('missing_conditions', previous_filters)
+    quote_removed = _QUOTE.sub(' ', syntax.lstrip())
     # Any remaining quote glyph means an unmatched quote; multiple literals
     # are deliberately clarified until a multi-literal contract exists.
     if any(mark in quote_removed for mark in '“”"') or len(quoted) > 1:

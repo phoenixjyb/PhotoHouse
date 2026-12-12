@@ -6,7 +6,11 @@
   const search = new Set(['继续查找', 'continue search']);
   const next = new Set(['下一页', '翻到下一页', 'next page', 'show the next page']);
   const previous = new Set(['上一页', '翻到上一页', 'previous page', 'show the previous page']);
-  const mediaFilters = new Set(['只看视频', '只看照片', 'only videos', 'only photos']);
+  const mediaFilters = new Set([
+    '只看视频', '只看照片', '视频呢', '照片呢', '那视频呢', '那照片呢',
+    'only videos', 'only photos', 'what about videos', 'what about photos',
+    'how about videos', 'how about photos'
+  ]);
   const end = new Set(['结束', '结束语音', '结束对话', '停止聆听', 'end voice chat', 'end voice search', 'stop listening']);
   // This is intentionally not a natural-language intent parser. Quotes, negation,
   // internal punctuation and additional words must remain ordinary requests.

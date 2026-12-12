@@ -116,6 +116,36 @@ class AssistantIntentSearchTests(unittest.TestCase):
                 self.assertEqual(videos['filters'], {'media': ['video'], 'date': date})
         self.assertEqual(self.planner.calls, [])
 
+    def test_about_followups_use_explicit_filters_in_both_versions(self):
+        for version in (2, 3):
+            def ask(text, context=None):
+                response = (self.intent(text, context) if version == 3 else
+                            self.turn(text, context=context))
+                self.assertEqual(response.status_code, 200, response.text)
+                result = response.json()
+                self.assertEqual(result['version'], version)
+                self.assertIsNone(result['effect'])
+                return result
+
+            first = ask('find photos of Sample Child in September 2032')
+            self.assertEqual([item['id'] for item in first['items']], ['103', '101'])
+            oct_date = {'from': '2032-10-01', 'to': '2032-10-31'}
+            for question, update in (
+                    ('What about videos?', {'media': ['video']}),
+                    ('How about just the videos?', {'media': ['video']}),
+                    ('What about her videos?', {'media': ['video']}),
+                    ('How about October?', {'date': oct_date}),
+                    ('那下一个月呢？', {'date': oct_date})):
+                with self.subTest(version=version, question=question):
+                    result = ask(question, first['context'])
+                    self.assertEqual(result['kind'], 'results', result)
+                    self.assertEqual(result['filters'], {**first['filters'], **update})
+                    self.assertEqual(result['items'], [])
+                    back = ask('How about September photos?', result['context'])
+                    self.assertEqual(back['filters'], first['filters'])
+                    self.assertEqual(back['items'], first['items'])
+        self.assertEqual(self.planner.calls, [])
+
     def test_adjacent_month_followups_keep_descriptive_search_without_provider_calls(self):
         initial = self.intent(
             'find photos of Sample Child and Sample Adult at Example region in October 2032 playing in snow').json()

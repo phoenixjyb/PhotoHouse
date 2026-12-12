@@ -9,7 +9,8 @@ import re
 from . import discovery as d
 from .assistant_query_plan import (QueryPlan, plan_query as _plan_query,
                                    query_mode as _query_mode, _SEARCH_OPEN, _MEDIA)
-from .assistant_query_plan import _CONTENT_INTRO, _QUOTE, _consumed_label, _date_range, _month_bounds, _remove_occurrences
+from .assistant_query_plan import (_CONTENT_INTRO, _QUOTE, _consumed_label, _date_range,
+                                   _mask_about_opener, _month_bounds, _remove_occurrences)
 
 
 _SLOTS = {
@@ -67,8 +68,8 @@ _ADJACENT_MONTH_PHRASE = (
     r'|(?:再\s*)?往[后後]\s*一[个個]月|[下后後]\s*一[个個]月))')
 _ADJACENT_MONTH_MENTION = re.compile(_ADJACENT_MONTH_PHRASE, re.I)
 _ADJACENT_MONTH = re.compile(
-    rf'(?:(?:what|how)\s+about\s+|[请請]\s*)?{_ADJACENT_MONTH_PHRASE}'
-    r'(?:\s*呢)?[\s,，。.!！?？]*', re.I)
+    rf'(?:(?:what|how)\s+about\s+|[请請那]\s*)?{_ADJACENT_MONTH_PHRASE}'
+    r'(?:\s*的?呢)?[\s,，。.!！?？]*', re.I)
 _KEEP_DATE_MEDIA = re.compile(
     r'(?:(?:keep\s+)?(?:the\s+)?same\s+(?:dates?|date\s+range)\s*[,，]\s*'
     r'(?:just|only)\s+(?P<en>photos?|videos?|pictures?|images?)'
@@ -287,7 +288,7 @@ def _operations(words):
     surface = _QUOTE.sub(lambda match: ' ' * len(match.group(0)), surface)
     spans = sorted((match.start(), match.end(), slot)
                    for slot, pattern in _REMOVALS.items() for match in pattern.finditer(surface))
-    content = _CONTENT_INTRO.search(surface)
+    content = _CONTENT_INTRO.search(_mask_about_opener(surface))
     syntax_end = content.start() if content else len(surface)
     references = [(match.start(), match.end(), match.lastgroup)
                   for match in _PEOPLE_REFERENCES.finditer(surface, 0, syntax_end)]
@@ -542,7 +543,7 @@ def plan_query(words, *, now, entities, previous_filters, refine):
         # Quotes were blanked by _operations. Reinsert the original literal at
         # the end with the planner's explicit content introducer.
         residue += ' containing "' + literal.group(1) + '"'
-    residue = _SEPARATORS.sub('', residue)
+    residue = _SEPARATORS.sub('', _mask_about_opener(residue))
     planned = _plan_query(residue or 'refine', now=now, entities=entities,
                           previous_filters=previous_filters, refine=True)
     if planned.status != 'ready':

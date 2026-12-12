@@ -206,7 +206,7 @@ let browser,context,page;
     await waitPhase('speaking');
     assert.equal(turnPosts().length,4);
     assert.equal(turnPosts().at(-1).parent,transcripts().at(-1).id);
-    assert.equal(JSON.parse(turnPosts().at(-1).body).text,'Only videos!');
+    assert.equal(JSON.parse(turnPosts().at(-1).body).text,'What about videos?');
     assert.deepEqual(turnPosts().at(-1).response.result.filters,result.filters);
     assert.deepEqual(await pickIds(),['102']);
     pass('An English voice follow-up reuses the same conversation and January scope');

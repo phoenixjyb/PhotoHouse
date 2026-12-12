@@ -46,6 +46,35 @@ def plan(words, *, entities=None, previous=None, refine=False):
 
 
 class AssistantQueryPlanTests(unittest.TestCase):
+    def test_conversation_about_is_distinct_from_a_caption_cue(self):
+        prior = {'media': ['image'], 'people': {'ids': ['301'], 'match': 'any'},
+                 'date': {'from': '2026-09-01', 'to': '2026-09-30'}}
+        for words, update in (
+                ('What about videos?', {'media': ['video']}),
+                ('how   about   just the videos?', {'media': ['video']}),
+                ('What about 视频呢？', {'media': ['video']}),
+                ('How about October?', {'date': {'from': '2026-10-01', 'to': '2026-10-31'}}),
+                ('What about last year?', {'date': {'from': '2031-01-01', 'to': '2031-12-31'}}),
+                ('What about photos about the picnic?', {'text': 'the picnic'}),
+                ('How about “what about October?”', {'text': 'what about October?'})):
+            with self.subTest(words=words):
+                self.assertEqual(query_mode(words), 'refine')
+                result = plan(words, previous=prior, refine=True)
+                self.assertEqual(result.status, 'ready', result)
+                self.assertEqual(result.filters, {**prior, **update})
+        self.assertEqual(plan('find photos about the picnic').filters,
+                         {'media': ['image'], 'text': 'the picnic'})
+        self.assertEqual(plan('find photos containing "what about videos?"').filters,
+                         {'media': ['image'], 'text': 'what about videos?'})
+        for words in ('What about no videos?', 'how about 2024-02-31?', 'what about videos and photos?',
+                      'What about videos and share them?', 'what about "broken', 'what about?'):
+            with self.subTest(refusal=words):
+                self.assertEqual(plan(words, previous=prior, refine=True).status, 'clarification')
+        collision = {**resolved_entities('Sample Child'), 'labels': ['About']}
+        result = plan('What about videos?', entities=collision, previous=prior, refine=True)
+        self.assertEqual(result.reason, 'ambiguous_entities')
+        self.assertEqual(plan('What about videos?', refine=True).reason, 'refine_without_context')
+
     def test_explicit_weekends_are_two_calendar_days_in_each_language(self):
         for words, media, start, end in (
                 ('find photos from last weekend', 'image', '2032-09-11', '2032-09-12'),

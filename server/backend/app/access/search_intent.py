@@ -12,7 +12,7 @@ import re
 from . import discovery as d
 from .assistant_query_plan import (QueryPlan, _QUOTE, _MEDIA, _NEGATION, _entity_filters,
                                    _extract_dates, _consumed_label, _valid_previous,
-                                   _strip_prefix, _remove_occurrences)
+                                   _mask_about_opener, _strip_prefix, _remove_occurrences)
 from .kinship import SELECTORS
 from .search_refinement import _ADJACENT_MONTH, _operations, plan_query as literal_plan, query_mode
 from .search_description import MAX_CONCEPTS, normalize_description
@@ -74,7 +74,8 @@ _STRONG_CONTENT_INTRO = re.compile(
 
 def _strong_content_cue_before(words, boundary):
     outside_quotes = _QUOTE.sub(lambda match: ' ' * len(match.group(0)), words)
-    return any(match.end() <= boundary for match in _STRONG_CONTENT_INTRO.finditer(outside_quotes))
+    return any(match.end() <= boundary for match in
+               _STRONG_CONTENT_INTRO.finditer(_mask_about_opener(outside_quotes)))
 
 
 def intent_mode(words):
@@ -306,7 +307,7 @@ def _compile_plan(words, *, now, entities, previous_search, hard_previous,
     date_spans = _vague_date_hits(grammar_words)
     explicit_content_literal = any(
         not any(match.start() < end and match.end() > start for start, end, _ in date_spans)
-        for match in _STRONG_CONTENT_INTRO.finditer(outside_quotes))
+        for match in _STRONG_CONTENT_INTRO.finditer(_mask_about_opener(outside_quotes)))
     if original.status == 'ready' and ('text' not in updates.filters or quoted or
                                        explicit_content_literal):
         filters = dict(original.filters)

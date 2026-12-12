@@ -26,6 +26,22 @@ def plan(words, previous=PREVIOUS, **kwargs):
 
 
 class SearchRefinementTests(unittest.TestCase):
+    def test_about_questions_respect_explicit_people_and_slot_removals(self):
+        for words in ('How about any date?', ' What about her videos, any date?'):
+            with self.subTest(words=words):
+                result = plan(words)
+                self.assertEqual(result.status, 'ready', result)
+                expected = {k: v for k, v in PREVIOUS.items() if k != 'date'}
+                if 'videos' in words:
+                    expected['media'] = ['video']
+                self.assertEqual(result.filters, expected)
+        for words in ('What about their videos?', 'What about her photos and anyone?',
+                      'How about any date and September?', 'What about any date and delete it?'):
+            with self.subTest(refusal=words):
+                result = plan(words)
+                self.assertEqual(result.status, 'clarification')
+                self.assertEqual(result.filters, PREVIOUS)
+
     def test_same_dates_media_followup_preserves_every_other_filter(self):
         for words, media in (
                 ('Same dates, just videos', 'video'),
