@@ -41333,6 +41333,41 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Validate canonical IDs in a single pass, count structured matches without building off-page cards, and derive lexical evidence only when required after full authorization and current source checks."
+    },
+    {
+      "feature": "jude-adjacent-month-followups",
+      "source_commit": "37acfed0155d814a9df318f66919020c7ba8e477",
+      "base_commit": "8568a860528f78e91bfd65ee5a5a1d5a28d4fe78",
+      "files": [
+        {
+          "path": "server/backend/app/access/assistant.py",
+          "before_sha256": "acdeeaf7ccde6545bedf21674d219c6f98596f0909c915b4dc634c255a00cd0d",
+          "sha256": "3c65106bf5979566405f45d0dbb9fcb58aeae7229ebf19143e001d8ae3fee11c"
+        },
+        {
+          "path": "server/backend/app/access/search_intent.py",
+          "before_sha256": "5c348a950af0d4ebf2b31efb3de0115475a1c0dd6c26c81a340e7efbd38ecc48",
+          "sha256": "e8a41987fe2746fc276542a140fb8d755b0caacce39237d7e6534cabd870f5d4"
+        },
+        {
+          "path": "server/backend/app/access/search_refinement.py",
+          "before_sha256": "211c2b18546033fabdc12a5b47fdcc125ab94f04b72c591ddfd7505ef637206f",
+          "sha256": "f018f42542ab6dc610334ce84aecf775421b43b5175758943ea14e085715454e"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_search.py",
+          "before_sha256": "4ebd51432cd5362fb888250d8afeea2f19829619f78cbd373fef640549352028",
+          "sha256": "da586bb2eb16f9c46e1b29128c4b22ef96fe53f74c778161101410d6e35d9f51"
+        },
+        {
+          "path": "server/tests/security/test_search_refinement.py",
+          "before_sha256": "72cf7d323601b29682f526952e1378578961402db2ddd1f4e709ac6a58b93b89",
+          "sha256": "e1c184311a8ee716e683a4b84cb6a28f40a9dccab45f0d94a18bb7337e8053a9"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Use the current full capture month for explicit adjacent-month requests in English and Chinese. Preserve all other restrictions and clarify on ambiguity or unsafe scene masking."
     }
   ]
 }
