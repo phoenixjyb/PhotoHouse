@@ -446,6 +446,68 @@ let browser,context,page;
     const summary={checks,elapsed_ms:Date.now()-startedAt,assistant_turn_posts:turnPosts().length,result_page_posts:pageCalls.filter(item=>item.method==='POST').length,fresh_current_result_gets:receiptCalls.length,story_outline_posts:requests.filter(item=>item.method==='POST'&&storyPreviewPath(item.path)).length,story_saves:requests.filter(item=>item.method==='POST'&&memoryStoryPath(item.path)).length,requests:requests.length,blockedOrigins:blocked,pageErrors:errors,syntheticBackend:true};
     fs.writeFileSync(path.join(artifacts,'result.json'),JSON.stringify(summary,null,2));console.log('RESULT '+JSON.stringify({...summary,artifacts}));return;
   }
+  {
+    const composer=page.locator('#assistant-text');
+    const videoFilter=page.locator('#assistant-search-refinements').getByRole('button',{name:'只看视频',exact:true});
+    const freshCount=()=>requests.filter(item=>item.method==='GET'&&freshReadPath(item.path)).length;
+    const secondPage=async()=>{
+      await page.locator('#assistant-result-page-next').click();
+      await page.waitForFunction(()=>!document.getElementById('assistant-result-page-previous').disabled);
+    };
+    await search('找示例儿童的照片');
+    await secondPage();
+    const before=turnPosts().length,reads=freshCount();
+    const resumeQuestion=page.locator('#assistant-resume-question');
+    await composer.fill('My unfinished question');
+    await videoFilter.click();
+    assert.equal(await composer.inputValue(),'My unfinished question');
+    assert.equal(freshCount(),reads,'existing draft prevents an unrequested page reset');
+    assert.equal(await page.locator('#assistant-send').isHidden(),true);
+    assert.equal(await composer.getAttribute('aria-keyshortcuts'),null);
+    await page.setViewportSize({width:390,height:844});
+    await page.evaluate(()=>document.documentElement.style.fontSize='150%');
+    await resumeQuestion.scrollIntoViewIfNeeded();
+    await page.screenshot({path:path.join(artifacts,'later-page-compose-mobile.png')});
+    const box=await resumeQuestion.boundingBox();
+    assert(box.x>=0&&box.x+box.width<=390&&box.y>=0&&box.y+box.height<=844&&box.height>=44);
+    await resumeQuestion.focus();await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>!document.getElementById('assistant-send').disabled);
+    assert.equal(await composer.inputValue(),'My unfinished question');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'assistant-text');
+    assert.equal(await composer.getAttribute('aria-keyshortcuts'),'Control+Enter Meta+Enter');
+    assert.equal(freshCount(),reads+1);
+    assert.equal(turnPosts().length,before);
+    await page.evaluate(()=>document.documentElement.style.fontSize='');
+    await page.setViewportSize({width:1280,height:900});
+    await composer.fill('');
+    await secondPage();
+    const held=page.waitForRequest(request=>freshReadPath(request.url()));
+    arriveFreshCheck=()=>{};
+    holdFreshCheck=new Promise(resolve=>releaseFreshCheck=resolve);
+    try{
+      await videoFilter.click();await held;
+      await composer.fill('An edit during revalidation');
+    }finally{releaseFreshCheck();}
+    await page.waitForFunction(()=>!document.getElementById('assistant-send').disabled);
+    assert.equal(await composer.inputValue(),'An edit during revalidation');
+    assert.equal(turnPosts().length,before);
+    pass('Existing text and edits during a protected return survive without submission');
+    await composer.fill('');
+    await secondPage();
+    await page.screenshot({path:path.join(artifacts,'later-page-compose-desktop.png')});
+    await videoFilter.click();
+    await page.waitForFunction(()=>document.getElementById('assistant-text').value==='只看视频');
+    assert.equal(await page.locator('#assistant-send').isEnabled(),true,'a later-page filter leaves an actionable draft');
+    assert.equal(freshCount(),reads+3);
+    assert.equal(turnPosts().length,before,'a filter prepares a question without submitting it');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'assistant-text');
+    await page.locator('#assistant-send').click();
+    await page.waitForFunction(()=>!document.querySelector('#assistant-private-new').disabled);
+    assert.equal(turnPosts().length,before+1);
+    assert.deepEqual(turnPosts().at(-1).response.result.filters.people,{ids:['301'],match:'any'});
+    assert.deepEqual(await pickIds(),['102']);
+    pass('A later-page filter prepares an editable follow-up in the same private search');
+  }
   await search('找示例儿童的视频');
   assert.deepEqual(turnPosts().at(-1).response.result.items.map(item=>item.kind),['video']);
   assert.equal(await picks().count(),1,'a video result also has an asset-bound selection control');

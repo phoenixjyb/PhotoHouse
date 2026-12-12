@@ -1200,8 +1200,17 @@
     syncAssistantStripJump(privateSnapshot);
     $('assistant-prompts').hidden=paged||sessionOwnsVoice;
     $('assistant-text').disabled=sessionOwnsVoice;
+    $('assistant-send').hidden=paged;
     $('assistant-send').disabled=blocked||paged||sessionOwnsVoice||!$('assistant-text').value.trim();
-    if($('assistant-agent-send')){$('assistant-agent-send').hidden=privateSnapshot?.agentAvailable!==true;$('assistant-agent-send').disabled=blocked||paged||sessionOwnsVoice||!$('assistant-text').value.trim();}
+    $('assistant-resume-question').hidden=!paged;
+    $('assistant-resume-question').disabled=blocked||sessionOwnsVoice||!resultPageActionAllowed(privateSnapshot);
+    const hint=$('assistant-send-shortcut'),hintKey=paged?'assistantResumeHint':'assistantSendShortcut';
+    if(hint.dataset.i18n!==hintKey){
+      hint.dataset.i18n=hintKey;hint.textContent=t(hintKey);
+      if(paged)$('assistant-text').removeAttribute('aria-keyshortcuts');
+      else $('assistant-text').setAttribute('aria-keyshortcuts','Control+Enter Meta+Enter');
+    }
+    if($('assistant-agent-send')){$('assistant-agent-send').hidden=paged||privateSnapshot?.agentAvailable!==true;$('assistant-agent-send').disabled=blocked||paged||sessionOwnsVoice||!$('assistant-text').value.trim();}
     $('assistant-mic').disabled=blocked||paged||sessionOwnsVoice;
     $('assistant-voice-session').hidden=!assistantState.transcribe;
     $('assistant-workspace-footer').hidden=$('assistant-workspace-dialog').open&&(sessionOwnsVoice||$('assistant-form').hidden||$('assistant-scene').open&&!$('assistant-scene').hidden);
@@ -2329,10 +2338,17 @@
   Object.assign(words.en,{assistantWhyMatch:'Why this match?',assistantWhyMatchLabel:'Why did result {n} match?',assistantFollowupDraftReady:'Review the question in the composer, then send it.'});
   words.zh.assistantOpenVideo='打开视频';
   words.en.assistantOpenVideo='Open video';
+  words.zh.assistantResumeQuestion='继续提问';
+  words.en.assistantResumeQuestion='Continue asking';
+  words.zh.assistantResumeHint='回到首批结果，保留已输入的文字。确认后再发送。';
+  words.en.assistantResumeHint='Return to the first results with your draft. Review it before sending.';
   function fillAssistantSearchDraft(text,readyKey='assistantRefineReady'){
     const composer=$('assistant-text');
     if(composer.value.trim()||privateAssistant?.state().draft?.trim()){
       $('assistant-status').textContent=t('assistantRefineDraftFirst');composer.focus();return;
+    }
+    if(privateAssistant?.state().resultPageActive){
+      void returnToAssistantResults({compose:true,text,readyKey});return;
     }
     endAssistantVoice();composer.value=text;privateAssistant?.setDraft(text);
     composer.dispatchEvent(new Event('input',{bubbles:true}));composer.focus();
@@ -2425,6 +2441,23 @@
   Object.assign(words.zh,{assistantResultPrevious:'上一页',assistantResultNext:'下一页',assistantResultReturn:'返回首批结果并继续提问',assistantResultPage:'第 {start}–{end} 项，共 {total} 项 · 第 {page}/{pages} 页',assistantResultPageBusy:'正在核对这一页结果…'});
   function resultPageActionAllowed(snapshot=privateAssistant?.state(),duringAction=false){
     return snapshot?.resultPageAvailable===true&&[1,2,3].includes(snapshot?.currentResult?.version)&&snapshot.currentResult.kind==='results'&&!scenePageBusy(snapshot,duringAction);
+  }
+  function returnToAssistantResults({compose=false,text=null,readyKey}={}){
+    const workspace=privateAssistant,before=workspace?.state(),epoch=state.generation;
+    if(!before?.resultPageActive||!resultPageActionAllowed(before))return;
+    const edit=assistantTextEditRevision,modal=$('assistant-workspace-dialog').open;
+    return privateAssistantAction(async()=>{
+      const detail=await workspace.returnResults(),latest=workspace.state();
+      if(stale(epoch)||state.locked||workspace!==privateAssistant||!detail.current_result||
+         latest.resultPageActive||latest.currentResult!==detail.current_result||
+         latest.activeThread?.thread_id!==before.activeThread?.thread_id||latest.revision!==before.revision)return;
+      showPrivateAssistantResult({status:'completed',result:detail.current_result,recovered:true},'',{historical:true});
+      // Only an explicit Send submits. Don't replace even an edit that was
+      // made and then cleared while the protected return was in flight.
+      if(!compose||modal!==$('assistant-workspace-dialog').open||edit!==assistantTextEditRevision)return;
+      if(text!==null)fillAssistantSearchDraft(text,readyKey);
+      else $('assistant-text').focus();
+    });
   }
   function renderAssistantResultPages(snapshot){
     const nav=$('assistant-result-pages');if(!nav)return;
@@ -6542,10 +6575,8 @@
     if(snapshot.resultPageResult.page===2){const detail=await privateAssistant.returnResults();if(detail.current_result)showPrivateAssistantResult({status:'completed',result:detail.current_result,recovered:true},'',{historical:true});return;}
     await privateAssistant.resultPage(snapshot.resultPageResult.page-1);
   }));
-  $('assistant-result-page-return').addEventListener('click',()=>void privateAssistantAction(async()=>{
-    const snapshot=privateAssistant?.state();if(!resultPageActionAllowed(snapshot,true)||!snapshot.resultPageActive)return;
-    const detail=await privateAssistant.returnResults();if(detail.current_result)showPrivateAssistantResult({status:'completed',result:detail.current_result,recovered:true},'',{historical:true});
-  }));
+  $('assistant-result-page-return').addEventListener('click',()=>void returnToAssistantResults());
+  $('assistant-resume-question').addEventListener('click',()=>void returnToAssistantResults({compose:true}));
   $('assistant-scene-back').addEventListener('click',()=>{$('assistant-scene').open=false;syncAssistantControls();$('assistant-text').focus();});
   $('assistant-scene-reload').addEventListener('click',()=>{const id=privateAssistant?.state().activeThread?.thread_id;if(id)void readPrivateAssistant(id,{sceneReloadGuard:true});});
   $('assistant-scene-text').addEventListener('input',()=>{try{privateAssistant?.setSceneDraft($('assistant-scene-text').value);}catch{}renderAssistantSceneControls(privateAssistant?.state());});
