@@ -42592,6 +42592,51 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Current-page numbers reuse the protected thumbnail action. Return to that exact conversation after closing the viewer and preserve picks without restarting capture."
+    },
+    {
+      "feature": "jude-bilingual-progress-and-next-checks",
+      "source_commit": "e8a8a1ce16dad3889ae13edb94901c6213a2a2e3",
+      "base_commit": "01f357a2a4ccc8f200fc6477892ef501d4f0a42e",
+      "files": [
+        {
+          "path": "README.md",
+          "before_sha256": "7f1f9c52d3971480316f3a6d203862ba10fe854cac69070fddccfa268bddb275",
+          "sha256": "8a9fb1dd15f8306c6813b6d9e32ff99cf0cf6a49af00da2500d5fbc2546b9fba"
+        },
+        {
+          "path": "docs/PROJECT_STATUS.md",
+          "before_sha256": "dfe4b939887357b635f381c1b4e2b3d1b4ed98d90fd6baaf667b5dc591656a4c",
+          "sha256": "44d9c09827a6093ffacc7b1335da0e56a87dda44b18e6c464c772050d0739fa5"
+        },
+        {
+          "path": "docs/ROADMAP.md",
+          "before_sha256": "df7f94ac9a3927e22ed7f0dd833ea0bef81b70a44468b5742dd4a265a28f89a1",
+          "sha256": "84051d3d64e26e269fe16a3ce8a0fe84ddd6dad88d583e05f2ac4e78e0280792"
+        },
+        {
+          "path": "docs/product-roadmap/app.js",
+          "before_sha256": "05160862759c9dc6f95271e5a52ec7675adcf1b301471666b4643d864b1fc2fe",
+          "sha256": "0e7bfa79480d07ecf8d4df2c2844f17e6cfb99b3371c90749cdacd346b8980cd"
+        },
+        {
+          "path": "docs/product-roadmap/data.js",
+          "before_sha256": "3e174415bedbcc55f9fb3c109d8c933d4cc95f16e62c87390f36d1fe4a02a1ad",
+          "sha256": "c47567d1ea320f7af5b317df90cae8626f856a0539b0667993ef183cac389fbe"
+        },
+        {
+          "path": "docs/product-roadmap/index.html",
+          "before_sha256": "160357fd2f58e48d397bdf43e2def19b06747c5d108f6813cfb155d272d11f52",
+          "sha256": "fcd8f60860f15060d0bc6aa63b19a02661515b9d74822c6a4d76051c71423c50"
+        },
+        {
+          "path": "docs/product-roadmap/roadmap.md",
+          "before_sha256": "b892e9a74207427538fcb6c2a75751b7ad208fcc7801a249c03780ccdfd138e4",
+          "sha256": "1fdd5573f89c0c4857da40c203fff7f15330513004a752711387fbf5425b055b"
+        }
+      ],
+      "runtime_changed": false,
+      "authorization_changed": false,
+      "notes": "Update the bilingual roadmap, guide links and project status with dated Windows delivery, local evidence and the remaining device checks. No services or access contracts changed."
     }
   ]
 }
