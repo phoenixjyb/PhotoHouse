@@ -131,6 +131,27 @@ class ContextualOverviewTests(unittest.TestCase):
         opened = self.turn('打开第二个', first['context']).json()
         self.assertEqual(opened['effect']['asset_id'], first['items'][1]['id'])
 
+    def test_open_displayed_item_numbers_requires_an_exact_visible_position(self):
+        first = self.turn('找示例儿童的照片').json()
+        self.assertEqual(len(first['items']), 2)
+        for words in ('Open item 2', 'open result number two.', 'Open the second item',
+                      'open the 2nd result!', '打开第２项。', '打开第二张。'):
+            with self.subTest(words=words):
+                result = self.turn(words, first['context']).json()
+                self.assertEqual(result['effect'], {'type': 'open_asset', 'asset_id': first['items'][1]['id']})
+                self.assertEqual(result['context'], first['context'])
+        for words in ('Open item 0', 'open item 02', 'open item 3', 'open the 2st result',
+                      'do not open item 1', 'open item 2 and save', 'open item 1 or 2',
+                      '打开第2项然后搜索', '打开第 2 0 项', '“打开第1项”', '不要打开第二项'):
+            with self.subTest(words=words):
+                self.assertIsNone(self.turn(words, first['context']).json()['effect'])
+        for words in ('open item 1', '打开第二项。'):
+            self.assertIsNone(self.turn(words).json()['effect'])
+        for words in ('Open item twenty', 'open the twentieth result', 'open the 20th item',
+                      '打开第20项', '打开第二十张。'):
+            self.assertEqual(assistant._ordinal(words), 20)
+        self.assertIsNone(assistant._ordinal('打开第 1 0 项'))
+
     def test_no_context_and_compound_actions_do_not_start_a_search_or_open(self):
         missing = self.turn('介绍这些结果').json()
         self.assertEqual((missing['kind'], missing['context'], missing['items']), ('clarification', None, []))

@@ -1273,7 +1273,7 @@
     const pageExample=voicePage&&!$('assistant-text').value.trim();
     const hint=$('assistant-send-shortcut'),hintKey=threadFull?'assistantThreadFull':changed?'assistantSearchAgain':
       paging?paging.hint:pageExample?'assistantPageNumber':resumeOnly?'assistantResumeHint':mediaFilter?'assistantPageSendHint':'assistantSendShortcut';
-    const hintText=voicePage?t(hintKey).replace('{number}',String((voicePage.page-1)*voicePage.page_size+1)):t(hintKey);
+    const hintText=t(hintKey).replace('{number}',voicePage?String((voicePage.page-1)*voicePage.page_size+1):'1');
     if(hint.dataset.i18n!==hintKey||hint.textContent!==hintText){
       hint.dataset.i18n=hintKey;hint.textContent=hintText;
       if(resumeOnly||restart||paging?.disabled)$('assistant-text').removeAttribute('aria-keyshortcuts');
@@ -1433,11 +1433,51 @@
   }
   function assistantPageThumbnail(page,number){
     if(!Number.isSafeInteger(number))return null;
-    const index=number-((page.page-1)*page.page_size+1);
+    const index=number-1-(page.page?(page.page-1)*page.page_size:0);
     const item=page.items[index],card=$('assistant-results').children[index];
     const button=card?.querySelector('.assistant-thumbnail-open');
     return item&&card?.dataset.assetId===item.id&&!card.hidden&&button?.isConnected&&
       !button.hidden&&!button.disabled?button:null;
+  }
+  async function previewAssistantFirstItem(result,number,voiceToken=null){
+    const workspace=privateAssistant,binding=assistantState.binding,session=assistantState.voiceSession;
+    const voice=voiceToken!==null,visit=assistantWorkspaceVisit;
+    const edit=assistantTextEditRevision,viewer=state.viewerGeneration;
+    const button=assistantPageThumbnail(result,number);
+    function current(){
+      if(!workspace||workspace!==privateAssistant||!assistantBindingCurrent(binding)||document.hidden||
+         visit!==assistantWorkspaceVisit||state.viewerGeneration!==viewer||edit!==assistantTextEditRevision)return false;
+      const snapshot=workspace.state();
+      return (voice?currentAssistantVoice(voiceToken,binding):session.phase==='idle')&&
+        snapshot.currentResult===result&&boundAssistantFirstPage(snapshot)&&
+        button&&button===assistantPageThumbnail(result,number);
+    }
+    if(!current()||privateAssistantBusy){
+      if(voice&&currentAssistantVoice(voiceToken,binding))pauseAssistantVoice('assistantVoicePageChanged');
+      return;
+    }
+    if(voice)session.phase='requesting';
+    const operation=++privateAssistantOperation;
+    privateAssistantBusy=true;syncAssistantControls();
+    let checked=false;
+    try{
+      const read=await workspace.returnResults({preview:result});
+      checked=read.current_result===result;
+    }catch{
+      if(!voice&&assistantBindingCurrent(binding))$('assistant-private-status').textContent=t('assistantPrivateFailed');
+    }finally{
+      if(operation===privateAssistantOperation){
+        privateAssistantBusy=false;
+        renderPrivateAssistant(workspace.state());syncAssistantControls();
+      }
+    }
+    if(!checked||operation!==privateAssistantOperation||!current()){
+      if(voice&&currentAssistantVoice(voiceToken,binding))pauseAssistantVoice('assistantVoicePageChanged');
+      return;
+    }
+    if(voice)endAssistantVoice();
+    else{workspace.setDraft('');$('assistant-text').value='';syncAssistantControls();}
+    button.click();
   }
   function typedAssistantPageAction(snapshot){
     // Only a complete typed command can reuse the visible page buttons.
@@ -1446,12 +1486,12 @@
     if(!text||text!==snapshot?.draft||assistantState.transcriptRequestId)return null;
     const action=window.PhotoHouseVoiceSessionControl?.(text);
     if(action!=='next_page'&&action!=='previous_page'){
-      const page=boundAssistantResultPage(snapshot);
-      if(!page)return null;
       const number=window.PhotoHouseVoiceResultNumber?.(text);
       if(number==null)return null;
+      const page=boundAssistantResultPage(snapshot)||(boundAssistantFirstPage(snapshot)&&snapshot.currentResult);
+      if(!page)return null;
       const thumbnail=assistantPageThumbnail(page,number);
-      return {thumbnail,disabled:!thumbnail,label:'assistantOpenNumber',
+      return {thumbnail,number,disabled:!thumbnail,label:'assistantOpenNumber',
         hint:thumbnail?'assistantOpenInPlace':'assistantPageNumber'};
     }
     const page=boundAssistantResultPage(snapshot,{inPicker:true});
@@ -1594,6 +1634,8 @@
   function resumeAssistantVoice(){const session=assistantState.voiceSession;if(assistantRestoreGate||session.phase!=='paused'||$('assistant-voice-resume').disabled||!assistantState.transcribe||!assistantState.speech||!assistantVoiceBindingCurrent()||state.locked||document.hidden||sessionCaptureBusy()||privateAssistantBusy||privateAssistant?.state().pendingTurn||privateAssistant?.state().pendingCreation||assistantState.pendingTurn||assistantRecoveryPending())return;stopMemoryOpeningBeforeCapture();session.generation++;session.phase='listening';session.reason=null;syncAssistantControls();void captureAssistantVoice(session.generation,session.binding);}
   async function captureAssistantVoice(token,binding){
     if(assistantRestoreGate||!currentAssistantVoice(token,binding)||!assistantState.transcribe||!assistantState.speech||document.hidden||sessionCaptureBusy())return;
+    const snapshot=privateAssistant?.state();
+    const firstResult=boundAssistantFirstPage(snapshot)?snapshot.currentResult:null;
     const attempt={binding,completed:false,controller:new AbortController(),voiceToken:token};assistantState.captureAttempt=attempt;assistantState.captureStarting=true;syncAssistantControls();
     try{
       const capture=await annotationCapture((file,finishedCapture)=>{
@@ -1604,7 +1646,7 @@
         assistantState.captureAttempt=null;assistantState.captureStarting=false;
         $('assistant-mic').setAttribute('aria-pressed','false');$('assistant-stop').hidden=true;
         assistantState.voiceSession.phase='transcribing';syncAssistantControls();
-        void transcribeAssistantRecording(file,binding,token);
+        void transcribeAssistantRecording(file,binding,token,null,firstResult);
       },30,{isCurrent:()=>currentAssistantCapture(attempt)&&currentAssistantVoice(token,binding),signal:attempt.controller.signal,completedReadingOwner:assistantState.voiceReading,endpointDetectorFactory:rate=>assistantEndpointDetector(rate),onEndpoint:status=>{
         if(!currentAssistantVoice(token,binding))return;if(status==='NO_SPEECH')pauseAssistantVoice('assistantVoiceNoSpeech');else if(status==='TOO_SHORT')pauseAssistantVoice('assistantVoiceTooShort');else if(status==='LIMIT')pauseAssistantVoice('assistantVoiceLimit');
       }});
@@ -1852,7 +1894,7 @@
       throw error;
     } finally {state.controllers.delete(controller);if(assistantState.transcriptionController===controller)assistantState.transcriptionController=null;}
   }
-  async function transcribeAssistantRecording(file,binding,voiceToken=null,focusRecovery=null) {
+  async function transcribeAssistantRecording(file,binding,voiceToken=null,focusRecovery=null,firstResult=null) {
     if(assistantState.pendingTurn||assistantRecoveryPending()||assistantState.busy||assistantState.transcriptReviewPending||!assistantBindingCurrent(binding))return;
     if(Number.isSafeInteger(voiceToken)&&!currentAssistantVoice(voiceToken,binding))return;
     const attempt={binding,voiceToken,focusRecovery:Boolean(focusRecovery),focusRevision:focusRecovery?.focusRevision};assistantState.transcriptionAttempt=attempt;assistantState.transcribing=true;syncAssistantControls();$('assistant-status').textContent=t('assistantTranscribing');
@@ -1881,13 +1923,16 @@
           assistantState.transcribing=false;assistantState.transcriptionAttempt=null;
           await navigateAssistantVoicePage(voiceToken,binding,followup?'continue_search':control,followup);return;
         }
-        if(resultPage){
+        const number=window.PhotoHouseVoiceResultNumber?.(text);
+        if(resultPage||(firstResult&&number!=null)){
           assistantState.transcriptRequestId=null;assistantState.pendingTranscriptRequestId=null;
           assistantState.transcribing=false;assistantState.transcriptionAttempt=null;
+          if(!resultPage){
+            await previewAssistantFirstItem(firstResult,number,voiceToken);return;
+          }
           if(boundAssistantResultPage()!==resultPage){
             pauseAssistantVoice('assistantVoicePageChanged');return;
           }
-          const number=window.PhotoHouseVoiceResultNumber?.(text);
           const button=assistantPageThumbnail(resultPage,number);
           if(!button){
             pauseAssistantVoice('assistantVoicePageInvalid');return;
@@ -2271,7 +2316,10 @@
       latest.revision===snapshot.revision&&latest.revision===snapshot.activeThread.revision;
     const legacyReply=root.__assistantRenderedOwner==='legacy'&&Number.isSafeInteger(root.__assistantRenderedTrailId)&&
       latest?.id===root.__assistantRenderedTrailId;
-    return !snapshot?.locked&&assistantBindingCurrent(assistantState.binding)&&rendered?.kind==='results'&&
+    // A fresh, server-authorized open returns the same checked cards. Keep
+    // them with the reply even when the viewer takes focus immediately.
+    const hasResults=rendered?.kind==='results'||(privateReply&&rendered?.kind==='open'&&rendered.effect?.type==='open_asset');
+    return !snapshot?.locked&&assistantBindingCurrent(assistantState.binding)&&hasResults&&
       rendered.version!==4&&root.childElementCount&&root.__assistantRenderedEpoch===state.generation&&
       (privateReply||legacyReply)?latest:null;
   }
@@ -3132,7 +3180,7 @@
     const hasSearchResults=turn.kind==='results'||turn.kind==='open';
     const items=hasSearchResults?turn.items:[];
     const root=$('assistant-results');root.replaceChildren();root.__assistantRenderedTurn=turn;root.__assistantRenderedEpoch=epoch;root.__assistantRenderedOwner=owner;root.__assistantRenderedTrailId=owner==='legacy'?(completion?.id??null):null;assistantState.items=items;
-    const useStrip=turn.kind==='results'&&turn.version!==4&&items.length>0;
+    const useStrip=(turn.kind==='results'||(owner==='private'&&turn.kind==='open'))&&turn.version!==4&&items.length>0;
     root.classList.toggle('assistant-results--strip',useStrip);
     root.removeAttribute('tabindex');root.removeAttribute('role');root.removeAttribute('aria-label');
     if(useStrip){root.tabIndex=0;root.setAttribute('role','region');root.setAttribute('aria-label',t('assistantStripLabel'));}
@@ -3276,8 +3324,14 @@
       }
     }
     if(turn.effect?.type==='open_asset') {
-      const item=turn.items.find(candidate=>candidate.id===turn.effect.asset_id);
-      if(item&&turn.kind==='open'&&!stale(epoch)&&!state.locked){if(assistantState.voiceSession.phase!=='idle')endAssistantVoice();reportAssistantOutcome(assistantState.turnReceipt,'open_requested');void openAsset(item,{sequence:turn.items,origin:'assistant'});}
+      const index=turn.items.findIndex(candidate=>candidate.id===turn.effect.asset_id);
+      if(index>=0&&turn.kind==='open'&&!stale(epoch)&&!state.locked){
+        if(assistantState.voiceSession.phase!=='idle')endAssistantVoice();
+        const button=root.children[index]?.querySelector('.assistant-thumbnail-open');
+        reportAssistantOutcome(assistantState.turnReceipt,'open_requested');
+        void openAsset(turn.items[index],{sequence:turn.items,origin:'assistant',
+          assistantReturn:button?assistantThumbnailReturn(turn,button):null});
+      }
     }
   }
   function retainVoiceRequestForReview(text,voiceToken,statusKey='assistantVoiceNeedsReview'){
@@ -3306,6 +3360,7 @@
         if(paging.disabled||event.submitter!==send||send.disabled||send.hidden||document.hidden)return;
         if(paging.thumbnail){
           if(!resultPageActionAllowed(pageState))return;
+          if(!pageState.resultPageActive)return previewAssistantFirstItem(pageState.currentResult,paging.number);
           privateAssistant.setDraft('');$('assistant-text').value='';syncAssistantControls();
           paging.thumbnail.click();return;
         }
@@ -6506,6 +6561,7 @@
     }
   }
   let assistantWorkspaceReturnFocus=null,assistantWorkspaceReturnScroll=null,assistantWorkspaceReturnUrl=null,assistantWorkspaceReturnHistory=null;
+  let assistantWorkspaceVisit=0;
   function focusAssistantWorkspace(){
     const snapshot=privateAssistant?.state(),needsConversation=snapshot?.capabilities?.available===true&&snapshot?.capabilities?.threads===true&&!snapshot.activeThread;
     const initialFocus=$('assistant-scene').open&&!$('assistant-scene').hidden?($('assistant-scene-text').disabled?$('assistant-scene-back'):$('assistant-scene-text')):needsConversation?$('assistant-private-new'):$('assistant-form').hidden?$('assistant-private-management-toggle'):$('assistant-workspace-footer').hidden?(!$('assistant-voice-pause').hidden?$('assistant-voice-pause'):$('assistant-voice-resume')):$('assistant-text');
@@ -6514,6 +6570,7 @@
   function openAssistantWorkspace(trigger,{setHash=false}={}){
     const dialog=$('assistant-workspace-dialog'),panel=$('assistant-panel');
     if(state.locked||$('library').hidden||dialog.open||!panel)return;
+    assistantWorkspaceVisit++;
     assistantWorkspaceReturnFocus=trigger||document.activeElement;
     assistantWorkspaceReturnScroll={x:window.scrollX,y:window.scrollY};
     assistantWorkspaceReturnUrl=location.href;assistantWorkspaceReturnHistory=history.state;
@@ -6541,6 +6598,7 @@
     if(placeholder?.parentNode)placeholder.before(panel);
     dialog.close();
     placeAssistantResults();
+    assistantWorkspaceVisit++;
     const focus=assistantWorkspaceReturnFocus,scroll=assistantWorkspaceReturnScroll,url=assistantWorkspaceReturnUrl,historyState=assistantWorkspaceReturnHistory;
     assistantWorkspaceReturnFocus=null;assistantWorkspaceReturnScroll=null;assistantWorkspaceReturnUrl=null;assistantWorkspaceReturnHistory=null;
     if(url&&location.href!==url)history.replaceState(historyState,'',url);

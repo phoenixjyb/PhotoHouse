@@ -399,7 +399,42 @@ def _language(words):
     return 'zh' if re.search(r'[\u3400-\u9fff]', words) else 'en'
 
 
+_PAGE_NUMBERS = {
+    word: n for n, word in enumerate(
+        'one two three four five six seven eight nine ten eleven twelve thirteen '
+        'fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(), 1)
+}
+_PAGE_ORDINALS = {
+    word: n for n, word in enumerate(
+        'first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth '
+        'thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth'.split(), 1)
+}
+_PAGE_ZH = {**ORDINALS, **{'十' + word: 10 + n for word, n in ORDINALS.items() if n < 10}, '二十': 20}
+_FULL_WIDTH_DIGITS = str.maketrans('０１２３４５６７８９', '0123456789')
+
+
 def _ordinal(words):
+    # A displayed item number is a position in the authorized result. Keep
+    # explicit asset numbers and mixed commands out of this grammar.
+    value = words.strip().casefold().rstrip('。.!！?？').translate(_FULL_WIDTH_DIGITS)
+    if re.search(r'[0-9]\s+[0-9]', value):
+        return None
+    command = re.fullmatch(r'open (?:item|result)(?: number)? ([1-9][0-9]?|[a-z]+)', value)
+    if command:
+        raw = command[1]
+        return int(raw) if raw.isdecimal() else _PAGE_NUMBERS.get(raw)
+    command = re.fullmatch(r'open the ([1-9][0-9]?(?:st|nd|rd|th)|[a-z]+) (?:item|result)', value)
+    if command:
+        raw = command[1]
+        if raw[0].isdigit():
+            number = int(raw[:-2])
+            suffix = 'th' if 11 <= number <= 13 else {1: 'st', 2: 'nd', 3: 'rd'}.get(number % 10, 'th')
+            return number if raw.endswith(suffix) else None
+        return _PAGE_ORDINALS.get(raw)
+    command = re.fullmatch(r'(?:请)?打开 *第 *([1-9][0-9]?|[一二三四五六七八九十]+) *(?:项|张|个结果|条结果)', value)
+    if command:
+        raw = command[1]
+        return int(raw) if raw.isdecimal() else _PAGE_ZH.get(raw)
     compact = re.sub(r'\s+', '', words.strip().casefold())
     english = re.fullmatch(r'(?:open|show)(?:the)?(first|second|third|fourth|fifth|[1-9]|10)(?:result|photo|video)?', compact)
     if english:

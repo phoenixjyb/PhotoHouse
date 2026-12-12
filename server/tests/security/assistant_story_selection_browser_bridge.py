@@ -64,7 +64,8 @@ def generated_voice_search(self, kwargs):
     transcripts = iter((
         '找示例儿童2026年1月的照片', '下一页', '只看视频。',
         'Only photos', 'Next page', 'How many photos?', 'Next page', 'What about videos?',
-        '只看照片', '下一页', '只看视频', 'Only videos', '只看视频'))
+        '只看照片', '下一页', '只看视频', 'Only videos',
+        'Open item two', '打开第２项。', '只看视频'))
     app.state.assistant_asr = LocalAssistantAsr(
         url='http://127.0.0.1:7350/transcribe', model='synthetic',
         transport=httpx.MockTransport(lambda _: httpx.Response(

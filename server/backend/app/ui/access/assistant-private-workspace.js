@@ -804,8 +804,14 @@
         throw safeFailure(error);
       }
     }
-    async function returnResults(){
-      if(!resultPageActive||!storyResultSource||resultPageLoading||storySelectionBusy||scenePageActive||speechControllers.size||openingMemoryCard||openingMemorySpeechOrdinal!==null)fail('conflict');
+    async function returnResults({preview=null}={}){
+      // Check a numbered preview against the saved first page without
+      // replacing its cards, creating a new turn or discarding ordered picks.
+      if(preview!==null){
+        if(resultPageActive||!resultPageAvailable||currentResult!==preview||preview.version===4||
+           !storySelectionEligible())fail('conflict');
+      }else if(!resultPageActive)fail('conflict');
+      if(!storyResultSource||resultPageLoading||storySelectionBusy||scenePageActive||speechControllers.size||openingMemoryCard||openingMemorySpeechOrdinal!==null)fail('conflict');
       const t=begin(),source=storyResultSource,savedResult=currentResult,savedSelection=storySelection.slice(),selectionTicket=storySelectionNonce,scopeInstance=t.token,ticket=++readGeneration;
       resultPageLoading=true;resultPageResult=null;publish();
       try{
@@ -816,6 +822,11 @@
         assertCurrent(t.base,t.token);if(ticket!==readGeneration||instance!==scopeInstance||fresh.revision!==source.revision||storyResultSource!==source||currentResult!==savedResult||selectionTicket!==storySelectionNonce)fail('context_changed');
         const freshById=new Map(fresh.result.items.map(item=>[item.id,item]));
         for(const entry of savedSelection)if(entry.page===1&&(!freshById.has(entry.item.id)||freshById.get(entry.item.id).kind!==entry.item.kind))fail('context_changed');
+        if(preview!==null){
+          if(fresh.result.items.length!==preview.items.length||fresh.result.items.some(
+            (item,i)=>item.id!==preview.items[i].id||item.kind!==preview.items[i].kind))fail('context_changed');
+          return Object.freeze({current_result:preview});
+        }
         currentResult=fresh.result;contextState=resultContextState(currentResult);
         const nextSource=bindStoryResult(t,source.thread_id,source.request_id,source.revision,currentResult);
         if(nextSource){storySelection=savedSelection.map(entry=>({...entry,source:nextSource}));storySelectionNonce++;rememberStorySelection();}

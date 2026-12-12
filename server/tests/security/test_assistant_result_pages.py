@@ -93,6 +93,23 @@ class AssistantResultPagesTests(unittest.TestCase):
             f'{BASE}/threads/{thread_id}/requests/{request_id}/result-pages',
             headers=headers or self._headers(version), json=body)
 
+    def test_an_open_turn_uses_the_visible_order_and_never_jumps_to_the_next_page(self):
+        for version in (2, 3):
+            with self.subTest(version=version):
+                tid, _, envelope, headers = self._turn_with_many_results(version)
+                first = envelope['result']
+                for question in ('Open item twenty', '打开第二十项。'):
+                    response = self.turn(tid, revision=envelope['revision'], text=question, headers=headers)
+                    self.assertEqual(response.status_code, 200, response.text)
+                    envelope = response.json()
+                    result = envelope['result']
+                    self.assertEqual(result['items'], first['items'])
+                    self.assertEqual(result['context'], first['context'])
+                    self.assertEqual(result['effect'], {'type': 'open_asset', 'asset_id': first['items'][19]['id']})
+                past = self.turn(tid, revision=envelope['revision'], text='Open item 21', headers=headers)
+                self.assertEqual(past.status_code, 200, past.text)
+                self.assertIsNone(past.json()['result']['effect'])
+
     def test_count_question_keeps_all_pages_and_does_not_change_the_media_filter(self):
         for version in (2, 3):
             with self.subTest(version=version):
