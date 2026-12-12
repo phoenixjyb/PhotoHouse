@@ -2177,18 +2177,24 @@
   }
   // Keep people, places and private text in the detailed section. Only
   // summarize filters from this reply, never the date of a displayed item.
+  function assistantFullMonth(range){
+    const {from,to}=range||{};
+    if(!from||!to||!from.endsWith('-01')||from.slice(0,7)!==to.slice(0,7))return null;
+    const end=new Date(to+'T00:00:00Z');
+    return end.getUTCDate()>=28&&new Date(+end+86400000).getUTCDate()===1?from.slice(0,7):null;
+  }
+  function assistantMonthLabel(month){
+    return new Date(month+'-01T00:00:00Z').toLocaleDateString(state.language==='zh'?'zh-CN':'en',
+      {timeZone:'UTC',month:'short',year:'numeric'});
+  }
   function assistantFilterPreview(filters){
     const parts=[t('assistantFilterJump')];
     const {from,to}=filters.date||{};
     if(from&&to){
-      const month=from.slice(0,7);
+      const month=assistantFullMonth(filters.date);
       if(from===to)parts.push(from);
-      else if(from===month+'-01'&&to.slice(0,7)===month){
-        const end=new Date(to+'T00:00:00Z');
-        if(end.getUTCDate()>=28&&new Date(+end+86400000).getUTCDate()===1){
-          parts.push(end.toLocaleDateString(state.language==='zh'?'zh-CN':'en',{timeZone:'UTC',month:'short',year:'numeric'}));
-        }
-      }else if(from.endsWith('-01-01')&&to===from.slice(0,4)+'-12-31')parts.push(from.slice(0,4));
+      else if(month)parts.push(assistantMonthLabel(month));
+      else if(from.endsWith('-01-01')&&to===from.slice(0,4)+'-12-31')parts.push(from.slice(0,4));
     }
     if(filters.media?.length===1)parts.push(t(filters.media[0]==='image'?'photo':filters.media[0]==='video'?'video':'other'));
     return parts.join(' · ');
@@ -2316,7 +2322,11 @@
     const list=$('assistant-turn-trail-list'),followLatest=assistantState.turnTrail.length===0||assistantTrailAtTail(list),position=captureAssistantTrailPosition(list);
     const id=++assistantState.turnTrailSerial;
     assistantState.voicePendingText=null;assistantState.voicePendingStatusKey='assistantVoiceWorking';
-    assistantState.turnTrail.push({id,question,reply:turn.reply,
+    // Only a month hint travels with this in-memory exchange. Never retain
+    // cards, a search context or a request token to replay an earlier answer.
+    const matchedMonth=envelope&&turn.kind==='results'&&[2,3].includes(turn.version)&&turn.items.length
+      ?assistantFullMonth(turn.filters?.date):null;
+    assistantState.turnTrail.push({id,question,reply:turn.reply,matchedMonth,
       threadId:envelope?.thread_id,revision:envelope?.revision});
     if(assistantState.turnTrail.length>8)assistantState.turnTrail.shift();
     assistantState.turnTrailHasNewer=!followLatest;
@@ -2423,7 +2433,9 @@
     composer.dispatchEvent(new Event('input',{bubbles:true}));composer.focus();
     $('assistant-status').textContent=t(readyKey);syncAssistantControls();
   }
-  function renderAssistantRefinements(turn,epoch){
+  words.zh.assistantTryMonth='试试{month}';
+  words.en.assistantTryMonth='Try {month}';
+  function renderAssistantRefinements(turn,epoch,completion){
     $('assistant-search-refinements')?.remove();
     const summary=$('assistant-search-summary');
     if(!summary||turn.kind!=='results'||![2,3].includes(turn.version)||!turn.context||turn.scene_page)return;
@@ -2433,8 +2445,32 @@
     const current=()=>!stale(epoch)&&!state.locked&&!assistantState.busy&&!privateAssistantBusy&&
       $('assistant-results').__assistantRenderedTurn===turn&&(!privateAssistant||(!privateAssistant.state().pendingTurn&&!privateAssistant.state().pendingCreation));
     const fill=text=>{if(current())fillAssistantSearchDraft(text);};
-    const button=(key,action)=>{const b=document.createElement('button');b.type='button';b.className='quiet';b.dataset.i18n=key;b.textContent=t(key);b.addEventListener('click',action);actions.append(b);return b;};
-    for(const key of ['assistantRefinePhotos','assistantRefineVideos'])button(key,()=>fill(assistantSuggestionText(key)));
+    const button=(key,action,label)=>{
+      const control=document.createElement('button');
+      control.type='button';control.className='quiet';
+      if(!label)control.dataset.i18n=key;
+      control.textContent=label||t(key);
+      control.addEventListener('click',action);actions.append(control);return control;
+    };
+    const fillMonth=value=>{
+      if(!/^(?:19|20)\d{2}-(?:0[1-9]|1[0-2])$/.test(value))return;
+      const [year,m]=value.split('-');
+      fill(state.language==='zh'?`只看${year}年${Number(m)}月`:`only ${year}-${m}`);
+    };
+    const last=assistantState.turnTrail.at(-1),prior=assistantState.turnTrail.at(-2);
+    const selectedMonth=assistantFullMonth(turn.filters?.date);
+    if(turn.total===0&&selectedMonth&&prior?.matchedMonth&&prior.matchedMonth!==selectedMonth&&
+       /^(?:19|20)/.test(prior.matchedMonth)&&last.threadId&&last.threadId===prior.threadId&&
+       completion?.id===last.id&&last.revision===prior.revision+1){
+      const value=prior.matchedMonth;
+      const retry=button('assistantTryMonth',()=>fillMonth(value),
+        t('assistantTryMonth').replace('{month}',assistantMonthLabel(value)));
+      retry.id='assistant-refine-prior-month';
+    }
+    const selectedMedia=turn.filters?.media?.length===1?turn.filters.media[0]:null;
+    for(const [kind,key] of [['image','assistantRefinePhotos'],['video','assistantRefineVideos']]){
+      if(kind!==selectedMedia)button(key,()=>fill(assistantSuggestionText(key)));
+    }
     if(turn.filters?.media?.length)button('assistantRefineAnyMedia',()=>fill(state.language==='zh'?'不限类型':'any media type'));
     const monthRow=document.createElement('div');monthRow.className='assistant-actions';monthRow.hidden=true;
     monthRow.id='assistant-refine-month-picker';
@@ -2459,7 +2495,9 @@
     if(turn.filters?.text)button('assistantRefineAnyText',()=>fill(state.language==='zh'?'清除文字筛选':'clear text filter'));
     const month=document.createElement('input');month.type='month';month.id='assistant-refine-month';month.min='1900-01';month.max='2099-12';month.setAttribute('aria-label',t('assistantRefineMonthLabel'));
     const from=turn.filters?.date?.from;if(typeof from==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(from))month.value=from.slice(0,7);
-    const use=document.createElement('button');use.type='button';use.className='quiet';use.dataset.i18n='assistantRefineUseMonth';use.textContent=t('assistantRefineUseMonth');use.addEventListener('click',()=>{const value=month.value;if(!/^(?:19|20)\d{2}-(?:0[1-9]|1[0-2])$/.test(value))return;const [year,m]=value.split('-');fill(state.language==='zh'?`只看${year}年${Number(m)}月`:`only ${year}-${m}`);});monthRow.append(month,use);box.append(monthRow);summary.append(box);
+    const use=document.createElement('button');use.type='button';use.className='quiet';use.dataset.i18n='assistantRefineUseMonth';use.textContent=t('assistantRefineUseMonth');
+    use.addEventListener('click',()=>fillMonth(month.value));
+    monthRow.append(month,use);box.append(monthRow);summary.append(box);
     const dateField=(key,value)=>{
       const label=document.createElement('label');
       const name=document.createElement('span');name.dataset.i18n=key;name.textContent=t(key);
@@ -2937,7 +2975,7 @@
     }
     const summary=$('assistant-search-summary'),summaryItems=$('assistant-search-summary-items');
     if(summary&&summaryItems){summaryItems.replaceChildren();for(const line of hasSearchResults?assistantSearchLines(turn):[]){const item=document.createElement('li');item.textContent=line;summaryItems.append(item);}summary.hidden=summaryItems.childElementCount===0;}
-    renderAssistantRefinements(turn,epoch);
+    renderAssistantRefinements(turn,epoch,completion);
     renderAssistantSceneRanking(turn);
     $('assistant-reply').textContent=turn.reply;
     const privateSpeech=privateAssistant?.state(),privateReplyReady=assistantState.speech&&privateSpeech?.speechReady===true;

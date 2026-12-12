@@ -688,7 +688,9 @@ async function installSyntheticTransport(targetContext){
   assert([2,3].includes(refinementResult?.version),'the authorized private search fixture returns a negotiated v2/v3 result');
   assert.equal(refinementResult.kind,'results');assert(refinementResult.context,'refinement controls require a current search context');
   const refinementControls=page.locator('#assistant-search-refinements');await refinementControls.waitFor({state:'visible'});
-  for(const label of ['只看照片','只看视频','更改月份'])assert.equal(await refinementControls.getByRole('button',{name:label}).isVisible(),true,`${label} appears after a completed private search`);
+  assert.deepEqual(refinementResult.filters.media,['image']);
+  assert.equal(await refinementControls.getByRole('button',{name:'只看照片'}).count(),0,'the active type is already in the filter summary');
+  for(const label of ['不限类型','只看视频','更改月份'])assert.equal(await refinementControls.getByRole('button',{name:label}).isVisible(),true,`${label} appears after a completed private search`);
   assert.equal(await refinementControls.getByRole('button',{name:'不限日期',exact:true}).count(),0);
   const completedTurnCount=turns().length;assert.equal(completedTurnCount,turnsBeforeRefinements+1,'the base query adds one result turn');
   await refinementControls.getByRole('button',{name:'更改月份'}).click();
@@ -711,7 +713,7 @@ async function installSyntheticTransport(targetContext){
   await page.setViewportSize({width:390,height:844});await page.evaluate(()=>{document.documentElement.style.fontSize='150%';});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'refinement controls fit at 390px with 150% text');
   await refinementControls.scrollIntoViewIfNeeded();await assertRefinementsUncovered('390px with 150% text');
-  for(const label of ['只看照片','只看视频','更改月份','使用这个月份'])assert.equal(await refinementControls.getByRole('button',{name:label}).isVisible(),true,`${label} stays visible on mobile`);
+  for(const label of ['不限类型','只看视频','更改月份','使用这个月份'])assert.equal(await refinementControls.getByRole('button',{name:label}).isVisible(),true,`${label} stays visible on mobile`);
   const refinementPhone=path.join(artifacts,'assistant-search-refinements-phone-390-150.png');await page.screenshot({path:refinementPhone,fullPage:false});
   await page.evaluate(()=>{document.documentElement.style.fontSize='';});await page.setViewportSize({width:1280,height:900});
   const explicitRefinementResponse=page.waitForResponse(response=>response.request().method()==='POST'&&response.url().includes(`/threads/${refinementThreadId}/turns`)&&response.status()===200);
