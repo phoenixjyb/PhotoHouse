@@ -28,6 +28,7 @@ POLICY = 'protected-discovery-service-1'
 FIELDS = ('people', 'date', 'caption', 'tags', 'locations', 'media')
 SOURCES = {'manual':'manual', 'cap':'caption', 'img':'image', 'cap+img':'caption_image', 'rule':'rule'}
 MAX_ID = 2**63-1
+_MAX_ID_TEXT = str(MAX_ID)
 _TEXT_CONTROLS = re.compile(r'[\x00-\x08\x0b-\x1f]')
 SCOPE = " JOIN assets a ON a.id=x.asset_id JOIN access_asset_libraries m ON m.asset_id=a.id WHERE m.library_id=? AND (a.status='active' OR a.status IS NULL)"
 SCOPED_TEXT_CAPTIONS_SQL = (
@@ -111,8 +112,9 @@ def _packed_chunk_size(chunk, remaining_bytes):
                 encoded_bound += 4
             else:
                 return None
-            if encoded_bound > limit:
-                return None
+        # A row has at most 32 scalar cells. Check its bound before any encoding.
+        if encoded_bound > limit:
+            return None
 
     # For a nonempty chunk, outer-list brackets and row commas add exactly
     # row_count + 1 bytes to the individually packed row sizes.
@@ -129,7 +131,11 @@ def digest(value): return hashlib.sha256(packed(value)).hexdigest()
 
 
 def identifier(value):
-    require(type(value) is str and re.fullmatch(r'[1-9][0-9]{0,18}',value) is not None and int(value) <= MAX_ID)
+    # Identifiers are canonical ASCII decimals. With no leading zero, length
+    # and lexical order give the same bound as parsing a signed SQLite row ID.
+    require(type(value) is str and 1 <= len(value) <= len(_MAX_ID_TEXT)
+            and value[0] != '0' and value.isascii() and value.isdecimal()
+            and (len(value) < len(_MAX_ID_TEXT) or value <= _MAX_ID_TEXT))
     return value
 
 
@@ -151,10 +157,19 @@ def fold(value): return unicodedata.normalize('NFKC',value).casefold()
 
 def ids(values, maximum, *, ordered=False):
     require(type(values) is tuple and len(values)<=maximum)
-    for value in values: identifier(value)
-    require(len(set(values))==len(values))
-    if ordered: require(list(values)==sorted(values,key=int))
-    return set(values)
+    previous = ''
+    for value in values:
+        identifier(value)
+        if ordered:
+            # Strict order also rejects duplicates. Do not sort a second copy
+            # of the entire catalogue on each authorized read.
+            require(len(previous) < len(value) or
+                    (len(previous) == len(value) and previous < value))
+            previous = value
+    selected = set(values)
+    if not ordered:
+        require(len(selected) == len(values))
+    return selected
 
 
 class ReadBudget:
@@ -363,8 +378,12 @@ def validate(index, library, limit):
     require(type(index) in (ReviewedIndex, ProjectedIndex, RefreshingPlaceIndex, RefreshingPeopleIndex) and index.library_id==library)
     if isinstance(index, ProjectedIndex): require(index.projection == 'enabled-v2')
     identifier(index.revision); require(hashed(index.source_digest))
-    scope=ids(index.scope_ids,limit,ordered=True); selected=ids(index.indexed_ids,limit,ordered=True)
-    require(selected<=scope)
+    scope = ids(index.scope_ids, limit, ordered=True)
+    if index.indexed_ids is index.scope_ids:
+        selected = scope
+    else:
+        selected = ids(index.indexed_ids, limit, ordered=True)
+        require(selected <= scope)
     require(type(index.enabled) is tuple and len(set(index.enabled))==len(index.enabled) and set(index.enabled)<=set(FIELDS) and 'media' in index.enabled)
     require(type(index.people) is tuple and len(index.people)<=5000 and type(index.places) is tuple and len(index.places)<=5000)
     people={}; places={}
@@ -451,7 +470,16 @@ def region_contains(rule, lat, lon):
 
 def refreshed_index(index, source, check, maximum):
     """No provider mutation, cache, write or cross-request state. Same transaction."""
-    scope = tuple(str(row[0]) for row in source['assets'])
+    return _refresh_with_source_identity(index, source, check, maximum)[0]
+
+
+def _refresh_with_source_identity(index, source, check, maximum):
+    """Build the current index and return the independently derived identity.
+
+    The source is local to this read transaction. Keep its ordered scope and
+    canonical hash for the caller's comparison instead of encoding every row
+    again. Never obtain either expected value from the replacement index.
+    """
     pairs = []
     for aid, lat, lon in source['coordinates']:
         check()
@@ -460,8 +488,11 @@ def refreshed_index(index, source, check, maximum):
             if region_contains(rule, lat, lon):
                 if len(pairs) >= maximum: raise DiscoveryUnavailable()
                 pairs.append((str(aid), rule.place_id))
-    return replace(index, scope_ids=scope, indexed_ids=scope,
-                   source_digest=digest(source), regions=tuple(pairs))
+    scope = tuple(str(row[0]) for row in source['assets'])
+    source_digest = digest(source)
+    current = replace(index, scope_ids=scope, indexed_ids=scope,
+                      source_digest=source_digest, regions=tuple(pairs))
+    return current, scope, source_digest
 
 
 def taken_day(value):
@@ -475,6 +506,7 @@ def taken_day(value):
 
 
 def current_caption(rows):
+    if not rows: return None
     eligible=[r for r in rows if r[6]==0 and r[5] in (0,1) and ((type(r[4]) is int and r[4]>4096) or (type(r[2]) is str and r[2].strip()))]
     edited=[r for r in eligible if r[5]==1];chosen=edited or eligible
     if len(chosen)!=1: return None
@@ -503,6 +535,11 @@ class DiscoveryReads:
         """Normalize a lexical content constraint; extensions may add typed forms."""
         return fold(text(value,512).strip())
 
+    def _page_in_source_order(self, filters):
+        # Only opt in when every remaining row is already a match. Extended
+        # readers can still reject or rerank it based on the full collection.
+        return type(self) is DiscoveryReads
+
     def _rank(self, found):
         return found
 
@@ -516,7 +553,7 @@ class DiscoveryReads:
         if not isinstance(access,AccessService) or not isinstance(budget,ReadBudget): raise ValueError('Explicit access and shared budget required')
         self.access,self.provider,self.budget=access,provider,budget
 
-    def _run(self, token, library, expected, action, cancelled):
+    def _run(self, token, library, expected, action, cancelled, *, facets_only=False):
         if type(library) is not str or not 1<=len(library)<=128 or any(ord(c)<32 for c in library):
             raise AccessDenied('Access denied')
         with self.budget.attempt(self.access.db,cancelled) as (check,read):
@@ -534,11 +571,15 @@ class DiscoveryReads:
                 if type(index) is RefreshingPeopleIndex:
                     validate_people_source(index, source)
                 if type(index) in (RefreshingPlaceIndex, RefreshingPeopleIndex):
-                    index=refreshed_index(index,source,check,self.budget.rows)
+                    index, scope, source_digest = _refresh_with_source_identity(
+                        index, source, check, self.budget.rows)
                     index_document = _index_document(index)
                     if len(packed(index_document))>self.budget.index_bytes: raise DiscoveryUnavailable()
                     check()
-                if tuple(str(r[0]) for r in source['assets'])!=index.scope_ids or digest(source)!=index.source_digest: raise DiscoveryChanged()
+                    if scope != index.scope_ids or source_digest != index.source_digest:
+                        raise DiscoveryChanged()
+                elif tuple(str(r[0]) for r in source['assets'])!=index.scope_ids or digest(source)!=index.source_digest:
+                    raise DiscoveryChanged()
                 extra = self._extra_source(index, source, read, check)
                 binding=digest({'policy':POLICY,'library':library,'session':session_digest(token),'account':member['account_id'],
                                 'membership':member['revision'],'originals':member['originals'],'index':index_document,
@@ -546,30 +587,39 @@ class DiscoveryReads:
                 if expected is not None:
                     require(hashed(expected))
                     if binding!=expected: raise DiscoveryChanged()
-                facts=self._prepared_facts(index,dict(source, **extra),people,places,check,binding)
+                if facets_only and type(self) is DiscoveryReads:
+                    # The menu reads counts and dates. Extended readers may
+                    # use the cards to derive additional facts and bindings.
+                    facts = self._facts(index, source, people, places, check, facets_only=True)
+                else:
+                    facts=self._prepared_facts(index,dict(source, **extra),people,places,check,binding)
                 result=action(index,facts,binding,member,check)
                 check()
                 if len(packed(result))>self.budget.response_bytes: raise DiscoveryUnavailable()
                 return result
 
-    def _facts(self,index,source,people,places,check):
-        assets = {}
+    def _facts(self,index,source,people,places,check, *, facets_only=False):
+        # _run has verified the exact ordered scope against the fresh source.
+        # Only len(assets) is needed for the menu and its coverage totals.
+        assets = index.scope_ids if facets_only else {}
         captured_days = {}
-        library_query = urlencode({'library': index.library_id})
+        library_query = None if facets_only else urlencode({'library': index.library_id})
         for row in source['assets']:
             check()
+            asset_id = str(row[0])
+            day = taken_day(row[5])
+            if day is not None:
+                captured_days[asset_id] = day
+            if facets_only:
+                continue
             fields = list(row[:6])
             try:
                 text(fields[1], 256)
             except DiscoveryInvalid:
                 fields[1] = None
             # Never expose a truncated/invalid recorded date as valid native metadata.
-            asset_id = str(row[0])
-            day = taken_day(fields[5])
             if day is None:
                 fields[5] = None
-            else:
-                captured_days[asset_id] = day
             assets[asset_id] = _asset_projection(fields, library_query)
         captions=defaultdict(list);person_links=defaultdict(set);regions=defaultdict(set)
         for row in source['captions']:captions[str(row[1])].append(row)
@@ -643,7 +693,7 @@ class DiscoveryReads:
                     'captured_date_bounds':{'from':min(days) if days else None,'to':max(days) if days else None},
                     'pinned_person_ids':list(pins),'pinned_people':[people[pid] for pid in pins],
                     'facet':facet,'page':page,'page_size':page_size,'total':len(items),'has_more':offset+page_size<len(items),'items':items[offset:offset+page_size]}
-        return self._run(token,library,binding,action,cancelled)
+        return self._run(token,library,binding,action,cancelled,facets_only=True)
 
     def assistant_asset(self, token, library, *, asset_id, binding, fingerprint=None, cancelled=lambda:False):
         """Exact ID lookup inside the same authorized, current discovery snapshot.
@@ -667,7 +717,7 @@ class DiscoveryReads:
         return self._run(token, library, binding, action, cancelled)
 
     def _search_action(self, library, binding, filters, page=1, page_size=50, fingerprint=None,
-                       *, allow_unbound_first_page=False, binding_observer=None):
+                       *, allow_unbound_first_page=False, binding_observer=None, media_counts=None):
         def action(index,facts,context,member,check):
             unbound_first_page = binding is None and allow_unbound_first_page
             require((binding is not None or
@@ -702,30 +752,54 @@ class DiscoveryReads:
             if fingerprint is not None:
                 require(hashed(fingerprint))
                 if fingerprint!=expected:raise DiscoveryChanged()
-            found=[]
-            for aid,asset in sorted(assets.items(),key=lambda p:int(p[0]),reverse=True):
+            offset = (page - 1) * page_size
+            direct_page = self._page_in_source_order(normalized)
+            total = 0
+            found = []
+            needs_index = bool(set(normalized) - {'media'})
+            selections = [(f, set(normalized[f]['ids']), normalized[f]['match'] == 'all')
+                          for f in ('people', 'tags') if f in normalized]
+            locations = set(normalized.get('locations', ()))
+            # Both source projections read ascending integer asset IDs and
+            # their derived maps keep that insertion order.
+            for aid,asset in reversed(assets.items()):
                 check();row=rows.get(aid)
                 if 'media' in normalized and asset['kind'] not in normalized['media']:continue
-                if row is None and set(normalized)-{'media'}:continue
-                matches=True
-                for f in ('people','tags'):
-                    if f in normalized:
-                        selection=set(normalized[f]['ids']);present=set(row[f])
-                        if not (selection<=present if normalized[f]['match']=='all' else bool(selection&present)):matches=False
-                if not matches:continue
-                if 'locations' in normalized and not set(normalized['locations'])&row['locations']:continue
+                if row is None and needs_index: continue
+                matches = True
+                for facet, selection, match_all in selections:
+                    present = row[facet]
+                    if not (selection.issubset(present) if match_all else not selection.isdisjoint(present)):
+                        matches = False
+                        break
+                if not matches: continue
+                if locations and locations.isdisjoint(row['locations']): continue
                 if 'date' in normalized:
                     day=row['date'];bounds=normalized['date']
                     if day is None or (bounds['from'] is not None and day<bounds['from']) or (bounds['to'] is not None and day>bounds['to']):continue
                 if 'caption' in normalized and (row['caption'] is None or normalized['caption'] not in fold(row['caption'])):continue
+                if direct_page:
+                    # Count the complete authorized match set, but only build
+                    # evidence and result cards for this page.
+                    total += 1
+                    if media_counts is not None:
+                        media_counts[asset['kind']] += 1
+                    if total <= offset or total > offset + page_size:
+                        continue
                 matches, reasons = self._content_match(row, normalized)
                 if not matches: continue
+                if not direct_page and media_counts is not None:
+                    # Literal and descriptive searches may reject the row
+                    # after the structured filters have accepted it.
+                    media_counts[asset['kind']] += 1
                 found.append(dict(asset, match_reasons=reasons) if reasons else asset)
-            found = self._rank(found)
-            offset=(page-1)*page_size
+            if not direct_page:
+                found = self._rank(found)
+                total = len(found)
+                found = found[offset:offset + page_size]
             return {'library_id':library,'binding':context,'fingerprint':expected,'page':page,'page_size':page_size,
-                    'total':len(found),'has_more':offset+page_size<len(found),'originals_allowed':bool(member['originals']),
-                    'items':found[offset:offset+page_size],
+                    'total':total,'has_more':offset+page_size<total,'originals_allowed':bool(member['originals']),
+                    'items':found,
                     **self._search_presentation(facets, normalized)}
         return action
 

@@ -69,6 +69,31 @@ is based on the explicit `no_match` category annotation. Dependency cases that
 did not execute a search turn are excluded from executed counts and latency
 samples.
 
+## Did the whole conversation work?
+
+In v2, `scorecard.dialogue.initial` covers cases without an `after` link.
+`scorecard.dialogue.followup` covers the linked turns, including date
+corrections, media changes, counts and opens. These groups follow the actual
+links even when a case has a different category. Each group reports pass,
+failure, missing-context and explicit filter checks, plus median and p95
+elapsed milliseconds for turns that ran. An unexecuted turn counts as a
+failure and contributes no timing sample.
+
+`scorecard.dialogue.paths` counts each multi-turn path from a starting case
+to its final linked case. A search with two alternative endings contributes
+two paths. Each must pass at every step. A single-turn test contributes to
+the initial group alone. `passed_last_only_count` shows how often the final
+turn passed despite an earlier failure. `longest_turn_count` includes the
+initial turn and is zero when there are no links.
+
+For example, start with September photos, change the year, ask how many
+matched, and open the first item. Include the full expected date and media
+filters after the correction and after the count. Otherwise a lost month
+could go undetected when the first item happens to be the same. The path
+score reflects only the expectations you supplied.
+
+## Interpreting relevance
+
 Recall@5 is the fraction of supplied relevant IDs retrieved in the top five.
 Incomplete labels do not measure population recall. Hit@5 and MRR@20 use
 supplied labels as well.

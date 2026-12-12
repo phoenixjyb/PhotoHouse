@@ -27,10 +27,12 @@
       <div class="welcome-copy"><p class="eyebrow" data-i18n="eyebrow">属于我们一家人的回忆</p><h1 data-i18n="welcome">把美好时光，留在身边。</h1><p data-i18n="intro">一个私密的家庭相册。登录，或使用相册主人发给你的邀请码加入。</p><div class="paper-stack" aria-hidden="true"><div><span data-i18n="paperEveryday">我们的日常</span><br><strong data-i18n="paperMemories">回忆</strong></div></div></div>
       <div class="auth-card"><div class="tabs"><button id="login-tab" type="button" aria-pressed="true" data-i18n="signIn">Sign in</button><button id="register-tab" type="button" aria-pressed="false" data-i18n="join">Join with an invitation</button></div>
         <form id="auth-form">
+          <p id="auth-session-note" class="status" role="status" aria-live="polite" hidden></p>
           <label for="phone" data-i18n="phone">Phone number</label><input id="phone" type="tel" inputmode="tel" autocomplete="username" maxlength="40" aria-describedby="phone-help" required><small id="phone-help" data-i18n="phoneHelp">China (+86) is the default. For another country, enter + and its country code.</small>
           <label for="password" data-i18n="password">Password</label><input id="password" type="password" autocomplete="current-password" maxlength="128" required>
           <div id="registration-fields" hidden><label for="name" data-i18n="displayName">Your name</label><input id="name" type="text" autocomplete="name" maxlength="64" required><small data-i18n="displayNameHelp">How your family will see you, up to 64 characters.</small><small data-i18n="passwordHelp">Choose a passphrase of 8–128 characters.</small><label for="code" data-i18n="invitation">Invitation code</label><input id="code" type="text" autocomplete="off" maxlength="80" spellcheck="false"><small data-i18n="inviteHelp">Use the code sent for this phone number. An accepted invitation opens that library.</small></div>
           <button id="auth-submit" class="primary" type="submit" data-i18n="signIn">Sign in</button>
+          <button id="auth-sign-out-session" type="button" class="quiet" data-i18n="endBrowserSession" hidden>Sign out of this browser</button>
           <p id="auth-feedback" class="status auth-feedback" role="status" aria-live="polite"></p>
         </form>
         <p class="fine" data-i18n="help">Need an invitation or help signing in? Contact your library owner.</p>
@@ -135,6 +137,13 @@
                   <select id="assistant-private-locale">
                     <option value="" data-i18n="assistantPrivateAuto">跟随请求语言</option><option value="zh">中文</option><option value="en">English</option>
                   </select>
+                  <label for="assistant-private-reply-length" data-i18n="assistantSearchLength">查找结果播报</label>
+                  <select id="assistant-private-reply-length" aria-describedby="assistant-length-help">
+                    <option value="" data-i18n="assistantLengthAuto">自动合并重复日期</option>
+                    <option value="brief" data-i18n="assistantLengthBrief">简短报数</option>
+                    <option value="standard" data-i18n="assistantLengthStandard">逐项介绍前 3 项</option>
+                  </select>
+                  <p id="assistant-length-help" class="fine" data-i18n="assistantLengthHelp">同时调整文字和语音。随时可以问“介绍这些结果”。</p>
                   <label for="assistant-private-voice-pace" data-i18n="assistantPrivateVoicePace">语音回复速度</label>
                   <select id="assistant-private-voice-pace">
                     <option value="normal" data-i18n="assistantPrivateVoiceNormal">正常</option>
@@ -159,11 +168,13 @@
         </section>
       <p id="assistant-search-perspective" class="assistant-search-perspective fine" hidden></p>
         <section id="assistant-turn-trail" class="assistant-turn-trail" hidden aria-labelledby="assistant-turn-trail-title">
-          <h3 id="assistant-turn-trail-title" data-i18n="assistantTrailTitle">对话</h3>
+          <div class="assistant-trail-heading">
+            <h3 id="assistant-turn-trail-title" data-i18n="assistantTrailTitle">对话</h3>
+            <button id="assistant-show-thumbnails" class="quiet" type="button" aria-controls="assistant-results" data-i18n="assistantStripJump" hidden>看结果</button>
+          </div>
           <button id="assistant-turn-trail-latest" class="quiet assistant-turn-trail-latest" type="button" data-i18n="assistantTrailLatest" hidden>跳到最新</button>
           <ol id="assistant-turn-trail-list" class="assistant-turn-trail-list"></ol>
         </section>
-        <div id="assistant-prompts" class="assistant-prompts"><button class="quiet" type="button" data-assistant-prompt="photos" data-i18n="assistantFindPhotos">找照片</button><button class="quiet" type="button" data-assistant-prompt="videos" data-i18n="assistantFindVideos">找视频</button><button class="quiet" type="button" data-assistant-prompt="open" data-i18n="assistantOpenFirst">打开第一个</button></div>
         <span id="assistant-form-placeholder" hidden></span>
         <p id="assistant-scene-new-search" class="fine" hidden data-i18n="assistantSceneNewSearch">要更改人物、日期或其他条件，请在主输入框输入完整的新查找。</p>
         <form id="assistant-form" class="assistant-form">
@@ -176,12 +187,14 @@
                   <strong id="assistant-voice-title"></strong>
                   <span id="assistant-voice-mic-state" class="assistant-voice-mic-state"></span>
                   <p id="assistant-voice-session-status" role="status" aria-live="polite" aria-atomic="true"></p>
+                  <span id="assistant-voice-draft" hidden data-i18n="assistantVoiceDraft">有未发送的文字，结束语音后可编辑。</span>
                 </div>
               </div>
               <button id="assistant-voice-start" class="primary" type="button" data-i18n="assistantVoiceStart">开始语音查找</button>
               <button id="assistant-voice-pause" class="quiet" type="button" hidden data-i18n="assistantVoicePause">暂停</button>
               <button id="assistant-voice-resume" class="quiet" type="button" hidden data-i18n="assistantVoiceResume">继续</button>
               <button id="assistant-voice-end" class="quiet" type="button" hidden data-i18n="assistantVoiceEnd">结束语音查找</button>
+              <button id="assistant-voice-skip" class="primary" type="button" hidden data-i18n="assistantVoiceSkip">跳过播报，继续说</button>
               <details id="assistant-voice-timing" hidden>
                 <summary data-i18n="assistantVoiceTiming">上轮用时</summary>
                 <dl id="assistant-voice-timing-values"></dl>
@@ -203,11 +216,19 @@
           <textarea id="assistant-text" maxlength="1024" rows="2" autocomplete="off" aria-describedby="assistant-send-shortcut" aria-keyshortcuts="Control+Enter Meta+Enter"></textarea>
           <div class="assistant-actions">
             <button id="assistant-send" class="primary" type="submit" data-i18n="assistantSend">查找</button>
+            <button id="assistant-edit-saved" class="primary" type="button" hidden data-i18n="assistantEditSaved" aria-describedby="assistant-send-shortcut">在新对话中编辑</button>
+            <button id="assistant-resume-question" class="primary" type="button" hidden data-i18n="assistantResumeQuestion" aria-describedby="assistant-send-shortcut">继续提问</button>
             <button id="assistant-agent-send" class="quiet" type="button" hidden data-i18n="assistantAgentSend">AI 查找</button>
             <button id="assistant-cancel" class="quiet" type="button" hidden data-i18n="assistantCancel">停止等待</button>
             <button id="assistant-clear" class="quiet" type="button" data-i18n="assistantClear">清空</button>
           </div>
         </form>
+        <div id="assistant-prompts" class="assistant-prompts" hidden>
+          <span class="fine" data-i18n="assistantPromptHint">点选填入，确认后再发送。</span>
+          <button class="quiet" type="button" data-assistant-prompt="photos" data-i18n="assistantFindPhotos">找照片</button>
+          <button class="quiet" type="button" data-assistant-prompt="videos" data-i18n="assistantFindVideos">找视频</button>
+          <button class="quiet" type="button" data-assistant-prompt="open" data-i18n="assistantOpenFirst" hidden>打开第一个</button>
+        </div>
         <p id="assistant-status" role="status" aria-live="polite"></p>
         <section id="assistant-receipt" class="assistant-receipt" hidden aria-live="polite">
           <section id="assistant-pending-turn" class="assistant-pending-turn" hidden aria-labelledby="assistant-pending-title" aria-live="polite">
@@ -234,7 +255,10 @@
         </section>
         <p id="assistant-reply" class="assistant-reply" aria-live="polite"></p>
         <section id="assistant-search-summary" class="assistant-search-summary" hidden aria-labelledby="assistant-search-summary-title">
-          <h3 id="assistant-search-summary-title" data-i18n="assistantSearchSummaryTitle">Search conditions</h3>
+          <div class="assistant-summary-heading">
+            <h3 id="assistant-search-summary-title" tabindex="-1" data-i18n="assistantSearchSummaryTitle">Search conditions</h3>
+            <button id="assistant-filter-return" class="quiet" type="button" aria-controls="assistant-results" data-i18n="assistantFilterReturn" hidden>返回结果</button>
+          </div>
           <ul id="assistant-search-summary-items"></ul>
         </section>
         <details id="assistant-scene" class="assistant-scene" hidden>
@@ -273,11 +297,14 @@
         <div id="assistant-result-home">
         <div id="assistant-result-block" class="assistant-result-block">
         <nav id="assistant-result-pages" class="assistant-scene-pages" hidden aria-label="Search result pages">
-          <button id="assistant-result-page-previous" class="quiet" type="button" data-i18n="assistantResultPrevious">上一页</button>
-          <span id="assistant-result-page-position" class="fine" aria-live="polite"></span>
-          <button id="assistant-result-page-next" class="quiet" type="button" data-i18n="assistantResultNext">下一页</button>
-          <button id="assistant-result-page-return" class="quiet" type="button" data-i18n="assistantResultReturn">返回首批结果并继续提问</button>
+          <button id="assistant-result-page-previous" class="quiet" type="button" aria-controls="assistant-results"><span data-i18n="assistantResultPrevious">上一页</span></button>
+          <span id="assistant-result-page-position" class="fine" aria-live="polite" aria-atomic="true">
+            <span id="assistant-result-page-description"></span>
+            <span id="assistant-result-page-range" aria-hidden="true"></span>
+          </span>
+          <button id="assistant-result-page-next" class="quiet" type="button" aria-controls="assistant-results"><span data-i18n="assistantResultNext">下一页</span></button>
         </nav>
+        <button id="assistant-result-page-return" class="quiet" type="button" data-i18n="assistantResultReturn" hidden>返回首批结果并继续提问</button>
         <section id="assistant-story-selection" class="assistant-story-selection" hidden aria-labelledby="assistant-story-selection-title">
           <div class="assistant-story-selection-heading">
             <h3 id="assistant-story-selection-title" data-i18n="assistantStoryTitle">挑选照片和视频</h3>
@@ -302,9 +329,12 @@
         </section>
         <p id="assistant-story-page-empty" class="fine" role="status" aria-live="polite"></p>
         <div id="assistant-results" class="assistant-results"></div>
-        <div id="assistant-strip-controls" class="assistant-strip-controls">
-          <button id="assistant-strip-back" class="quiet" type="button" aria-controls="assistant-results" aria-label="向前浏览缩略图">←</button>
-          <button id="assistant-strip-forward" class="quiet" type="button" aria-controls="assistant-results" aria-label="向后浏览缩略图">→</button>
+        <div id="assistant-strip-tools" class="assistant-strip-tools">
+          <button id="assistant-filter-jump" class="quiet" type="button" aria-controls="assistant-search-summary" hidden></button>
+          <div id="assistant-strip-controls" class="assistant-strip-controls" hidden>
+            <button id="assistant-strip-back" class="quiet" type="button" aria-controls="assistant-results" aria-label="向前浏览缩略图">←</button>
+            <button id="assistant-strip-forward" class="quiet" type="button" aria-controls="assistant-results" aria-label="向后浏览缩略图">→</button>
+          </div>
         </div>
         </div>
         </div>

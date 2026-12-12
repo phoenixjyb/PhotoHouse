@@ -241,6 +241,13 @@ try:
         message = json.loads(line)
         if message.get('command') == 'quit':
             break
+        if message.get('command') == 'expire-member-session':
+            # Expire the disposable server session, leaving the HttpOnly
+            # cookie in the browser until the normal session check clears it.
+            fixture.mutate('UPDATE access_sessions SET expires_at=? WHERE account_id=?',
+                           (fixture.now, fixture.member_id))
+            print(json.dumps({'id': message['id'], 'ok': True}), flush=True)
+            continue
         if scene_fixture and message.get('command') == 'scene-stats':
             print(json.dumps({'id': message['id'], 'calls': len(scene_calls)}), flush=True)
             continue

@@ -4,7 +4,7 @@
   const copy = {
     en: {
       documentTitle: "PhotoHouse roadmap", skip: "Skip to roadmap", home: "PhotoHouse roadmap home", languageLabel: "Language", navigation: "Roadmap navigation", areasLabel: "Product areas", browseLabel: "Browse product area", localRoadmap: "Product roadmap", eyebrow: "A clearer view of what’s here and what’s next", roadmapWord: "roadmap",
-      introCopy: "A practical map of product work, evidence, and the gaps still to close.", reviewed: "Reviewed",
+      introCopy: "Explore what you can use, what’s in testing and what still needs work.", reviewed: "Reviewed",
       overviewKicker: "AT A GLANCE", overviewTitle: "Recorded delivery", countNote: "Counts describe dated roadmap records, not current service health.",
       explore: "EXPLORE", browseArea: "Browse area", allAreas: "All product areas", sidebarNote: "Plans and evidence are reviewed separately from live service status.",
       directionKicker: "THE DIRECTION", prioritiesTitle: "What we’re working toward", prioritiesIntro: "A small set of outcomes guides the next steps.",
@@ -22,7 +22,7 @@
     },
     zh: {
       documentTitle: "PhotoHouse 产品路线图", skip: "跳到路线图", home: "PhotoHouse 路线图首页", languageLabel: "语言", navigation: "路线图导航", areasLabel: "产品区域", browseLabel: "选择产品区域", localRoadmap: "产品路线图", eyebrow: "看清已有进展，也看清下一步", roadmapWord: "路线图",
-      introCopy: "以实际工作、证据和待补齐的差距为基础，梳理产品方向。", reviewed: "回顾日期",
+      introCopy: "查看哪些功能已经可用，哪些还在测试，以及接下来要解决的问题。", reviewed: "回顾日期",
       overviewKicker: "进度概览", overviewTitle: "路线图记录", countNote: "统计的是有日期的路线图记录，不代表服务当前状态。",
       explore: "浏览区域", browseArea: "选择产品区域", allAreas: "所有产品区域", sidebarNote: "产品计划与证据回顾不等于实时服务状态。",
       directionKicker: "产品方向", prioritiesTitle: "我们正在推进的目标", prioritiesIntro: "用少量清晰成果指引后续工作。",

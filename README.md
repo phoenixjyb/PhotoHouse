@@ -4,8 +4,18 @@
 
 [English / 中文 dashboard](docs/product-roadmap/index.html) · [Maintenance / 维护](docs/product-roadmap/README.md).
 
-The bilingual snapshot separates recorded delivery, source-ready work, gaps and next steps.
-双语快照分别展示已交付记录、源码就绪工作、差距与下一步。Windows 的 `/roadmap/` 已上线并经用户确认。
+[Use Jude / 使用小贾](docs/JUDE_ASSISTANT.md) · [Release status / 交付进展](docs/PROJECT_STATUS.md)
+
+The December 12 Windows release includes mobile reader controls and keeps
+Jude’s latest reply in view. The guide also covers local changes awaiting
+release, including voice paging and returning to the same result after a preview.
+
+12 月 12 日的 Windows 版本改进了移动端阅读控件，让小贾的最新回复保持可见。
+使用指南也介绍了仍待上线的语音翻页和关闭预览后回到原回复等功能。
+可在 Windows 的 `/roadmap/` 页面查看已发布的双语路线图。
+
+<details>
+<summary>Earlier releases / 早期交付记录</summary>
 
 ## 11 月 25 日源码整合 / November 25 source integration
 
@@ -109,6 +119,8 @@ rollout 在产生效果前被拦截。Search 与照片分组仍走现有路径�
 仍待部署。新的双语自然语音在依赖安装阶段失败，现有语音服务未改动。
 保留原文、单独审阅与采纳的故事润色提案也仍待 Windows 交付。
 详情见[当前状态](docs/PROJECT_STATUS.md#october-30-delivery-and-remaining-increments)。
+
+</details>
 
 ## 产品体验
 

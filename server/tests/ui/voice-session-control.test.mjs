@@ -24,6 +24,32 @@ test('recognizes only complete Web reading-continuation commands', () => {
   for (const value of ['继续', '不要继续朗读', '继续朗读另一章', 'continue reading about Jane', 'please continue reading', '“继续朗读”', 'read the next part of another story']) assert.equal(classify(value), null, value);
 });
 
+test('result paging recognizes only whole page commands', () => {
+  for (const value of ['下一页', ' 翻到下一页。', 'Next page!', 'Show the next page']) assert.equal(classify(value), 'next_page', value);
+  for (const value of ['上一页', '翻到上一页。', 'PREVIOUS PAGE', 'show the previous page']) assert.equal(classify(value), 'previous_page', value);
+  for (const value of ['下一张', '别翻到下一页', '找“下一页”', '上一页的视频', '下一页，然后打开', 'next', 'page 2',
+    'show photos on the next page', '“previous page”', 'no next page', 'next page or previous page']) assert.equal(classify(value), null, value);
+});
+
+test('only whole media filters may rejoin a paged search and none are local controls', () => {
+  for (const text of [' 只看照片！ ', '只看视频。', 'Only photos?', 'ONLY VIDEOS',
+    '视频呢？', '那照片呢', 'What about videos?', 'HOW ABOUT PHOTOS!',
+    '有照片吗？', '有没有视频', 'Any videos?', 'Do we have any photos?', 'Are there any videos?']) {
+    assert.equal(root.PhotoHouseVoiceMediaFilter(text), true);
+    assert.equal(classify(text), null);
+  }
+  for (const text of ['别只看视频', '只看视频和照片', '“只看照片”', '只看视频，打开第21项', '只看视频 。',
+    'what about videos in May', 'How about videos and photos?', '“视频呢”', '那视频呢，发给我',
+    'Any videos in July?', 'Do we have photos or videos?', '有视频吗，打开第二个', '有没有“照片”',
+    'not only videos', 'only photos in March', '"only photos"', 'videos', 'only\nvideos', ' '.repeat(65)+'only photos', null, {}])
+    assert.equal(root.PhotoHouseVoiceMediaFilter(text), false);
+});
+
+test('recognizes an exact spoken return from paged results', () => {
+  for (const value of ['继续查找', ' 继续查找。 ', 'Continue search!']) assert.equal(classify(value), 'continue_search', value);
+  for (const value of ['继续查找视频', '不要继续查找', '“继续查找”', 'continue search for videos', 'continue searching']) assert.equal(classify(value), null, value);
+});
+
 test('paged results recognize complete bilingual numbered commands', () => {
   const number = root.PhotoHouseVoiceResultNumber;
   for (const [input, expected] of [

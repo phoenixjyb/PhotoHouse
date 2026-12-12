@@ -26,6 +26,107 @@ def plan(words, previous=PREVIOUS, **kwargs):
 
 
 class SearchRefinementTests(unittest.TestCase):
+    def test_about_questions_respect_explicit_people_and_slot_removals(self):
+        for words in ('How about any date?', ' What about her videos, any date?'):
+            with self.subTest(words=words):
+                result = plan(words)
+                self.assertEqual(result.status, 'ready', result)
+                expected = {k: v for k, v in PREVIOUS.items() if k != 'date'}
+                if 'videos' in words:
+                    expected['media'] = ['video']
+                self.assertEqual(result.filters, expected)
+        for words in ('What about their videos?', 'What about her photos and anyone?',
+                      'How about any date and September?', 'What about any date and delete it?'):
+            with self.subTest(refusal=words):
+                result = plan(words)
+                self.assertEqual(result.status, 'clarification')
+                self.assertEqual(result.filters, PREVIOUS)
+
+    def test_month_dialogue_preserves_all_other_slots(self):
+        previous = {**PREVIOUS, 'date': {'from': '2024-09-01', 'to': '2024-09-30'}}
+        for words, month in (('What about the next month?', '10'), ('the previous month', '08'),
+                             ('October instead, please', '10'), ('Nov instead.', '11'),
+                             ('不对，是十月份。', '10'), ('把月份换成八月', '08')):
+            with self.subTest(words=words):
+                self.assertEqual(query_mode(words), 'refine')
+                result = plan(words, previous)
+                self.assertEqual(result.status, 'ready', result)
+                last = '30' if month == '11' else '31'
+                self.assertEqual(result.filters, {**previous, 'date': {
+                    'from': f'2024-{month}-01', 'to': f'2024-{month}-{last}'}})
+        for words in ('What about videos from that month?', 'only videos in the same month',
+                      'Are there any videos from that month?', '那个月有视频吗？',
+                      '只看那个月的视频', '那个月的视频呢？', '同月只看视频'):
+            with self.subTest(words=words):
+                self.assertEqual(query_mode(words), 'refine')
+                result = plan(words, previous)
+                self.assertEqual(result.status, 'ready', result)
+                self.assertEqual(result.filters, {**previous, 'media': ['video']})
+                for dates in (None, {'from': '2024-09-11', 'to': '2024-09-12'},
+                              {'from': '2024-09-01', 'to': '2024-10-31'}):
+                    scoped = {'media': ['image'], **({'date': dates} if dates else {})}
+                    ambiguous = plan(words, scoped)
+                    self.assertEqual((ambiguous.status, ambiguous.filters), ('clarification', scoped))
+
+    def test_month_dialogue_refuses_colliding_names_and_unhandled_clauses(self):
+        for words, label in (('October instead', 'October'), ('把月份换成八月', '八月'),
+                             ('只看那个月的视频', '那个月'), ('the previous month', 'previous month')):
+            with self.subTest(words=words):
+                entities = resolved_entities(words)
+                entities['groups']['people'] = ['301']
+                entities['labels'] = [label]
+                result = plan_query(words, now=NOW, entities=entities, previous_filters=PREVIOUS, refine=True)
+                self.assertEqual((result.status, result.filters), ('clarification', PREVIOUS))
+        for words in ('October instead and share them', '不对，是十月并删除', '把月份换成视频',
+                      '只看那个月的视频再发给我', 'only videos in that month and clear dates'):
+            with self.subTest(words=words):
+                result = plan(words)
+                self.assertEqual((result.status, result.filters), ('clarification', PREVIOUS))
+        literal = plan('photos containing "October instead"')
+        self.assertEqual(literal.filters, {**PREVIOUS, 'text': 'October instead'})
+
+    def test_media_questions_are_complete_utterances_with_no_extra_actions(self):
+        for words in ('还有视频吗', '有视频吗？', '有没有视频', 'Any videos?',
+                      'Do we have any videos?', 'Then just videos', '现在只要视频'):
+            with self.subTest(words=words):
+                result = plan(words)
+                self.assertEqual(result.status, 'ready', result)
+                self.assertEqual(result.filters, {**PREVIOUS, 'media': ['video']})
+        for words in ('Any videos? Send them', '那还有视频吗，分享给我', 'Then videos and delete',
+                      'Are there any videos from that month and any year?'):
+            with self.subTest(words=words):
+                self.assertNotEqual(plan(words).status, 'ready')
+        for words, label in (('有没有视频', '有没有'), ('Any videos?', 'Any')):
+            entities = resolved_entities(words)
+            entities['groups']['people'] = ['301']
+            entities['labels'] = [label]
+            result = plan_query(words, now=NOW, entities=entities, previous_filters=PREVIOUS, refine=True)
+            self.assertEqual((result.status, result.filters), ('clarification', PREVIOUS))
+        self.assertEqual(plan('photos containing "Any videos?"').filters, {**PREVIOUS, 'text': 'Any videos?'})
+
+    def test_same_dates_media_followup_preserves_every_other_filter(self):
+        for words, media in (
+                ('Same dates, just videos', 'video'),
+                ('Keep the same date range, only photos.', 'image'),
+                ('同样的日期，只看视频', 'video'),
+                ('保留日期范围，只看照片。', 'image')):
+            with self.subTest(words=words):
+                self.assertEqual(query_mode(words), 'refine')
+                result = plan(words)
+                self.assertEqual(result.status, 'ready')
+                self.assertEqual(result.filters, {**PREVIOUS, 'media': [media]})
+        words = 'same dates, just videos'
+        no_date = {key: value for key, value in PREVIOUS.items() if key != 'date'}
+        result = plan(words, previous=no_date)
+        self.assertEqual(result.reason, 'date_context_unavailable')
+        self.assertEqual(result.filters, no_date)
+        self.assertEqual(plan(words, previous=None).reason, 'refine_without_context')
+        self.assertNotEqual(plan(words + ' then share them').status, 'ready')
+        entities = {**resolved_entities(words), 'labels': ['same dates']}
+        result = plan_query(words, now=NOW, entities=entities, previous_filters=PREVIOUS, refine=True)
+        self.assertEqual(result.reason, 'ambiguous_entities')
+        self.assertEqual(result.filters, PREVIOUS)
+
     def people_answer(self, words, *, previous=PREVIOUS, entities=None):
         return plan_people_answer(words, now=NOW,
                                   entities=resolved_entities(words) if entities is None else entities,
@@ -57,6 +158,14 @@ class SearchRefinementTests(unittest.TestCase):
 
     def test_bilingual_year_followups_keep_the_requested_calendar_precision(self):
         for words, start, end, desired in (
+                ('上一年的同月呢？', '2033-02-01', '2033-02-28', ('2032-02-01', '2032-02-29')),
+                ('the same month the following year', '2031-02-01', '2031-02-28', ('2032-02-01', '2032-02-29')),
+                ('那下一年同期呢', '2025-07-20', '2025-08-02', ('2026-07-20', '2026-08-02')),
+                ('How about the same dates the year before?', '2029-07-20', '2029-08-02', ('2028-07-20', '2028-08-02')),
+                ('What about the same month last year?', '2023-02-01', '2023-02-28', ('2031-02-01', '2031-02-28')),
+                ('去年同期', '2023-04-10', '2023-04-12', ('2031-04-10', '2031-04-12')),
+                ('同一月份的2024年', '2025-02-01', '2025-02-28', ('2024-02-01', '2024-02-29')),
+                ('上一年的同一月份', '2033-09-01', '2033-09-30', ('2032-09-01', '2032-09-30')),
                 ('What about the same month in 2024?', '2023-02-08', '2023-02-20', ('2024-02-01', '2024-02-29')),
                 ('换到2023年同月', '2024-02-01', '2024-02-29', ('2023-02-01', '2023-02-28')),
                 ('same dates in 2031', '2032-08-24', '2032-09-02', ('2031-08-24', '2031-09-02')),
@@ -107,6 +216,10 @@ class SearchRefinementTests(unittest.TestCase):
 
     def test_year_followups_fail_closed_without_exact_prior_dates(self):
         for words, date_filter, reason in (
+                ('上一年同月', {'from': '0001-01-01', 'to': '0001-01-31'}, 'invalid_date'),
+                ('same month the following year', {'from': '9999-01-01', 'to': '9999-01-31'}, 'invalid_date'),
+                ('上一年同期', {'from': '2032-02-28', 'to': '2032-02-29'}, 'date_reference_invalid_day'),
+                ('same month last year', {'from': '2032-08-24', 'to': '2032-09-02'}, 'month_reference_unavailable'),
                 ('same month in 2031', {'from': None, 'to': '2032-09-02'}, 'date_reference_unavailable'),
                 ('2031年同期', {'from': '2031-12-28', 'to': '2032-01-04'}, 'date_reference_unavailable'),
                 ('2031年同月', {'from': '2032-08-24', 'to': '2032-09-02'}, 'month_reference_unavailable'),
@@ -126,6 +239,136 @@ class SearchRefinementTests(unittest.TestCase):
         ambiguous = plan_query(words, now=NOW, entities=entities, previous_filters=PREVIOUS, refine=True)
         self.assertEqual((ambiguous.status, ambiguous.reason), ('clarification', 'ambiguous_date_entity'))
         self.assertEqual(ambiguous.filters, PREVIOUS)
+
+    def test_year_comparisons_need_an_authorized_and_unambiguous_reference(self):
+        for words in ('去年同期', 'same month last year', '上一年同月', '同一月份的2024年'):
+            with self.subTest(words=words):
+                self.assertEqual(plan(words, previous=None).reason, 'refine_without_context')
+                self.assertEqual(plan(words, previous={'media': ['video']}).reason, 'date_reference_unavailable')
+                entities = resolved_entities(words)
+                ambiguous = {**entities, 'labels': [words],
+                             'groups': {'people': ['301'], 'locations': [], 'tags': []}}
+                result = plan_query(words, now=NOW, entities=ambiguous, previous_filters=PREVIOUS, refine=True)
+                self.assertEqual((result.status, result.filters), ('clarification', PREVIOUS))
+                disabled = {**entities, 'enabled': [key for key in entities['enabled'] if key != 'date']}
+                result = plan_query(words, now=NOW, entities=disabled, previous_filters=PREVIOUS, refine=True)
+                self.assertEqual((result.status, result.filters), ('clarification', PREVIOUS))
+
+    def test_day_dialogue_moves_one_capture_day_and_keeps_the_other_slots(self):
+        for words, before, after, media in (
+                ('那前一天呢？', '2032-03-01', '2032-02-29', 'image'),
+                ('再往前一天', '2031-03-01', '2031-02-28', 'image'),
+                ('那第二天呢', '2031-12-31', '2032-01-01', 'image'),
+                ('What about the day before?', '2032-01-01', '2031-12-31', 'image'),
+                ('and the following day?', '2032-02-29', '2032-03-01', 'image'),
+                ('only videos from the next day', '2032-02-28', '2032-02-29', 'video'),
+                ('后一天的视频', '2032-02-28', '2032-02-29', 'video'),
+                ('那一天的视频呢', '2032-02-29', '2032-02-29', 'video'),
+                ('只看当天的视频', '2032-02-29', '2032-02-29', 'video'),
+                ('Any videos on the same day?', '2032-02-29', '2032-02-29', 'video')):
+            with self.subTest(words=words):
+                self.assertEqual(query_mode(words), 'refine')
+                previous = {**PREVIOUS, 'date': {'from': before, 'to': before}}
+                saved = deepcopy(previous)
+                result = plan(words, previous)
+                self.assertEqual(result.status, 'ready', result)
+                self.assertEqual(result.filters, {**saved, 'media': [media], 'date': {'from': after, 'to': after}})
+                self.assertEqual(previous, saved)
+
+    def test_day_dialogue_requires_a_unique_valid_day_and_unambiguous_words(self):
+        valid = {**PREVIOUS, 'date': {'from': '2032-02-29', 'to': '2032-02-29'}}
+        for words, label in (('the previous day', 'previous day'), ('后一天的视频', '后一天'),
+                             ('videos that day', 'that day'), ('只看当天的视频', '当天')):
+            with self.subTest(words=words):
+                self.assertEqual(plan(words, None).status, 'clarification')
+                for start, end in ((None, '2032-02-29'), ('2032-02-28', None),
+                                   ('2032-02-28', '2032-02-29')):
+                    previous = {**PREVIOUS, 'date': {'from': start, 'to': end}}
+                    result = plan(words, previous)
+                    self.assertEqual((result.status, result.reason, result.filters),
+                                     ('clarification', 'day_reference_unavailable', previous))
+                entities = resolved_entities(words)
+                entities['groups']['people'] = ['301']
+                entities['labels'] = [label]
+                result = plan_query(words, now=NOW, entities=entities, previous_filters=valid, refine=True)
+                self.assertEqual((result.status, result.filters), ('clarification', valid))
+                entities = resolved_entities(words)
+                entities['enabled'] = [facet for facet in entities['enabled'] if facet != 'date']
+                result = plan_query(words, now=NOW, entities=entities, previous_filters=valid, refine=True)
+                self.assertEqual((result.status, result.filters), ('clarification', valid))
+        for words, day in (('前一天', '0001-01-01'), ('the next day', '9999-12-31')):
+            previous = {**PREVIOUS, 'date': {'from': day, 'to': day}}
+            result = plan(words, previous)
+            self.assertEqual((result.status, result.reason, result.filters), ('clarification', 'invalid_date', previous))
+        for words in ('yesterday', '昨天'):
+            self.assertEqual(plan(words, valid).filters, plan(words, PREVIOUS).filters)
+        for words in ('the day before yesterday', '前天'):
+            expected = {**valid, 'date': {'from': '2032-09-12', 'to': '2032-09-12'}}
+            self.assertEqual(plan(words, valid).filters, expected)
+        for words in ('the day after tomorrow', '昨天和前天', '大前天'):
+            self.assertEqual(plan(words, valid).status, 'clarification')
+
+    def test_adjacent_month_keeps_other_filters_across_year_and_leap_boundaries(self):
+        for words, before, after in (
+                ('What about the month before that?', ('2032-01-01', '2032-01-31'), ('2031-12-01', '2031-12-31')),
+                ('下一个月呢？', ('2031-12-01', '2031-12-31'), ('2032-01-01', '2032-01-31')),
+                ('The following month', ('2032-01-01', '2032-01-31'), ('2032-02-01', '2032-02-29')),
+                ('再往前一个月', ('2031-03-01', '2031-03-31'), ('2031-02-01', '2031-02-28'))):
+            with self.subTest(words=words):
+                previous = {**PREVIOUS, 'date': dict(zip(('from', 'to'), before))}
+                self.assertEqual(query_mode(words), 'refine')
+                result = plan(words, previous=previous)
+                self.assertEqual(result.status, 'ready', result)
+                self.assertEqual(result.filters, {**previous, 'date': dict(zip(('from', 'to'), after))})
+
+    def test_adjacent_month_requires_an_enabled_complete_single_month(self):
+        words = '下一个月呢'
+        result = plan(words, previous=None)
+        self.assertEqual((result.status, result.reason, result.filters), ('clarification', 'refine_without_context', {}))
+        no_date = {key: value for key, value in PREVIOUS.items() if key != 'date'}
+        result = plan(words, previous=no_date)
+        self.assertEqual((result.status, result.reason, result.filters), ('clarification', 'date_context_unavailable', no_date))
+        for start, end in ((None, '2032-02-29'), ('2032-02-01', None),
+                           ('2032-02-01', '2032-02-28'), ('2032-02-29', '2032-02-29'),
+                           ('2031-12-01', '2032-01-31')):
+            with self.subTest(start=start, end=end):
+                previous = {**PREVIOUS, 'date': {'from': start, 'to': end}}
+                result = plan(words, previous=previous)
+                self.assertEqual((result.status, result.reason), ('clarification', 'adjacent_month_reference_unavailable'))
+                self.assertEqual(result.filters, previous)
+        for words, start, end in (('the month before that', '0001-01-01', '0001-01-31'),
+                                  ('the following month', '9999-12-01', '9999-12-31')):
+            previous = {**PREVIOUS, 'date': {'from': start, 'to': end}}
+            with self.subTest(start=start, end=end):
+                result = plan(words, previous=previous)
+                self.assertEqual((result.status, result.reason, result.filters), ('clarification', 'invalid_date', previous))
+
+        entities = resolved_entities(words)
+        entities['enabled'] = [facet for facet in entities['enabled'] if facet != 'date']
+        result = plan_query(words, now=NOW, entities=entities, previous_filters=PREVIOUS, refine=True)
+        self.assertEqual((result.status, result.reason, result.filters), ('clarification', 'date_unavailable', PREVIOUS))
+        invalid = plan(words, previous={'date': {'from': '2032-02-30', 'to': '2032-03-31'}})
+        self.assertEqual(invalid.reason, 'invalid_previous_filters')
+
+    def test_adjacent_month_does_not_override_clock_dates_or_colliding_entities(self):
+        previous = {**PREVIOUS, 'date': {'from': '2031-12-01', 'to': '2031-12-31'}}
+        for words in ('last month', '上个月', '上個月'):
+            with self.subTest(words=words):
+                result = plan(words, previous=previous)
+                self.assertEqual(result.status, 'ready', result)
+                self.assertEqual(result.filters, {**previous, 'date': {'from': '2032-08-01', 'to': '2032-08-31'}})
+        for words, label in (('the following month', 'following month'), ('下一个月呢', '下一个月')):
+            with self.subTest(words=words):
+                entities = resolved_entities(words)
+                entities['groups']['people'] = ['301']
+                entities['labels'] = [label]
+                result = plan_query(words, now=NOW, entities=entities, previous_filters=previous, refine=True)
+                self.assertEqual((result.status, result.reason), ('clarification', 'ambiguous_date_entity'))
+                self.assertEqual(result.filters, previous)
+        for words in ('next month', '下个月'):
+            with self.subTest(words=words):
+                self.assertIsNone(query_mode(words))
+                self.assertEqual(plan(words, previous=previous).status, 'clarification')
 
     def test_description_search_keeps_its_reviewed_concept_when_the_year_changes(self):
         from app.access.search_intent import plan_query as plan_description
@@ -829,6 +1072,60 @@ class SearchRefinementHttpTests(unittest.TestCase):
         self.assertEqual(refused['kind'], 'clarification', refused)
         self.assertIn('does not occur', refused['reply'])
         self.assertEqual(refused['context'], leap_day['context'])
+
+    def test_previous_day_revalidates_the_day_and_items_before_shifting(self):
+        self.fixture.mutate("UPDATE assets SET taken_at='2032-09-02' WHERE id=103")
+        from phone_discovery_fixture import NOW, reviewed
+        from app.access.service import AccessService
+        with self.fixture.connection() as db:
+            self.fixture.install(reviewed(AccessService(db, clock=lambda: NOW)))
+        initial = self.fixture.turn('find photos of Sample Child on 2032-09-02').json()
+        self.assertIn('103', [item['id'] for item in initial['items']])
+        context = initial['context']
+        self.assertNotEqual(self.fixture.turn('前一天', context=context, token=OTHER).status_code, 200)
+        altered = deepcopy(context)
+        altered['filters']['date'] = {'from': '2032-08-31', 'to': '2032-08-31'}
+        self.assertNotEqual(self.fixture.turn('前一天', context=altered).status_code, 200)
+        self.fixture.mutate("UPDATE assets SET status='hidden' WHERE id=103")
+        stale = self.fixture.turn('前一天', context=context)
+        self.assertEqual(stale.status_code, 409, stale.text)
+
+    def test_adjacent_month_turns_move_only_the_date_and_return_scoped_items(self):
+        initial = self.fixture.turn(
+            'find photos of 示例儿童 and 示例成人 in Example region in October 2032 containing "海边"').json()
+        self.assertEqual(initial['kind'], 'results', initial)
+        self.assertEqual(initial['filters'], {
+            'media': ['image'], 'date': {'from': '2032-10-01', 'to': '2032-10-31'},
+            'people': {'ids': ['301', '302'], 'match': 'all'}, 'locations': ['601'], 'text': '海边'})
+        self.assertEqual(initial['items'], [])
+        for before, after in (('the month before that', '下一个月呢'),
+                              ('再往前一个月', 'the following month')):
+            with self.subTest(before=before, after=after):
+                shifted = self.fixture.turn(before, context=initial['context']).json()
+                self.assertEqual(shifted['kind'], 'results', shifted)
+                self.assertEqual(shifted['filters'], {
+                    **initial['filters'], 'date': {'from': '2032-09-01', 'to': '2032-09-30'}})
+                self.assertEqual([item['id'] for item in shifted['items']], ['103'])
+                self.assertIsNone(shifted['effect'])
+                back = self.fixture.turn(after, context=shifted['context']).json()
+                self.assertEqual(back['kind'], 'results', back)
+                self.assertEqual(back['filters'], initial['filters'])
+                self.assertEqual(back['items'], [])
+                self.assertIsNone(back['effect'])
+        self.assertNotEqual(self.fixture.turn('下一个月呢', context=initial['context'], token=OTHER).status_code, 200)
+
+    def test_same_dates_media_followup_returns_only_the_authorized_video_in_range(self):
+        self.fixture.mutate("UPDATE assets SET taken_at='2032-09-02' WHERE id=102")
+        from phone_discovery_fixture import NOW, reviewed
+        from app.access.service import AccessService
+        with self.fixture.connection() as db:
+            self.fixture.install(reviewed(AccessService(db, clock=lambda: NOW)))
+        initial = self.fixture.turn('find photos in September 2032').json()
+        self.assertEqual([item['id'] for item in initial['items']], ['103', '101'])
+        refined = self.fixture.turn('同样的日期，只看视频', context=initial['context']).json()
+        self.assertEqual(refined['kind'], 'results', refined)
+        self.assertEqual(refined['filters'], {**initial['filters'], 'media': ['video']})
+        self.assertEqual([item['id'] for item in refined['items']], ['102'])
 
     def test_explicit_date_removal_can_include_video_with_missing_capture_date(self):
         initial = self.fixture.turn('find videos in September 2032').json()

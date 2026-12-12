@@ -187,6 +187,25 @@ class AssistantWorkspaceReplySpeechTests(unittest.TestCase):
             f'{BASE}/threads/{thread_id}/requests/{turn_id}/speech',
             headers=headers, json=payload)
 
+    def test_brief_search_is_spoken_verbatim_and_does_not_shorten_requested_details(self):
+        self.update('''CREATE TABLE access_stories (
+            id TEXT PRIMARY KEY, asset_id INTEGER, library_id TEXT, author_id TEXT,
+            revision INTEGER, title TEXT, text TEXT, updated_at INTEGER, deleted INTEGER)''')
+        self.workspace.update_preferences('one', 0, {'reply_length': 'brief', 'locale': 'en'})
+        tid = self.create_thread()
+        turn_id, short = self.create_turn(tid, text='找照片', search_v2=True)
+        self.assertEqual(short['result']['reply'], 'Found 2 photos.')
+        self.assertEqual(len(short['result']['items']), 2)
+        _, speech = self.speak(tid, turn_id, revision=1, search_v2=True)
+        self.assertEqual(speech.status_code, 200, speech.text)
+        self.assertEqual(self.tts.calls[-1][0], short['result']['reply'])
+        _, detail = self.create_turn(tid, text='介绍这些结果', revision=1, search_v2=True)
+        self.assertIn('December 1, 2025', detail['result']['reply'])
+        self.assertEqual(detail['result']['items'], short['result']['items'])
+        self.workspace.update_preferences('one', 1, {'reply_length': 'standard'})
+        _, restored = self.create_turn(tid, text='找照片', revision=2, search_v2=True)
+        self.assertEqual(restored['result']['reply'], detail['result']['reply'])
+
     def test_filter_explanation_reply_is_spoken_only_while_source_remains_current(self):
         self.update('''CREATE TABLE access_stories (
             id TEXT PRIMARY KEY, asset_id INTEGER, library_id TEXT, author_id TEXT,

@@ -143,9 +143,41 @@ try:
                 print(json.dumps({'id':message['id'],'ok':True,'fixture_only':True}),flush=True);continue
             if scenario=='enable-story-source-detail-fixture':
                 fixture.client.close()
+                if message.get('expanded_chapters') is True:
+                    # The fixture owns this disposable database. No path is
+                    # accepted over the bridge, even for migration tests.
+                    from apply_story_chapter_source_schema import apply
+                    database = fixture.path.resolve(strict=True)
+                    apply(database, execute=True)
+                    if not apply(database)['expanded']:
+                        raise RuntimeError('Synthetic chapter schema unavailable')
                 fixture.client=build_client(source_detail=True)
                 story_source_detail_fixture=True
                 print(json.dumps({'id':message['id'],'ok':True,'fixture_only':True}),flush=True);continue
+            if scenario=='add-final-chapter-note':
+                import uuid
+                if not story_source_detail_fixture:
+                    raise ValueError('Story source detail fixture is not enabled')
+                story_id = str(uuid.UUID(message['story_id']))
+                path = f'/memory-community/v1/stories/{story_id}/contributions'
+                # Submit and review through separate authorized accounts. This
+                # exercises chapter-12 validation on both writes before the UI
+                # attempts to discover or link the accepted contribution.
+                note = fixture.client.post(path + '/text?library=family-a',
+                    headers={'Authorization': 'Bearer ' + fixture.member_token},
+                    json={'kind': 'text', 'text': '合成的最后一章原话。', 'language': 'zh',
+                          'byline': '测试家人', 'consent': '1', 'chapter_id': 'chapter-12',
+                          'revision': '1', 'mutation_id': str(uuid.uuid4())})
+                if note.status_code != 200:
+                    raise RuntimeError(f'Generated contribution refused ({note.status_code})')
+                contribution_id = note.json()['id']
+                review = fixture.client.post(f'{path}/{contribution_id}/review?library=family-a',
+                    headers={'Authorization': 'Bearer ' + fixture.owner_token},
+                    json={'state': 'accepted', 'revision': '1'})
+                if review.status_code != 200 or review.json()['state'] != 'accepted':
+                    raise RuntimeError(f'Generated review refused ({review.status_code})')
+                print(json.dumps({'id': message['id'], 'ok': True, 'contribution_id': contribution_id}), flush=True)
+                continue
             if scenario=='story-ref-contributions':
                 if not story_source_detail_fixture:raise ValueError('Story source detail fixture is not enabled')
                 import re, uuid

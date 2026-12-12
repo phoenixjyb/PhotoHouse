@@ -4,7 +4,7 @@
 [Bilingual download / 双语下载](product-roadmap/roadmap.md) ·
 [Maintenance / 维护](product-roadmap/README.md)
 
-Reviewed **2026-11-28**. The bilingual roadmap tracks implementation, dated
+Reviewed **2026-12-13**. The bilingual roadmap tracks implementation, dated
 Windows delivery and household acceptance separately. The production page is
 served under `/roadmap/`. See [Project Status](PROJECT_STATUS.md) for each
 installed revision and the most recent Windows results.
@@ -14,9 +14,11 @@ installed revision and the most recent Windows results.
 
 ## Current priorities
 
-1. **Everyday gallery and Jude use.** Time a signed-in Windows Edge gallery
-   load. Verify the physical microphone workflow with a date search, a
-   video-only follow-up and a numbered result on a later page.
+1. **Everyday gallery and Jude use.** Compare signed-in Windows Edge timing
+   with the [local preview measurements](PROJECT_STATUS.md). Follow the
+   [Jude guide](JUDE_ASSISTANT.md) on a family device. Keep the date on a
+   video-only follow-up, skip a spoken reply, open a numbered result on page
+   two and close it to return to the same reply.
 2. **Search to story.** Use the Chapter 12 chooser in a signed-in browser,
    preserve cross-page source order and verify private save and reopen.
 3. **Household relevance and grouping.** Review real bilingual queries,

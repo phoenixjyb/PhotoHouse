@@ -10,7 +10,7 @@ const artifacts=process.env.PH_BROWSER_ARTIFACTS||fs.mkdtempSync(path.join(os.tm
 fs.mkdirSync(artifacts,{recursive:true,mode:0o700});fs.chmodSync(artifacts,0o700);console.log('ARTIFACTS_DIR '+artifacts);
 const bridge=spawn(process.env.PH_BROWSER_PYTHON||path.join(root,'../.venv/bin/python'),
   [path.join(__dirname,'assistant_workspace_browser_bridge.py')],{cwd:root,stdio:['pipe','pipe','pipe']});
-let serial=0,readyResolve,readyReject,omitNextThread=null,denyNextCapabilities=false,changeNextAccount=null,holdNextCapabilities=null,holdNextThreadRead=null,failNextThreadRead=false,threadReadFailureStatus=500,holdNextTurn=null;
+let serial=0,readyResolve,readyReject,omitNextThread=null,denyNextCapabilities=false,changeNextAccount=null,changeNavigationAccount=false,holdNextCapabilities=null,holdNextThreadRead=null,failNextThreadRead=false,threadReadFailureStatus=500,holdNextTurn=null;
 const pendingRpc=new Map(),requests=[],pageErrors=[],blockedOrigins=[],gates=new Set();
 const ready=new Promise((resolve,reject)=>{readyResolve=resolve;readyReject=reject;});
 bridge.stderr.on('data',chunk=>process.stderr.write(chunk));
@@ -26,7 +26,7 @@ let browser,context,page;
   await ready;
   browser=await chromium.launch({headless:true,...(process.env.PH_BROWSER_EXECUTABLE?{executablePath:process.env.PH_BROWSER_EXECUTABLE}:{}),
     args:['--disable-background-networking','--disable-component-update','--no-first-run','--host-resolver-rules=MAP * ~NOTFOUND']});
-  context=await browser.newContext({viewport:{width:1280,height:900},serviceWorkers:'block'});context.setDefaultTimeout(15000);
+  context=await browser.newContext({viewport:{width:1280,height:900},hasTouch:true,serviceWorkers:'block'});context.setDefaultTimeout(15000);
   await context.addInitScript(()=>{
     window.__phSpeechCalls=0;window.__phMediaOpenCalls=0;window.__phGetUserMediaCalls=0;
     try{Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{speak(){window.__phSpeechCalls++;},cancel(){},get speaking(){return false;}}});}catch{}
@@ -39,6 +39,9 @@ let browser,context,page;
     const entry={method:request.method(),path:url.pathname+url.search,headers:await request.allHeaders(),body:request.postData()||''};requests.push(entry);
     const headers={...entry.headers};delete headers['content-length'];if(!headers['sec-fetch-site'])headers['sec-fetch-site']='same-origin';
     const response=await rpc({method:entry.method,path:entry.path,headers,body:(request.postDataBuffer()||Buffer.alloc(0)).toString('base64')});entry.status=response.status;
+    if(url.pathname==='/auth/session'&&changeNavigationAccount&&entry.headers['x-photohouse-session-view']==='navigation'){
+      changeNavigationAccount=false;changeNextAccount='+12025550103';
+    }
     if(entry.method==='GET'&&url.pathname==='/auth/session'&&changeNextAccount){
       const account=changeNextAccount;changeNextAccount=null;const value=body(response);value.account_id=account;value.phone_login=account;
       const altered=jsonResponse(response,response.status,value);await route.fulfill({status:altered.status,headers:altered.headers,body:Buffer.from(altered.body,'base64')});return;
@@ -83,6 +86,33 @@ let browser,context,page;
   };
   await page.locator('#assistant-private-new').click();await page.waitForFunction(()=>!!document.getElementById('assistant-private-select')?.value);
   const threadId=await page.locator('#assistant-private-select').inputValue();await turn('找照片',0);await turn('找最近的照片',1);
+  const hidePage=hidden=>page.evaluate(hidden=>{
+    Object.defineProperty(document,'hidden',{configurable:true,value:hidden});
+    document.dispatchEvent(new Event('visibilitychange'));
+  },hidden);
+  const composer=page.locator('#assistant-text'),resume=page.locator('#assistant-private-continue-latest');
+  const temporary='只看那个月的视频';
+  await composer.fill(temporary);
+  const beforeAway=threads().length,priorGets=detailGets(threadId).length;
+  await hidePage(true);
+  assert.equal(await composer.inputValue(),'','hide the authenticated draft immediately');
+  assert.equal(await page.locator('#assistant-turn-trail-list > li').count(),0,'no prior private chat remains visible');
+  assert.equal(await page.evaluate(value=>[...Object.values(localStorage),...Object.values(sessionStorage)]
+    .some(item=>item.includes(value)),temporary),false);
+  await hidePage(false);
+  await page.locator('#grid .asset').first().waitFor();
+  await openAssistantPanel();await resume.waitFor({state:'visible'});
+  assert.equal(await composer.inputValue(),'','a fresh gallery does not reveal the question');
+  assert.equal(detailGets(threadId).length,priorGets,'no automatic private history read');
+  assert.match(await resume.innerText(),/草稿|draft/i);
+  assert.match(await page.locator('#assistant-private-welcome p').innerText(),/15/);
+  assert.equal(await page.locator('#assistant-prompts').isVisible(),false,'generic suggestions stay hidden during resume');
+  await resume.click();
+  await page.waitForFunction(value=>document.getElementById('assistant-text').value===value,temporary);
+  assert.equal(await page.locator('#assistant-private-select').inputValue(),threadId);
+  assert.equal(detailGets(threadId).length,priorGets+1);
+  assert.equal(threads().length,beforeAway,'resuming a draft never submits it');
+  console.log('PASS A brief app switch keeps a private draft in memory until the same conversation is explicitly reopened');
   await page.locator('#assistant-text').fill('保留这个未发送草稿');
   const beforeLocale={turns:threads().length,details:detailGets(threadId).length,speech:await page.evaluate(()=>window.__phSpeechCalls),media:await page.evaluate(()=>window.__phMediaOpenCalls),asr:requests.filter(item=>item.path==='/assistant/v1/transcribe').length};
   const initialSourceLang=await page.evaluate(()=>document.documentElement.lang);await page.locator('#language').click();await page.waitForFunction(source=>document.documentElement.lang!==source,initialSourceLang);
@@ -148,7 +178,13 @@ let browser,context,page;
   assert.equal(detailGets(deniedThread).length,0,'a denied capability refresh never reads the prior thread');
   console.log('PASS a fresh base capability denial returns to sign-in and clears private resume state');
 
-  await closeWorkspace();await page.reload();await page.locator('#grid .asset').first().waitFor();await openAssistantPanel();
+  const recovered=requests.length;
+  await page.locator('#phone').fill('+1 (202) 555-0102');
+  await page.locator('#password').fill('Synthetic family passphrase!');
+  await page.locator('#auth-submit').click();
+  await page.locator('#grid .asset').first().waitFor();
+  assert.equal(requests.slice(recovered).filter(row=>row.method==='POST'&&row.path==='/auth/login').length,0);
+  await openAssistantPanel();
   // A turn already in progress is never turned into a locale resume intent.
   await page.locator('#assistant-private-new').click();await page.waitForFunction(()=>!!document.getElementById('assistant-private-select')?.value);
   const pendingThread=await page.locator('#assistant-private-select').inputValue(),pending=gate();holdNextTurn=pending;
@@ -215,6 +251,19 @@ let browser,context,page;
 
   await openAssistantPanel();await page.locator('#assistant-private-new').click();await page.waitForFunction(()=>!!document.getElementById('assistant-private-select')?.value);
   const accountThread=await page.locator('#assistant-private-select').inputValue();await turn('查找照片',0);
+  await composer.fill('for the current result only');
+  await hidePage(true);
+  assert.equal(await composer.inputValue(),'');
+  await hidePage(false);
+  await page.locator('#grid .asset').first().waitFor();
+  await openAssistantPanel();await resume.waitFor({state:'visible'});
+  assert.match(await resume.innerText(),/草稿|draft/i);
+  const changed=await rpc({command:'append-private-history',thread_id:accountThread});
+  assert.equal(changed.revision,2);
+  await resume.click();
+  await page.waitForFunction(()=>document.getElementById('assistant-turn-trail-list').children.length===2);
+  assert.equal(await composer.inputValue(),'','a changed revision must not acquire the old question');
+  console.log('PASS A newer reply on another device prevents draft restoration during an app switch');
   await closeWorkspace();await page.locator('#assistant-text').fill('account scoped draft');
   const accountDetailCount=detailGets(accountThread).length;changeNextAccount='alternate-synthetic-account';
   const accountSourceLang=await page.evaluate(()=>document.documentElement.lang);await page.locator('#language').click();await page.waitForFunction(source=>document.documentElement.lang!==source,accountSourceLang);
@@ -222,6 +271,103 @@ let browser,context,page;
   assert.equal(detailGets(accountThread).length,accountDetailCount,'a changed account never reads the old account thread');
   assert.equal(await page.locator('#assistant-text').inputValue(),'','an account change discards the old account draft');
   console.log('PASS changed account identity discards the old thread and draft');
+  await page.reload();await page.locator('#grid .asset').first().waitFor();await openAssistantPanel();
+  await page.locator('#assistant-private-new').click();
+  await page.waitForFunction(()=>!!document.getElementById('assistant-private-select')?.value);
+  await turn('查找照片',0);
+  const beforeExpiry=await page.locator('#assistant-private-select').inputValue();
+  await composer.fill('Any videos?');
+  assert.equal((await rpc({command:'expire-member-session'})).ok,true);
+  const posted=threads().length;
+  await page.locator('#assistant-send').click();
+  await page.locator('#auth').waitFor({state:'visible'});
+  assert.equal(threads().length,posted+1);
+  assert.equal(threads().at(-1).status,401);
+  assert.match(await page.locator('#auth-session-note').innerText(),/sign in again|重新登录/i);
+  assert.equal(await page.locator('#status').textContent(),'');
+  assert.equal(await page.locator('#auth-feedback').textContent(),'');
+  assert.equal(await composer.inputValue(),'');
+  assert.equal(await page.locator('#assistant-turn-trail-list > li').count(),0);
+  assert.equal(await page.locator('#assistant-private-select').inputValue(),'');
+  const restart=requests.length;
+  await page.locator('#phone').fill('+12025550102');await page.locator('#password').fill('Synthetic family passphrase!');
+  const login=page.waitForResponse(reply=>new URL(reply.url()).pathname==='/auth/login');
+  await page.locator('#auth-submit').click();
+  assert.equal((await login).status(),200,'a stale cookie must not block the first correct login');
+  await page.locator('#grid .asset').first().waitFor();
+  const signIn=requests.slice(restart).filter(item=>item.path==='/auth/session'||item.path==='/auth/login');
+  assert.deepEqual(signIn.slice(0,3).map(item=>[item.path,item.status]),[
+    ['/auth/session',401],['/auth/login',200],['/auth/session',200]]);
+  assert.equal(signIn.filter(item=>item.path==='/auth/login').length,1);
+  assert.equal(threads().length,posted+1,'sign-in never replays the failed turn');
+  await openAssistantPanel();
+  assert.equal(await composer.inputValue(),'');
+  assert.equal(await page.locator('#assistant-private-select').inputValue(),'');
+  console.log('PASS an expired Jude session clears the stale cookie before one explicit sign-in and never replays the turn');
+  const expiredThread=page.locator('#assistant-private-select'),editSaved=page.locator('#assistant-edit-saved');
+  if(!await expiredThread.isVisible())await page.locator('#assistant-private-management-toggle').click();
+  await expiredThread.selectOption(beforeExpiry);
+  await editSaved.waitFor({state:'visible'});
+  await page.setViewportSize({width:670,height:320});
+  await editSaved.scrollIntoViewIfNeeded();
+  assert.equal(await page.locator('#assistant-send-shortcut').isVisible(),true,'touch devices need the restart guidance');
+  const summary=page.locator('#assistant-private-current-summary');
+  assert((await summary.boundingBox()).width>210,'the summary has its own row beside the landscape composer');
+  assert.doesNotMatch(await summary.innerText(),/\b1 exchanges\b/);
+  assert((await editSaved.boundingBox()).height>=44);
+  assert.equal(await page.locator('#assistant-results .assistant-result').count(),0);
+  assert.equal(await page.locator('#assistant-send').isVisible(),false);
+  assert.equal(await page.locator('#assistant-send').isDisabled(),true);
+  assert.equal(await page.locator('#assistant-voice-start').isDisabled(),true);
+  assert.equal(await composer.getAttribute('aria-keyshortcuts'),null);
+  await composer.fill('A new thought');
+  await composer.press('Control+Enter');
+  assert.equal(await editSaved.isVisible(),false,'editing must not replace another draft');
+  assert.equal(await composer.inputValue(),'A new thought');
+  await composer.clear();await editSaved.click();
+  await page.waitForFunction(previous=>{
+    const id=document.getElementById('assistant-private-select').value;
+    return id&&id!==previous&&!document.getElementById('assistant-send').disabled;
+  },beforeExpiry);
+  assert.equal(await composer.inputValue(),'查找照片');
+  assert.equal(threads().length,posted+1,'copying a question never submits it');
+  assert.equal(await editSaved.isVisible(),false);
+  await turn('查找照片',0);
+  assert.equal(threads().at(-1).status,200);
+  console.log('PASS a saved question with unavailable results can be edited and sent explicitly in a fresh conversation');
+  // A temporary session outage can leave a valid HttpOnly cookie behind.
+  await page.route('**/auth/session',route=>route.fulfill({status:503,body:'{}'}),{times:1});
+  await page.reload();await page.locator('#auth').waitFor({state:'visible'});
+  const switchStart=requests.length,otherSession=page.locator('#auth-sign-out-session');
+  // A second tab may change the cookie after the initial matching probe.
+  changeNavigationAccount=true;
+  for(const mode of ['matching-probe','login','register']){
+    await page.locator(mode==='register'?'#register-tab':'#login-tab').click();
+    await page.locator('#phone').fill(mode==='login'?'+12025550103':'+12025550102');
+    if(mode==='register'){
+      await page.locator('#name').fill('New member');
+      await page.locator('#code').fill('00000000-00000000-00000000-00000000');
+    }
+    await page.locator('#password').fill('Synthetic family passphrase!');
+    const rechecked=page.waitForResponse(reply=>new URL(reply.url()).pathname==='/auth/session');
+    await page.locator('#auth-submit').click();
+    assert.equal((await rechecked).status(),200);
+    await page.waitForFunction(()=>!document.getElementById('auth-submit').disabled);
+    await otherSession.waitFor({state:'visible',timeout:3000});
+    assert.equal(await page.locator('#library').isVisible(),false);
+    assert.equal(await page.locator('#password').inputValue(),'');
+    assert.equal(await page.locator('#account-label').textContent(),'');
+  }
+  assert.deepEqual(requests.slice(switchStart).map(row=>row.path),Array(4).fill('/auth/session'));
+  await page.locator('.auth-card').screenshot({path:path.join(artifacts,'existing-session.png')});
+  await otherSession.click();
+  await otherSession.waitFor({state:'hidden'});
+  const logout=requests.slice(switchStart).filter(row=>row.method==='POST');
+  assert.deepEqual(logout.map(row=>row.path),['/auth/logout']);
+  assert.equal(logout[0].status,200);
+  assert.equal(await page.locator('#name').inputValue(),'New member');
+  assert.equal(await page.locator('#code').inputValue(),'00000000-00000000-00000000-00000000');
+  console.log('PASS sign-in recovery never opens another account or replaces registration, and only signs out on request');
   assert.deepEqual(pageErrors,[]);assert.deepEqual(blockedOrigins,[]);
   fs.writeFileSync(path.join(artifacts,'result.json'),JSON.stringify({requests:requests.length,pageErrors,blockedOrigins},null,2),{mode:0o600});
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(async()=>{

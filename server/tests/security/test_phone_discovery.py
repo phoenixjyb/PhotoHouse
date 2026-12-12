@@ -50,6 +50,26 @@ class PhoneDiscoveryTests(unittest.TestCase):
             self.assertNotIn(forbidden,d.packed((result,assets)).decode())
         with self.assertRaises(AccessDenied):self.access.require(TOKEN,'family-a','media.original.read')
 
+    def test_filter_menu_uses_same_checked_catalogue_without_building_cards(self):
+        class FullReader(d.DiscoveryReads):
+            pass
+
+        full = FullReader(self.access, self.provider, self.budget)
+        with patch.object(d, '_asset_projection', wraps=d._asset_projection) as project:
+            for facet in ('people', 'locations', 'tags'):
+                with self.subTest(facet=facet):
+                    options = dict(facet=facet, page_size=1)
+                    expected = full.facets(TOKEN, 'family-a', **options)
+                    self.assertEqual(project.call_count, expected['catalog_assets'])
+                    project.reset_mock()
+                    self.assertEqual(self.facets(**options), expected)
+                    project.assert_not_called()
+            self.search(binding=expected['binding'])
+            self.assertEqual(project.call_count, expected['catalog_assets'])
+        self.update("UPDATE assets SET mime='video/mp4' WHERE id=101")
+        with self.assertRaises(d.DiscoveryChanged):
+            self.facets(facet='locations')
+
     def test_missing_and_all_invalid_access_denied_before_provider_and_source(self):
         trace=[];self.db.set_trace_callback(trace.append)
         with patch.object(self.provider,'get',side_effect=AssertionError('Metadata read before policy')):

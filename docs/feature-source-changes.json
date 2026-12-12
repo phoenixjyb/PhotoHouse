@@ -41078,6 +41078,1735 @@
       "runtime_changed": false,
       "authorization_changed": false,
       "notes": "Await the existing base-capability 403 revocation and sign-in transition before checking cleared private thread, draft and history. Assert hidden library and closed modal rather than racing a navigation click after denial. Preserve fresh-authorized locale resume and optional-probe policy."
+    },
+    {
+      "feature": "bilingual-jude-continuity-and-gallery-reads",
+      "source_commit": "fa59a1cb804aa6c61987bdf4bfd04f0e874b8e0c",
+      "imported_source_commit": "dd5d2b24e54f6f91222fe4906fcf3dcf02b86576",
+      "files": [
+        {
+          "path": "docs/ROADMAP.md",
+          "before_sha256": "ba6e20f9c279f4b66b3b58558251a4747af028dba97eaae2b88c7f90fde63db8",
+          "sha256": "df7f94ac9a3927e22ed7f0dd833ea0bef81b70a44468b5742dd4a265a28f89a1"
+        },
+        {
+          "path": "docs/product-roadmap/data.js",
+          "before_sha256": "1e750e3e6dcf6698f43f74270adb2aad653c157457c9f37954e7e9b44bda043d",
+          "sha256": "681f97b91cc4d01543a3601bd75f42bb6eb22e3e30e14053709e35e27aaf08ff"
+        },
+        {
+          "path": "docs/product-roadmap/roadmap.md",
+          "before_sha256": "d32549fcac0fdd1398a78128e57d4a568feb3ebbf6ae4b06679b459721d455cd",
+          "sha256": "1bb4853108d369bcb3c1ed3577cbca49117a0c6e634e1772ed2f032546d1eb3d"
+        },
+        {
+          "path": "server/backend/app/access/assistant.py",
+          "before_sha256": "50b02198baad334073677741bfaef4773426e6d8f93c6c7421a4fcfc4d109698",
+          "sha256": "acdeeaf7ccde6545bedf21674d219c6f98596f0909c915b4dc634c255a00cd0d"
+        },
+        {
+          "path": "server/backend/app/access/assistant_search.py",
+          "before_sha256": "4f7b8d8f55ec743d80179cc0fc6aecbf65259540013351add3100ec9ae12add9",
+          "sha256": "ece7b3f1c53607c37f842c39b83d26250772de3c4ab4a410a5291a9ac55d1467"
+        },
+        {
+          "path": "server/backend/app/access/library_photo_stacks.py",
+          "before_sha256": "7c745ac20d1ece4465b0cba38962febf3adee87ae02b27389761f99030f769a2",
+          "sha256": "daa238af4071a647eabb35c16b080588b54865d90159278ade38b2e9487be5c2"
+        },
+        {
+          "path": "server/backend/app/access/search_refinement.py",
+          "before_sha256": "56bad648e0b81c7338893b9007d85a5a6dfc046c1f4d0d2c4a61e9962ea271f8",
+          "sha256": "ecec812dd6549b070de3565cef0ffee5c0b8818ffcc8bfe1f4f4203e2b90ae06"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "bcde195093da0f5f0572e161d25fee8883f45e96fb6fe150aacf283f7dd7e2ab",
+          "sha256": "1047bea4b8ed4801794aa6b548cceea19d9d12d75af471d5ab470699f1a3a196"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "3cc17c6edc49eb270e4ab15e37810fd27dbe84cbb59de0a5c55dc2c8f40d1d6c",
+          "sha256": "f28c7499dd3ff896227457e400a183a9de0f7cc7543c2a06929b7eba4d2d42a4"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_search.py",
+          "before_sha256": "65e27aa8842de6e32a02c7449d7b75738a4ac9f788255083a1fcbeebd7b7915c",
+          "sha256": "da725cbd8a8fae175c4b736ee34257beb8315c799887e1101f9e4f48cb309ad0"
+        },
+        {
+          "path": "server/tests/security/test_assistant_voice_session_browser.cjs",
+          "before_sha256": "513ae9e2aeada6e2b40b299d8a51cb57b41e82c874433e937f36d38f13f33001",
+          "sha256": "f42c16ff83cf370521a5f9b83e674094c324787ebda69d9c2e2c36394f54c142"
+        },
+        {
+          "path": "server/tests/security/test_library_photo_stacks.py",
+          "before_sha256": "b6cf96f2b7992834f65c2f7b47d89b6422816535885762ae61556b0740377ff9",
+          "sha256": "7d4b5c40e49126a44b4bd21c563480a000a13e1aef2d2cc9c12c74f4b2f400a7"
+        },
+        {
+          "path": "server/tests/security/test_search_refinement.py",
+          "before_sha256": "6371425ef437177ee4057904cf2244ec352e14867a0d081fc327ea2bcd072240",
+          "sha256": "72cf7d323601b29682f526952e1378578961402db2ddd1f4e709ac6a58b93b89"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Preserve capture dates on explicit media follow-ups. Let foreground voice users skip a reply and continue under the same conversation consent. Defer group provenance lookups to scoped saved group members and avoid sorting structured search matches twice. Keep membership, source checks and the existing response contracts."
+    },
+    {
+      "feature": "jude-thumbnail-navigation-and-bounded-search-scan",
+      "source_commit": "c987d96ce0ec3bf8cdb36e04f484a844f499cb36",
+      "imported_source_commit": "5db4a633ae8a5a7de0161ec9d789c00a7c13c598",
+      "files": [
+        {
+          "path": "server/backend/app/access/assistant_query_plan.py",
+          "before_sha256": "4d85a050fa5df3089bd9c6a51d2bbeaafc4213b483f0699898c8f90120df6589",
+          "sha256": "79324ce8ce720c15babb55d24bc25e296fa801ce4e1c4c828dcdf8982c093d09"
+        },
+        {
+          "path": "server/backend/app/access/discovery.py",
+          "before_sha256": "a9ed13c932eb49746c2f35e7223b9e767b62eab2ff6cbf0c106ff75f636e2fbd",
+          "sha256": "db58e9751564052c420d752893709ea6010f9cb8f54e63e0eac50c73e43c4080"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "1047bea4b8ed4801794aa6b548cceea19d9d12d75af471d5ab470699f1a3a196",
+          "sha256": "2e36bf4d27893ffd02b18fec26adac3ac08285770b10adeee0b0c5008ee34fb9"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "f28c7499dd3ff896227457e400a183a9de0f7cc7543c2a06929b7eba4d2d42a4",
+          "sha256": "5b47887d2099ff4294d893edd768be4ae3135e1b95d7bec33bcb014da62efe71"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_search.py",
+          "before_sha256": "da725cbd8a8fae175c4b736ee34257beb8315c799887e1101f9e4f48cb309ad0",
+          "sha256": "1574aa6ca2b808fcde8ab2d97ba4b04f6ac315efd9cd5516f937657bf622412b"
+        },
+        {
+          "path": "server/tests/security/test_assistant_query_plan.py",
+          "before_sha256": "81a82e56c49e33b9ade9ec44928c74cef0125aae2fd6cf3275e32dcefb68685b",
+          "sha256": "86620c398643dea5d47b59b060f725bac8a5172ef489000cfcafb63af81dd0ce"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "9ccffae6ddb5bacc954326bf0bb0abb36367debfbed61768295d2e4eef9590d8",
+          "sha256": "4b6d01143294cab2affd6a0ae510a251c253ad3df87737f3081c47fb815291dd"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Make thumbnail arrows follow real overflow and scroll position. Accept short explicit bilingual media follow-ups. Reuse the ascending catalog order and check each bounded row before serialization while preserving source authorization, budget and result behavior."
+    },
+    {
+      "feature": "jude-spoken-return-from-paged-results",
+      "source_commit": "fb810e1d68f2330d307cb367b83be9eadb2e3fb4",
+      "base_commit": "69b081df131ff3b64646858faf9bbe8bff3cfa4c",
+      "files": [
+        {
+          "path": "docs/product-roadmap/data.js",
+          "before_sha256": "681f97b91cc4d01543a3601bd75f42bb6eb22e3e30e14053709e35e27aaf08ff",
+          "sha256": "9867ad8e3683335d74b1a65127919f2a094680ac8b504e7077b324b8dc09fa09"
+        },
+        {
+          "path": "docs/product-roadmap/roadmap.md",
+          "before_sha256": "1bb4853108d369bcb3c1ed3577cbca49117a0c6e634e1772ed2f032546d1eb3d",
+          "sha256": "874201f3388091da406693bca05480b6bf2113dc68c1e8fc929cb007b9d352fd"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "2e36bf4d27893ffd02b18fec26adac3ac08285770b10adeee0b0c5008ee34fb9",
+          "sha256": "caf2d0bf74d648f74526d18c4a9284a7de78577f1d180ccb6a5fd65bc5976090"
+        },
+        {
+          "path": "server/backend/app/ui/access/voice-session-control.js",
+          "before_sha256": "265a002401f5ceb74bd8ca3b0a8857f2b253698098358a9ad9f6d3628e48a724",
+          "sha256": "9d0ddc7c2ce8fc9128a9e22d1995fd35751ab0e696f212fbead669408cfc0164"
+        },
+        {
+          "path": "server/tests/security/test_assistant_voice_session_browser.cjs",
+          "before_sha256": "f42c16ff83cf370521a5f9b83e674094c324787ebda69d9c2e2c36394f54c142",
+          "sha256": "6cc91f6c0743c5167f81c65897c209ec5e7f2c0ec859010debff9223e171dc79"
+        },
+        {
+          "path": "server/tests/ui/voice-session-control.test.mjs",
+          "before_sha256": "bcf733c774aab5ed8c1067f527ef603f6e505f391fc545bbcb07b6a6e2a5d251",
+          "sha256": "01272eec69e6987f5495152760cfb1723af501783dc36839e4a4181a6b1b2c8d"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Allow a foreground bilingual voice command to return from authorized paged results to the same conversation. Revalidate the existing result and respect Pause while the read is pending."
+    },
+    {
+      "feature": "jude-bilingual-media-expansion",
+      "source_commit": "b44601d70bdbafdea6cdfbe4ddbc235fa58fbd95",
+      "base_commit": "932896cecf715dc34e9f8073b7d3a5188a520f87",
+      "files": [
+        {
+          "path": "docs/product-roadmap/data.js",
+          "before_sha256": "9867ad8e3683335d74b1a65127919f2a094680ac8b504e7077b324b8dc09fa09",
+          "sha256": "ceba686eda7a90de9327af81d4931b1be6894f2456c205d226beeabb60c0e283"
+        },
+        {
+          "path": "docs/product-roadmap/roadmap.md",
+          "before_sha256": "874201f3388091da406693bca05480b6bf2113dc68c1e8fc929cb007b9d352fd",
+          "sha256": "58881ed14a780423440b174ce79d5b9941191099dcae11d8c1f3ae6e5416365e"
+        },
+        {
+          "path": "server/backend/app/access/search_refinement.py",
+          "before_sha256": "ecec812dd6549b070de3565cef0ffee5c0b8818ffcc8bfe1f4f4203e2b90ae06",
+          "sha256": "211c2b18546033fabdc12a5b47fdcc125ab94f04b72c591ddfd7505ef637206f"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_search.py",
+          "before_sha256": "1574aa6ca2b808fcde8ab2d97ba4b04f6ac315efd9cd5516f937657bf622412b",
+          "sha256": "4ebd51432cd5362fb888250d8afeea2f19829619f78cbd373fef640549352028"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Recognize exact bilingual media follow-ups while preserving current date and remaining filters and refusing alias collisions and unbound expansion."
+    },
+    {
+      "feature": "bundle-signed-in-gallery-navigation",
+      "source_commit": "554432fa7c4383c34dd22df9376523b46c7de365",
+      "base_commit": "ea4e723873cd6380e103bf6af3c4eb31bacf416b",
+      "files": [
+        {
+          "path": "docs/product-roadmap/data.js",
+          "before_sha256": "ceba686eda7a90de9327af81d4931b1be6894f2456c205d226beeabb60c0e283",
+          "sha256": "3e174415bedbcc55f9fb3c109d8c933d4cc95f16e62c87390f36d1fe4a02a1ad"
+        },
+        {
+          "path": "docs/product-roadmap/roadmap.md",
+          "before_sha256": "58881ed14a780423440b174ce79d5b9941191099dcae11d8c1f3ae6e5416365e",
+          "sha256": "b892e9a74207427538fcb6c2a75751b7ad208fcc7801a249c03780ccdfd138e4"
+        },
+        {
+          "path": "server/backend/app/access/transport.py",
+          "before_sha256": "71a646885091c98f0e292ede764d0f2f5f888ff35901c1b2c2518372316c5e49",
+          "sha256": "b9634e890d723f9ab62040ebc93c065cb0391fcfbd40f936c0326549b8529cb4"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "caf2d0bf74d648f74526d18c4a9284a7de78577f1d180ccb6a5fd65bc5976090",
+          "sha256": "7036cb8a77cd8f8095d773092e349d09454251c63088fe14b6d71883a16ad81d"
+        },
+        {
+          "path": "server/tests/security/test_library_organization.py",
+          "before_sha256": "8e97033b316ec933c524d8dec149a4016fd2edf35d2e8bbc6a5a32846b1fc9ab",
+          "sha256": "670b4dc0bae84fc30e668bfc3c0b5f8643961f937ce35386d67bc2a1d71a5ccd"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Include the same scoped, count-free navigation catalogue in the opt-in web session response and retain the separate request on older servers."
+    },
+    {
+      "feature": "jude-structured-page-and-text-projection",
+      "source_commit": "e9f3261995dbb526b61138391ec98cd3cb68c8c8",
+      "base_commit": "dee451daa1bd1f53cd2e931e72185aad4da46e84",
+      "files": [
+        {
+          "path": "server/backend/app/access/assistant_search.py",
+          "before_sha256": "ece7b3f1c53607c37f842c39b83d26250772de3c4ab4a410a5291a9ac55d1467",
+          "sha256": "e30807557c77dd21af8472bac33bc8aadd50d84b0a521eac04c9c2a04dbaa36f"
+        },
+        {
+          "path": "server/backend/app/access/discovery.py",
+          "before_sha256": "db58e9751564052c420d752893709ea6010f9cb8f54e63e0eac50c73e43c4080",
+          "sha256": "f156e186b8b8f9dcf065601d3ea720092cebed9df8ebb22bf2558570a77fc334"
+        },
+        {
+          "path": "server/tests/security/test_discovery_index_document.py",
+          "before_sha256": "9a4f3fe623dfd2db05257fd64e753ef23349113d8b5867731731138411908059",
+          "sha256": "0b3c70b07362b944ff638df4dd818cd467b9c031c9aa48d15bafde68ab4d42e5"
+        },
+        {
+          "path": "server/tests/security/test_search_turn_projection.py",
+          "before_sha256": "ebc3e4c9b0436f8ffa6a50d494f1c2b63879490c153102cbcdc19c8e0206fa92",
+          "sha256": "b6a8b0cd6c4b038aa969efc17e1a676353429c2643a00c3dd532b55007a9bd30"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Validate canonical IDs in a single pass, count structured matches without building off-page cards, and derive lexical evidence only when required after full authorization and current source checks."
+    },
+    {
+      "feature": "jude-adjacent-month-followups",
+      "source_commit": "37acfed0155d814a9df318f66919020c7ba8e477",
+      "base_commit": "8568a860528f78e91bfd65ee5a5a1d5a28d4fe78",
+      "files": [
+        {
+          "path": "server/backend/app/access/assistant.py",
+          "before_sha256": "acdeeaf7ccde6545bedf21674d219c6f98596f0909c915b4dc634c255a00cd0d",
+          "sha256": "3c65106bf5979566405f45d0dbb9fcb58aeae7229ebf19143e001d8ae3fee11c"
+        },
+        {
+          "path": "server/backend/app/access/search_intent.py",
+          "before_sha256": "5c348a950af0d4ebf2b31efb3de0115475a1c0dd6c26c81a340e7efbd38ecc48",
+          "sha256": "e8a41987fe2746fc276542a140fb8d755b0caacce39237d7e6534cabd870f5d4"
+        },
+        {
+          "path": "server/backend/app/access/search_refinement.py",
+          "before_sha256": "211c2b18546033fabdc12a5b47fdcc125ab94f04b72c591ddfd7505ef637206f",
+          "sha256": "f018f42542ab6dc610334ce84aecf775421b43b5175758943ea14e085715454e"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_search.py",
+          "before_sha256": "4ebd51432cd5362fb888250d8afeea2f19829619f78cbd373fef640549352028",
+          "sha256": "da586bb2eb16f9c46e1b29128c4b22ef96fe53f74c778161101410d6e35d9f51"
+        },
+        {
+          "path": "server/tests/security/test_search_refinement.py",
+          "before_sha256": "72cf7d323601b29682f526952e1378578961402db2ddd1f4e709ac6a58b93b89",
+          "sha256": "e1c184311a8ee716e683a4b84cb6a28f40a9dccab45f0d94a18bb7337e8053a9"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Use the current full capture month for explicit adjacent-month requests in English and Chinese. Preserve all other restrictions and clarify on ambiguity or unsafe scene masking."
+    },
+    {
+      "feature": "jude-gallery-voice-controls",
+      "source_commit": "63462018bcadc5d13cdb79eb8ba144e36372bd49",
+      "base_commit": "22db4f635ed8166eb72c2826f30735b6cc990bcf",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "7036cb8a77cd8f8095d773092e349d09454251c63088fe14b6d71883a16ad81d",
+          "sha256": "bcc74c113c8dab788615c0d81ee0cb68b08e1c9e1d66b8df782188676b950942"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "5b47887d2099ff4294d893edd768be4ae3135e1b95d7bec33bcb014da62efe71",
+          "sha256": "d3852e51c957cc7f7983d5b581427cf8f1e7f54fdaa2e6c33915b734555ac86e"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "595cc7f0f3d2c3a628c9a4a7589cfc012a2b4021da7d0c7615b3b36af19e6614",
+          "sha256": "34e0ba4ce7e523fb1cc5d6ba9cdaf9a9f5da6c79a34beb2de0c05ec20309e416"
+        },
+        {
+          "path": "server/tests/security/test_assistant_voice_session_browser.cjs",
+          "before_sha256": "6cc91f6c0743c5167f81c65897c209ec5e7f2c0ec859010debff9223e171dc79",
+          "sha256": "53aa5d5437669075e6b8f764ca64cc46078737d0e59ef3881acf62853c2d20cb"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Keep voice controls in view while browsing, indicate preserved drafts and release the microphone on collapse or a covering dialog. Exercise pointer, keyboard, permission and enlarged-text transitions with generated browser fixtures."
+    },
+    {
+      "feature": "jude-gallery-current-thumbnails",
+      "source_commit": "96d20a205df0b83ac85e09a35961480ad106b36c",
+      "base_commit": "d2a56459a973810bd7ec894019919aa0e3875c8d",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "bcc74c113c8dab788615c0d81ee0cb68b08e1c9e1d66b8df782188676b950942",
+          "sha256": "9a2031033a300a30f1bcc59e47bf6302272f2347c7172bf369dbb378590c69b5"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "d3852e51c957cc7f7983d5b581427cf8f1e7f54fdaa2e6c33915b734555ac86e",
+          "sha256": "ff36d6fdf915828b1108bda05ac12f9b7dc686bd0c4b0f694adaa9561869a001"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "34e0ba4ce7e523fb1cc5d6ba9cdaf9a9f5da6c79a34beb2de0c05ec20309e416",
+          "sha256": "3bd8ef7282ad45514ff5ec0646bdd75689daade521ebee7c09b9c76b186d3ef2"
+        },
+        {
+          "path": "server/tests/security/test_assistant_voice_session_browser.cjs",
+          "before_sha256": "53aa5d5437669075e6b8f764ca64cc46078737d0e59ef3881acf62853c2d20cb",
+          "sha256": "6c5d63a6022b26771847bd9c2b70af241877f071280615a62916cb0c2a407944"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Reveal the current protected thumbnail set from inline voice or text, keeping the existing page and session. Keep the numbered open action readable when a thumbnail is unavailable. Cover both languages, keyboard use, legacy and private replies and page two."
+    },
+    {
+      "feature": "jude-voice-read-result-pages",
+      "source_commit": "ef928cf7f9cc31a32e0fce1fc238146839f720ab",
+      "base_commit": "05f8d45ee690f6acbc89d4c214536877592be86a",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "9a2031033a300a30f1bcc59e47bf6302272f2347c7172bf369dbb378590c69b5",
+          "sha256": "5ee2627f562ea69e256691d9fd5a1d27f3a2f1614dfcfb1d785cddf70cf91035"
+        },
+        {
+          "path": "server/backend/app/ui/access/voice-session-control.js",
+          "before_sha256": "9d0ddc7c2ce8fc9128a9e22d1995fd35751ab0e696f212fbead669408cfc0164",
+          "sha256": "beca5e16ec476f610e3e6e837955c5bfd8ffade92617a0b3a3d039140ce72549"
+        },
+        {
+          "path": "server/tests/security/test_assistant_voice_session_browser.cjs",
+          "before_sha256": "6c5d63a6022b26771847bd9c2b70af241877f071280615a62916cb0c2a407944",
+          "sha256": "4b73c38caa99ee643df39aec44a3958b7eab8df654193193017ff5b0036bd677"
+        },
+        {
+          "path": "server/tests/ui/voice-session-control.test.mjs",
+          "before_sha256": "01272eec69e6987f5495152760cfb1723af501783dc36839e4a4181a6b1b2c8d",
+          "sha256": "035b8cf6e7bd13416da0ceb923de2f0069e04e483154a7e941f5d861a9915c38"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "English and Chinese spoken paging uses the protected result reader and verifies the current thread, revision, page and session before listening again. Keep page edges, pending reads, Pause and ordinary search separate. Generated browser coverage spans three pages."
+    },
+    {
+      "feature": "jude-spoken-composer-ownership",
+      "source_commit": "26c6bfbd7063e7f9ed07e493e752322a95dd7831",
+      "base_commit": "e4e14ebd0524896372414e01d947331965649c36",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "5ee2627f562ea69e256691d9fd5a1d27f3a2f1614dfcfb1d785cddf70cf91035",
+          "sha256": "f9cc103bac47b5d8a6263a6b648e46b90f86f489db063c06aa165a8f86a2d5e0"
+        },
+        {
+          "path": "server/backend/app/ui/access/assistant-private-workspace.js",
+          "before_sha256": "3f00ac32b8f493413d9d04c09ed3f8237faf61b4989650b87368b9a25f927f5e",
+          "sha256": "78d6a64dc5208f42d1b77cd5ea1122ea28bc24c1effcfe38be622c1e2d365287"
+        },
+        {
+          "path": "server/tests/security/test_assistant_voice_session_browser.cjs",
+          "before_sha256": "4b73c38caa99ee643df39aec44a3958b7eab8df654193193017ff5b0036bd677",
+          "sha256": "94b7b8fff34186e2adea01201406472648c7f812539274e6e48eaaecdcfb4803"
+        },
+        {
+          "path": "server/tests/ui/assistant-private-workspace.test.mjs",
+          "before_sha256": "b9d4bef39fb260204b7b63aba8631b6023d1d0490b6fd6746492785a814be683",
+          "sha256": "e18e338294bbe74962756d82f534b1a3e955325cbf49a5a827f2c40cbf1a3688"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Keep a typed question separate from the spoken request, including when both texts match. Preserve that distinction through receipt lookup without changing the wire format. Stop before sending if the user paused while opening a new conversation."
+    },
+    {
+      "feature": "jude-voice-media-filter-paged-search-dec13",
+      "source_commit": "afc2d44669bb766e799a262e01fbe9275e6a97a6",
+      "base_commit": "8f00974729b4e6aeb32fe1b4983d37a8a7017a94",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "f9cc103bac47b5d8a6263a6b648e46b90f86f489db063c06aa165a8f86a2d5e0",
+          "sha256": "92990699d1b9b7ee66e5bd316a58f62fa24092d3fb7c84842d63da5fe9c7d230"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "3bd8ef7282ad45514ff5ec0646bdd75689daade521ebee7c09b9c76b186d3ef2",
+          "sha256": "5eaa6aaa6569406e4db802f7f78761748ac5fd926414e52ec394f5d06471a023"
+        },
+        {
+          "path": "server/backend/app/ui/access/voice-session-control.js",
+          "before_sha256": "beca5e16ec476f610e3e6e837955c5bfd8ffade92617a0b3a3d039140ce72549",
+          "sha256": "1f37a1926f1659b6976dbd57b9321255525dc6a7efc1d324bbcc9a4600b44863"
+        },
+        {
+          "path": "server/tests/security/assistant_story_selection_browser_bridge.py",
+          "before_sha256": "d072c85ea090a87ebe2a8eeb6e2f5c83efbb9f529e3742cb34d996321546f9d6",
+          "sha256": "a2ef313449374fdf10d169260d0111a53a8fae41911579c249cb9e4297ee4c8d"
+        },
+        {
+          "path": "server/tests/security/assistant_voice_device.cjs",
+          "sha256": "14e823b6147ec647b9074447a8f3bd71457207716bff1452ba36d98e41607109"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "4b6d01143294cab2affd6a0ae510a251c253ad3df87737f3081c47fb815291dd",
+          "sha256": "b9ac57c04f8321647b38811ba72f91716c57bf384c72d8ecfdffb6aee2ac6957"
+        },
+        {
+          "path": "server/tests/security/test_assistant_voice_session_browser.cjs",
+          "before_sha256": "94b7b8fff34186e2adea01201406472648c7f812539274e6e48eaaecdcfb4803",
+          "sha256": "e8298ee4f813dffd50eac2b09f5fe576690a1cb31876896b6dcead779f095296"
+        },
+        {
+          "path": "server/tests/ui/voice-session-control.test.mjs",
+          "before_sha256": "035b8cf6e7bd13416da0ceb923de2f0069e04e483154a7e941f5d861a9915c38",
+          "sha256": "264714b78d703f2c1f449844403bd6f28c2288eec41d241bfde5a7e02ece2caf"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Allow exact spoken media follow-ups after a fresh protected result check. Keep drafts, selections and pause intent, and contain the accessible reply within the scrolling conversation. Exercise both languages through the generated API with simulated speech."
+    },
+    {
+      "feature": "jude-paged-composer-return-dec13",
+      "source_commit": "c8ed80e0436a9ecdf5e68e5b6f8e78bdfdb9b9b5",
+      "base_commit": "ac0e23bc8e64a02a1da446804a7ddb58c000354d",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "92990699d1b9b7ee66e5bd316a58f62fa24092d3fb7c84842d63da5fe9c7d230",
+          "sha256": "7b354b92ccc6841eae61ece73a0551d64c73923fd9808bda2b241a3037cf4cc1"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "ff36d6fdf915828b1108bda05ac12f9b7dc686bd0c4b0f694adaa9561869a001",
+          "sha256": "10cf11b5fe5898d3bc25a1b35004bc6a654d29f83a431494ae2ab339b8cfab98"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "b9ac57c04f8321647b38811ba72f91716c57bf384c72d8ecfdffb6aee2ac6957",
+          "sha256": "36d034b7c03187fdd1332003d0e17bd94201c7ab245712e5468739fce8b53edf"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Offer an explicit Continue asking action on later pages and prepare editable filter drafts only after checking the same conversation. Protect edits made before or during that read. No automatic text submission."
+    },
+    {
+      "feature": "jude-reveal-page-preview-dec13",
+      "source_commit": "1f1483567f1c686182710154d79d8ff218877d3c",
+      "base_commit": "6a53b9fa7e28704cce95f0259b936ea11886e1c3",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "7b354b92ccc6841eae61ece73a0551d64c73923fd9808bda2b241a3037cf4cc1",
+          "sha256": "92f079706cee653551562399d01e9fb55220e120f3f02bfa56cd396567df2207"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "5eaa6aaa6569406e4db802f7f78761748ac5fd926414e52ec394f5d06471a023",
+          "sha256": "b1ee2707202b5f94eb43df6675fcdc38e1aa42ffb23f5e906861b04021ed2b90"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "36d034b7c03187fdd1332003d0e17bd94201c7ab245712e5468739fce8b53edf",
+          "sha256": "6f364da23b86dfe53fede1a10e35a384096516ce1c5384bc2137b6e6896869e5"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Bring the first authorized thumbnail into view after explicit navigation, restore keyboard access to the strip and give a single match more space. Check desktop, phone and enlarged text layouts."
+    },
+    {
+      "feature": "chapter-twelve-browser-linked-source-dec13",
+      "source_commit": "e2d355fcbde2f66cf6ad870bc6d1f21fdf5d68e9",
+      "base_commit": "cc553ca5c504b54bba39ae53f0b5d95e19a55534",
+      "files": [
+        {
+          "path": "server/tests/security/browser_bridge.py",
+          "before_sha256": "c3a8e22bd0a76a15f24f64dd82e3aec0780eb125e0241fad1695e4d318d5b063",
+          "sha256": "8bdffb97659941fdb3ba18a39815bfbd5af5223aa110e436ce9e97a76cd46503"
+        },
+        {
+          "path": "server/tests/security/test_story_draft_resume_browser.cjs",
+          "before_sha256": "14dd63a6c144a1db3a4807d691cffab5ec94bf208a26608679c53c81f2f88b44",
+          "sha256": "693b08f98065aeff898a5de05d4c15ac143ccf99503232d649d7290305446a7b"
+        }
+      ],
+      "runtime_changed": false,
+      "authorization_changed": false,
+      "notes": "Extend the optional generated 48-frame test through schema expansion on a disposable fixture, separate contributor and reviewer identities, metadata-only selection, one saved link and an explicit original read after reopening."
+    },
+    {
+      "feature": "assistant_page_resume_scoped_facts",
+      "source_commit": "81bdc74149dc024682fe60debdf14ab9b992f1ea",
+      "base_commit": "b3b3df260e77a0310983b800a25d8f3562748311",
+      "files": [
+        {
+          "path": "server/backend/app/access/assistant_search.py",
+          "before_sha256": "e30807557c77dd21af8472bac33bc8aadd50d84b0a521eac04c9c2a04dbaa36f",
+          "sha256": "7665594367eccc039a0d22f2e53941be8a16bf1cc62d2db8e07cc58feab3cdb9"
+        },
+        {
+          "path": "server/backend/app/access/assistant_workspace_transport.py",
+          "before_sha256": "a0c5d08bdde13bb82f9581d6d9964bead1aabf8ae3f1d3fbb4a12050a25851ed",
+          "sha256": "5d0ed0efcd703349613e3738615c77fd1eb450cb9f2c7752e203a6664023e805"
+        },
+        {
+          "path": "server/tests/security/test_assistant_current_result.py",
+          "before_sha256": "27e9cfdc902dbc9370dc50d7049b0f39fb8e28749cca2cb6d81df9cd4ca20f92",
+          "sha256": "cd0efc0ac3a8b71d6f3e1eae3016c19728af5ae05b60aaf84c38f30f54aae1c3"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Sequential search and postflight reads still authorize and hash the fresh sources twice. Reuse only derived facts within one request for an identical binding. Cover v2 and v3 repeated pages and restoration."
+    },
+    {
+      "feature": "assistant_applied_filter_jump",
+      "source_commit": "875aca8153c110f78ea7801ffa42e4b265769530",
+      "base_commit": "9c8f22f2a4d06550e3c744c53b84f00509aa5640",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "92f079706cee653551562399d01e9fb55220e120f3f02bfa56cd396567df2207",
+          "sha256": "b87f49c809ddf371b9043439a65d295564b030d3dde58770d89c9578b77dd436"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "10cf11b5fe5898d3bc25a1b35004bc6a654d29f83a431494ae2ab339b8cfab98",
+          "sha256": "e8b4d960fc4befc19b9b28ea6ffea165aa5b376dcdf7cf65c4bdf097b6dcbdf0"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "b1ee2707202b5f94eb43df6675fcdc38e1aa42ffb23f5e906861b04021ed2b90",
+          "sha256": "df91b9856218748204eb1795c8e75950273764a9e16cbb39a68af84fa8e95295"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "6f364da23b86dfe53fede1a10e35a384096516ce1c5384bc2137b6e6896869e5",
+          "sha256": "0c36ce97a8e2ba5ff369fdba329b14b0d4a20a7cfee8e58d80a4fac3a57c1211"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Use the current reply to summarize active dates and media in the call view. Jump to conditions and back without sending a request, clearing the composer, or changing voice state. Verify mobile text resizing, landscape space, keyboard focus and current gallery position."
+    },
+    {
+      "feature": "assistant_about_opener_refinements",
+      "source_commit": "d12969f15410a5a288f94193c73edaa12d75ac21",
+      "base_commit": "2076408d1957e9ba5cbaf946bf79290cdcc36b87",
+      "files": [
+        {
+          "path": "server/backend/app/access/assistant_query_plan.py",
+          "before_sha256": "79324ce8ce720c15babb55d24bc25e296fa801ce4e1c4c828dcdf8982c093d09",
+          "sha256": "72a7983a72c0be35618be84f3fdae417c92631f140bbb8f93057a37101bb88dc"
+        },
+        {
+          "path": "server/backend/app/access/search_intent.py",
+          "before_sha256": "e8a41987fe2746fc276542a140fb8d755b0caacce39237d7e6534cabd870f5d4",
+          "sha256": "8bfad7c740c467fd866ec5eabba4e32dffcf3ecd50fabb5cf7717a02f064bc39"
+        },
+        {
+          "path": "server/backend/app/access/search_refinement.py",
+          "before_sha256": "f018f42542ab6dc610334ce84aecf775421b43b5175758943ea14e085715454e",
+          "sha256": "ec93be776b1c5b64237caf25872001f470e68b6c98e3e4d4d1db29dc2191c35e"
+        },
+        {
+          "path": "server/backend/app/ui/access/voice-session-control.js",
+          "before_sha256": "1f37a1926f1659b6976dbd57b9321255525dc6a7efc1d324bbcc9a4600b44863",
+          "sha256": "9b2f59386882f21ed7878eee3bcd8e0144090822661095974088e51e3ab7df9b"
+        },
+        {
+          "path": "server/tests/security/assistant_story_selection_browser_bridge.py",
+          "before_sha256": "a2ef313449374fdf10d169260d0111a53a8fae41911579c249cb9e4297ee4c8d",
+          "sha256": "4cbe16ec011a0671d428afce2c83a6bea57ca986d572167d5b2ddaea8f3ef88b"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_search.py",
+          "before_sha256": "da586bb2eb16f9c46e1b29128c4b22ef96fe53f74c778161101410d6e35d9f51",
+          "sha256": "37c97fc020c211f6d588de57c59de75f4d52a6be20bde71b6042c822209c70e9"
+        },
+        {
+          "path": "server/tests/security/test_assistant_query_plan.py",
+          "before_sha256": "86620c398643dea5d47b59b060f725bac8a5172ef489000cfcafb63af81dd0ce",
+          "sha256": "38392f0720975af1d9a1d80c4126687c04bc4c6050914768b9656ffdaee8e5a3"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "0c36ce97a8e2ba5ff369fdba329b14b0d4a20a7cfee8e58d80a4fac3a57c1211",
+          "sha256": "ecc29f421832f5e80813a4030e9c3e424a72ff6f9f753b2866503d9cf5122873"
+        },
+        {
+          "path": "server/tests/security/test_search_refinement.py",
+          "before_sha256": "e1c184311a8ee716e683a4b84cb6a28f40a9dccab45f0d94a18bb7337e8053a9",
+          "sha256": "b7a97eea6cd575a777f90545d6ddf3edecc4744bd996ad015162879b8f574c13"
+        },
+        {
+          "path": "server/tests/ui/voice-session-control.test.mjs",
+          "before_sha256": "264714b78d703f2c1f449844403bd6f28c2288eec41d241bfde5a7e02ece2caf",
+          "sha256": "0220429412f9049070b3ff31856c41cbaf6afda66ce9a9fb49a2a89221377a91"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Recognize a question stem separately from later caption cues. Preserve exact quotes, pronoun grounding, reviewed-label collisions and unsupported constraints in v2 and v3. Rejoin checked media follow-ups by voice on later pages."
+    },
+    {
+      "feature": "jude-current-search-counts-dec13",
+      "source_commit": "d7515a64a74ec2c8b7d2bd7454c5274eff21650e",
+      "base_commit": "74fd86b4f7a884910715745ad1d64292f38da65e",
+      "files": [
+        {
+          "path": "server/backend/app/access/assistant.py",
+          "before_sha256": "3c65106bf5979566405f45d0dbb9fcb58aeae7229ebf19143e001d8ae3fee11c",
+          "sha256": "1c58eed26cef5ee7548b06a6912259ad020b09501c7980030b56353b38cc5f6b"
+        },
+        {
+          "path": "server/backend/app/access/assistant_search.py",
+          "before_sha256": "7665594367eccc039a0d22f2e53941be8a16bf1cc62d2db8e07cc58feab3cdb9",
+          "sha256": "3d225e2558023f51771d565306f8943499492d75f7f3d48cbd151a1b9be2d80f"
+        },
+        {
+          "path": "server/backend/app/access/discovery.py",
+          "before_sha256": "f156e186b8b8f9dcf065601d3ea720092cebed9df8ebb22bf2558570a77fc334",
+          "sha256": "00b4867faa84301ff6f3df8d0d8cfb29ad09b6aef3e4d5d3374b13281dfbf566"
+        },
+        {
+          "path": "server/backend/app/access/search_explanation.py",
+          "before_sha256": "c7b4d630ed196003e91d3038ec35ffd4f8e3c9de194f259584acd47bca885a94",
+          "sha256": "3abbc83ddc09a3babc68e023de7902a4f2d6708e36c7d66e127d243322972136"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "b87f49c809ddf371b9043439a65d295564b030d3dde58770d89c9578b77dd436",
+          "sha256": "d8050bed4ed23b64ff1c780432a53b9459f8450e02db5bbe0bbbaef02861696c"
+        },
+        {
+          "path": "server/backend/app/ui/access/assistant-private-workspace.js",
+          "before_sha256": "78d6a64dc5208f42d1b77cd5ea1122ea28bc24c1effcfe38be622c1e2d365287",
+          "sha256": "c83833c5b2f60ee423537453dcc2a62d21fc0fe0e894495dc8ccc030c0e5366e"
+        },
+        {
+          "path": "server/tests/security/assistant_story_selection_browser_bridge.py",
+          "before_sha256": "4cbe16ec011a0671d428afce2c83a6bea57ca986d572167d5b2ddaea8f3ef88b",
+          "sha256": "676c4e5440475862113d08f64985d7b6dcc9579555eba409e90b2f95b2a0ac86"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_search.py",
+          "before_sha256": "37c97fc020c211f6d588de57c59de75f4d52a6be20bde71b6042c822209c70e9",
+          "sha256": "f5c53a3fd70dbc592efacc4b427d4da3505f02d5f26937bb1f3e421fe3de16ca"
+        },
+        {
+          "path": "server/tests/security/test_assistant_result_pages.py",
+          "before_sha256": "dd8b8f2f0b3e64528dc3795441f3ba4747caaa9820fa9ce7fbf8f34300575b10",
+          "sha256": "9c4a117658493b93ed83253cf4e558932d3acb1c23e6c30c234a669349697df8"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection.cjs",
+          "before_sha256": "ae4bb428b3e78a064b5144fa402192ea2e9e28da321e597531e22af72a00bbb6",
+          "sha256": "5412af80a4856f1dbda46e2ebcaaa8939b7ec17ad0563d0e797314d2d5154628"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "ecc29f421832f5e80813a4030e9c3e424a72ff6f9f753b2866503d9cf5122873",
+          "sha256": "7861b06d71df2aae2ef7b3530a6a777f06ee543464ebaa2b076f37a85e58267d"
+        },
+        {
+          "path": "server/tests/security/test_search_explanation.py",
+          "before_sha256": "52ca87fed067d93c7dfe78c88770d06c261e341328f32594dbdc5423776e2fe2",
+          "sha256": "f43f894546e957e88c6fa4214d8264fe9143a5f33b18b4d3a261f6840be175a6"
+        },
+        {
+          "path": "server/tests/ui/assistant-private-workspace.test.mjs",
+          "before_sha256": "e18e338294bbe74962756d82f534b1a3e955325cbf49a5a827f2c40cbf1a3688",
+          "sha256": "fcc2e8673515731eb1282dd757e7ff04f08793c8cc9f959371e9e9626f136bd0"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Jude counts all authorized matches by media type using the active search, handles spoken counts from a later page, and preserves ordered picks when the confirmed result is identical."
+    },
+    {
+      "feature": "jude-thread-capacity-dec13",
+      "source_commit": "1662500348152bea426ff70b4c6abea8ea9a494f",
+      "base_commit": "61b573848005da99df4d783bbb48b6723894db6d",
+      "files": [
+        {
+          "path": "server/backend/app/access/assistant_workspace_store.py",
+          "before_sha256": "472748ae80c9f0e1acc39f5df676347f399eafddde2be7a75b7d4c58cac613df",
+          "sha256": "c7c43f6c242e47b16f3f50eca45cb266e258ee7e156069b919720d48dc1b1f96"
+        },
+        {
+          "path": "server/backend/app/access/assistant_workspace_transport.py",
+          "before_sha256": "5d0ed0efcd703349613e3738615c77fd1eb450cb9f2c7752e203a6664023e805",
+          "sha256": "6b47cfbfbb081d6d50261a597b8642ae86aba1d95eba3b753c1c3ee6f054b92a"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "d8050bed4ed23b64ff1c780432a53b9459f8450e02db5bbe0bbbaef02861696c",
+          "sha256": "aa735f04d9c721a4df123e24b5844d7f360f476e6f5193e6ccc739f0ae2fee50"
+        },
+        {
+          "path": "server/backend/app/ui/access/assistant-private-workspace.js",
+          "before_sha256": "c83833c5b2f60ee423537453dcc2a62d21fc0fe0e894495dc8ccc030c0e5366e",
+          "sha256": "6a27bef4decb3bcf2962a58742789ed94ca96c7445540d3c9bf7f6115963c1a1"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "df91b9856218748204eb1795c8e75950273764a9e16cbb39a68af84fa8e95295",
+          "sha256": "48324929c1615dc151369436e84cc0287179beea8d31585d1e5f8fca214191f0"
+        },
+        {
+          "path": "server/tests/security/assistant_story_selection_browser_bridge.py",
+          "before_sha256": "676c4e5440475862113d08f64985d7b6dcc9579555eba409e90b2f95b2a0ac86",
+          "sha256": "5bb0435088fc48241a8d88ca097bd3a2b7a9a22db2446914e8d23882a4dbd4e7"
+        },
+        {
+          "path": "server/tests/security/test_assistant_agent_workspace.py",
+          "before_sha256": "1e16e5448358e703e426e065eeaaf154deced3e5a749baa9523c0d326a8e8b73",
+          "sha256": "f1b758ccc6e7b931e3b47832418550137efd3b00caf5c75eae6e2b3208cd02a6"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "7861b06d71df2aae2ef7b3530a6a777f06ee543464ebaa2b076f37a85e58267d",
+          "sha256": "14c3b8a0e174893dc7459a18ea90e05403763315fb7a8c6aadc8cdaed7b3e72b"
+        },
+        {
+          "path": "server/tests/security/test_assistant_workspace_turn_http.py",
+          "before_sha256": "f863f67baf3fd54664a3b4be905e05fd278c3f5697c056a2f320d69e262caa3e",
+          "sha256": "aea049c7d70ef585889d092beebcea57959a26870d2fb23a283445a9a8b348dd"
+        },
+        {
+          "path": "server/tests/ui/assistant-private-workspace.test.mjs",
+          "before_sha256": "fcc2e8673515731eb1282dd757e7ff04f08793c8cc9f959371e9e9626f136bd0",
+          "sha256": "54722ba77fef0ae6dd718540f18b531a9fe0cf64fcbae2f7be76516ef1ee0446"
+        },
+        {
+          "path": "server/tests/ui/assistant-scene-workspace.test.mjs",
+          "before_sha256": "fa251e0f4204c54a58575019a6c39d43ca082f115f3bd2dbb65489d6cd180960",
+          "sha256": "d5c422a84251c780f6a4c082088f52c442e554d483f65c816bc605bc97627d84"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "A definite per-thread refusal is scoped before reservation. Keep the optional agent available, show the new conversation action by the preserved draft, and retain receipt recovery for uncertain failures."
+    },
+    {
+      "feature": "jude-reply-language-dec13",
+      "source_commit": "ad5eef228c1bff1e191cac83477304ae4c2aa14b",
+      "base_commit": "309b4181cd31c4ee0d413e422ea56c3b51ad281d",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "aa735f04d9c721a4df123e24b5844d7f360f476e6f5193e6ccc739f0ae2fee50",
+          "sha256": "e19cc8c76a375fcffacdf1b3784bfcb3e12e4b20b11b7d0aab82752283596985"
+        },
+        {
+          "path": "server/tests/security/test_assistant_workspace_browser.cjs",
+          "before_sha256": "de4116f5da3c9321547a046f3c249be3759798533948d15a3a5ab32d16cad138",
+          "sha256": "2bbf946627551f4c56262819f2b0aba230e91eb7bd8053653c49218bcfed7a77"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Capture the requested locale before repaint and verify the actual preference payload and reply using a prompt in the opposite language."
+    },
+    {
+      "feature": "jude-summary-length-dec13",
+      "source_commit": "6791b195527b5aa2d4f8b5f6736a44baa78e745b",
+      "base_commit": "911650c9874d67b7465fdae502ea04b5b437fa0e",
+      "files": [
+        {
+          "path": "server/backend/app/access/assistant.py",
+          "before_sha256": "1c58eed26cef5ee7548b06a6912259ad020b09501c7980030b56353b38cc5f6b",
+          "sha256": "0ca42623e87e224aab479d0509e9b701708f7af9087061d5db04bd87ae7e371a"
+        },
+        {
+          "path": "server/backend/app/access/assistant_agent_tools.py",
+          "before_sha256": "57416ced91794eac68216ef33fb774fc4b5f5604ec8b4bae80c8392fbfacb67d",
+          "sha256": "0ec2f61efb338dad819d7dce2aef2a77baa4cb6425695a9d16d86ecd23e67076"
+        },
+        {
+          "path": "server/backend/app/access/assistant_workspace_transport.py",
+          "before_sha256": "6b47cfbfbb081d6d50261a597b8642ae86aba1d95eba3b753c1c3ee6f054b92a",
+          "sha256": "27fe06f359973aae6b92df08d897eaf3547ac79ef82ce94e6f2581b617241253"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "e19cc8c76a375fcffacdf1b3784bfcb3e12e4b20b11b7d0aab82752283596985",
+          "sha256": "7916ed9927bec750ccbfb5ea240d0c763f76a53e7f5c40dabda698d9a515cafe"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "e8b4d960fc4befc19b9b28ea6ffea165aa5b376dcdf7cf65c4bdf097b6dcbdf0",
+          "sha256": "292c07f7553f822d47bcb232d1bbe97fa01255ca8546f8421d050f4016152fef"
+        },
+        {
+          "path": "server/tests/security/test_assistant_agent_workspace.py",
+          "before_sha256": "f1b758ccc6e7b931e3b47832418550137efd3b00caf5c75eae6e2b3208cd02a6",
+          "sha256": "16773c7b0446a63db79eb36516757bf3044948650b90d94d23a5a1621617c261"
+        },
+        {
+          "path": "server/tests/security/test_assistant_result_overview.py",
+          "before_sha256": "16624ee74a295808392b49618cbc412fb052c8e47f59eefce4cd9596885b37cd",
+          "sha256": "ff65aaf69a9a8d9121a4072f5e3b44d9211c04b104afef9e181538cf52f87581"
+        },
+        {
+          "path": "server/tests/security/test_assistant_workspace_browser.cjs",
+          "before_sha256": "2bbf946627551f4c56262819f2b0aba230e91eb7bd8053653c49218bcfed7a77",
+          "sha256": "ba96eebd30df818980ce700a78e10cfb21edb18e74810421f17bdc428b2cd622"
+        },
+        {
+          "path": "server/tests/security/test_assistant_workspace_reply_speech.py",
+          "before_sha256": "a5f88c3156cba3a5379c6ba8875b5f8bb28ed4ee37c3fa6570b1161b35b2554f",
+          "sha256": "28571cf41700030227eba155ebd690c8c27c3327d044be4f40c61735a9225962"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Group adjacent results with the same kind and recorded date in private Search. Apply the existing account preference to the saved summary and exact reply speech while preserving explicit detail requests and people coverage notices."
+    },
+    {
+      "feature": "search-dialogue-scorecard-dec13",
+      "source_commit": "145d38d4e44e860a222abb08803267ee5a6317d7",
+      "base_commit": "3d4cd9d456f825a15391fc5777ad6fd8ddfcf282",
+      "files": [
+        {
+          "path": "server/backend/app/access/search_evaluation.py",
+          "before_sha256": "86f73bbe9950f6a099eac26367be1151a3da25adab7e626e43f71e83d3889b5c",
+          "sha256": "400e238cd79eafb5de1cee940e96576e8206731acfe258cf26a6306abae6f968"
+        },
+        {
+          "path": "server/tests/security/test_search_evaluation.py",
+          "before_sha256": "e84b1fb7fc97266200169d1db33245f38d4b0d81f879829afc9b03da07f5ed0c",
+          "sha256": "c37ebb65b34af8f47e6bec5e537e2388c5b488251426172acd8825a7f6ade15f"
+        },
+        {
+          "path": "server/tests/security/test_search_quality_scorecard.py",
+          "before_sha256": "b500d8ad858db0445259134aabb56bf2b0895216ef7262e7c196654170c86f3b",
+          "sha256": "084ef3abdad9e668bef26f2d8f595e7df8b4071c29d3a2711762d69534f35938"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Report complete root to leaf outcomes for linked searches, prior failures hidden by a successful last turn, and initial versus follow-up timing. Keep case identities and contents private."
+    },
+    {
+      "feature": "search-dialogue-evaluation-guide-dec13",
+      "source_commit": "c001711b951ed324b0f6f18ec0919d1d786c11ee",
+      "base_commit": "1b249aca64dc82ef8e0515839bfd883fc10c47f5",
+      "files": [
+        {
+          "path": "docs/SEARCH_QUALITY_SCORECARD.md",
+          "before_sha256": "8a10fcd8bab26548b7b4bad5ee8e328aba695e69fb998b96ae6377a95c73bf4f",
+          "sha256": "836f0cf972eb040c011e696f2463e7f4d9adeb74d630c3e0fd84900dec4cd498"
+        }
+      ],
+      "runtime_changed": false,
+      "authorization_changed": false,
+      "notes": "Document the new conversation outcomes and timing denominators in the tracked private search guide."
+    },
+    {
+      "feature": "jude-private-turn-projection",
+      "source_commit": "fae2b7e5a5b639595ee18483dc7e421d0a1997d1",
+      "base_commit": "e403d464013bf001f07c618e4b7e9fe695cbb3c0",
+      "files": [
+        {
+          "path": "server/backend/app/access/assistant.py",
+          "before_sha256": "0ca42623e87e224aab479d0509e9b701708f7af9087061d5db04bd87ae7e371a",
+          "sha256": "5696c79fb8be8d1c8308ba968a554dedda36fd520ee6df412fa682284fea20c9"
+        },
+        {
+          "path": "server/backend/app/access/assistant_search.py",
+          "before_sha256": "3d225e2558023f51771d565306f8943499492d75f7f3d48cbd151a1b9be2d80f",
+          "sha256": "4e89896cd4b6c39e252489fcf214cdc21f8ee3426fe2f14dc9e29698adf7c99b"
+        },
+        {
+          "path": "server/backend/app/access/assistant_workspace_transport.py",
+          "before_sha256": "27fe06f359973aae6b92df08d897eaf3547ac79ef82ce94e6f2581b617241253",
+          "sha256": "7093f09ce7464cb9b6967990d8471d934dad2d44a3ce1c47e708f70f5abfe87d"
+        },
+        {
+          "path": "server/tests/security/test_assistant_current_result.py",
+          "before_sha256": "cd0efc0ac3a8b71d6f3e1eae3016c19728af5ae05b60aaf84c38f30f54aae1c3",
+          "sha256": "d18d80cc0c75b35951cf7ae634b8bc387fadc7e3ee28a87160d55fd3b5468f85"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Share derived facts only within the same private turn and runtime. Preserve complete account, source, binding and response checks at each read."
+    },
+    {
+      "feature": "jude-month-dialogue",
+      "source_commit": "b6ac2d71bf90cb6730f05a695c07ffb952ae1a68",
+      "base_commit": "745803e0586d78c11cfa712551cfab95658ed4d6",
+      "files": [
+        {
+          "path": "server/backend/app/access/search_intent.py",
+          "before_sha256": "8bfad7c740c467fd866ec5eabba4e32dffcf3ecd50fabb5cf7717a02f064bc39",
+          "sha256": "62e3f7067d0b97f890c0154fb4332881f92818518201ad40512c06a6b4678ad1"
+        },
+        {
+          "path": "server/backend/app/access/search_refinement.py",
+          "before_sha256": "ec93be776b1c5b64237caf25872001f470e68b6c98e3e4d4d1db29dc2191c35e",
+          "sha256": "0a79906e4af3880d18b1f6c82d264f15c0968976e09a7858893987aff6959de1"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_search.py",
+          "before_sha256": "f5c53a3fd70dbc592efacc4b427d4da3505f02d5f26937bb1f3e421fe3de16ca",
+          "sha256": "7ee017addd980bb1d3c2cbba30044dac06a20b8f599c6878021a5f86e71d3d91"
+        },
+        {
+          "path": "server/tests/security/test_search_refinement.py",
+          "before_sha256": "b7a97eea6cd575a777f90545d6ddf3edecc4744bd996ad015162879b8f574c13",
+          "sha256": "006c51b584cc9d528aa65cc6a030878652f2ba5b4d911ce4dcd19a01b35d851d"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Constrain relative month references, correction phrases and media changes to a validated conversation. Refuse ambiguous ranges and fabricated commands."
+    },
+    {
+      "feature": "jude-startup-reads",
+      "source_commit": "7d5ef97c73fe9f4c35b40d043fdb4f6b7b7209eb",
+      "base_commit": "ec32561d98156535237f659686102712fc8f0b09",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "7916ed9927bec750ccbfb5ea240d0c763f76a53e7f5c40dabda698d9a515cafe",
+          "sha256": "02976d3eb1b5fa1d51fbf79fcc9964e7fc057dec571091f8b2be1742eaf869a9"
+        },
+        {
+          "path": "server/backend/app/ui/access/assistant-private-workspace.js",
+          "before_sha256": "6a27bef4decb3bcf2962a58742789ed94ca96c7445540d3c9bf7f6115963c1a1",
+          "sha256": "edd0bfb6353b90d687e378c495999d29591612a80480edecd9a0cf0f245da067"
+        },
+        {
+          "path": "server/tests/security/test_assistant_private_workspace_v3.cjs",
+          "before_sha256": "95c44e0f7dd3b8738b7286f8d84299e74b4eea357ed9a2ef5d4edaa825510e92",
+          "sha256": "480bd40815b17d8f92b308c2201a9422b9b541358115cd39896377df243fc73c"
+        },
+        {
+          "path": "server/tests/security/test_assistant_workspace_browser.cjs",
+          "before_sha256": "ba96eebd30df818980ce700a78e10cfb21edb18e74810421f17bdc428b2cd622",
+          "sha256": "c231d6968614df3b403b314f6d4c9109115b3132624b04e4c402cdfb7b84f8da"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Read capability, preference and history dependencies in bounded groups. Keep sends gated until all reads settle. A denied old request cannot clear another account's draft."
+    },
+    {
+      "feature": "jude-suspended-question",
+      "source_commit": "6502f9ba7e53205afc2e11119c72f5398aadad5f",
+      "base_commit": "004fa8164eebd055377b130bc9ff410b15c94ac0",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "02976d3eb1b5fa1d51fbf79fcc9964e7fc057dec571091f8b2be1742eaf869a9",
+          "sha256": "38ed7d8f7a1b7183dac20aa79233ed543c0f0188955689e3f881800765c8235c"
+        },
+        {
+          "path": "server/tests/security/test_assistant_locale_resume_browser.cjs",
+          "before_sha256": "b5e3a860c64e2f4be8b3b75ab756043c7996f2c4ff280afddfdb709b7cb689a6",
+          "sha256": "4fe69e26ae26debc7513aa294cd8cf36f2146f8b591c2abbce1c3c45c9668a72"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Let the same authenticated account and library recover unsent text after a brief tab switch. Keep the draft only in tab memory for up to 15 minutes and require a fresh same-revision read. Never activate the microphone or send on return."
+    },
+    {
+      "feature": "jude-suggestions-current-reply",
+      "source_commit": "cc0c7bfa2b1734b30bdcc128bcd00a3589bdc706",
+      "base_commit": "fea150108309f46560ae519553c86f9259348a22",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "38ed7d8f7a1b7183dac20aa79233ed543c0f0188955689e3f881800765c8235c",
+          "sha256": "e108185427699f07b9192c299dee2da85f75ec1fc8e0380ad768ea609ad12c31"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "292c07f7553f822d47bcb232d1bbe97fa01255ca8546f8421d050f4016152fef",
+          "sha256": "440c3c4328f5700534e5be1798aa18d88b24cbf67ebf34f323f9af5a449db225"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "48324929c1615dc151369436e84cc0287179beea8d31585d1e5f8fca214191f0",
+          "sha256": "273347ac07e51b77f16245309ca78e16bdc0dfc23c0bf52aab5f51df882d40df"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_browser.cjs",
+          "before_sha256": "c87ec5c1e3738831ce2458d429e09d832e6912daa1813244561184667358b0a9",
+          "sha256": "5ea312cb9dc4b5ca95934d13da93f75ef1d606e7011e2c005959a9cb848f39d6"
+        },
+        {
+          "path": "server/tests/security/test_assistant_locale_resume_browser.cjs",
+          "before_sha256": "4fe69e26ae26debc7513aa294cd8cf36f2146f8b591c2abbce1c3c45c9668a72",
+          "sha256": "0c87d57bf71c0f5ab02977bcdb639f010235496424c77962d7bd2a741fabecc2"
+        },
+        {
+          "path": "server/tests/security/test_assistant_workspace_browser.cjs",
+          "before_sha256": "c231d6968614df3b403b314f6d4c9109115b3132624b04e4c402cdfb7b84f8da",
+          "sha256": "2e4314855de87d646b4f037567d8773a96031cff2c7465d5e918c62ddce67c59"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Use results from the current reply to choose a media follow-up. Keep clarification and recovery ahead of suggestions and require explicit Send. Preserve focus and page position when a reply arrives."
+    },
+    {
+      "feature": "jude-year-reference",
+      "source_commit": "383aed0d3adbb185cb755813fd9b2144d184c16d",
+      "base_commit": "3cde4874872fd4e552ebcf181c7f770fd79b5a42",
+      "files": [
+        {
+          "path": "server/backend/app/access/assistant_query_plan.py",
+          "before_sha256": "72a7983a72c0be35618be84f3fdae417c92631f140bbb8f93057a37101bb88dc",
+          "sha256": "108047fbf24eaca17350f8f8201bfc3e3b8be4c174c469a854b35605cc6c664f"
+        },
+        {
+          "path": "server/backend/app/access/search_refinement.py",
+          "before_sha256": "0a79906e4af3880d18b1f6c82d264f15c0968976e09a7858893987aff6959de1",
+          "sha256": "ee9213d9476bb776dea2d1a77df4dce5182ae4857f72cd4327b6d43ae52c1a64"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_search.py",
+          "before_sha256": "7ee017addd980bb1d3c2cbba30044dac06a20b8f599c6878021a5f86e71d3d91",
+          "sha256": "9e8a0eed5ad686f131051b854c5922000e97dcc862566812fbade8d88698ca58"
+        },
+        {
+          "path": "server/tests/security/test_search_refinement.py",
+          "before_sha256": "006c51b584cc9d528aa65cc6a030878652f2ba5b4d911ce4dcd19a01b35d851d",
+          "sha256": "30326ec8ba13da2e4e9e5af86c0631b0a53ecab91bd1e3941aa3f63f5e6e9f96"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Distinguish the selected year from last calendar year. Preserve media, names and other conditions across empty results. Reject ambiguous dates, unavailable days and invented scene commands."
+    },
+    {
+      "feature": "jude-empty-month-recovery",
+      "source_commit": "302b508fee10c364f4709fe1ffaff1c39198c3b0",
+      "base_commit": "a68e1e80b3c791476943103602febd0b467df987",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "e108185427699f07b9192c299dee2da85f75ec1fc8e0380ad768ea609ad12c31",
+          "sha256": "35a97ef6978b7027ae97803793636e823f035b7ae426e3fc988f122f0e1be11f"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "14c3b8a0e174893dc7459a18ea90e05403763315fb7a8c6aadc8cdaed7b3e72b",
+          "sha256": "f63501693d3e933ad8415170ff1e0eb1c8ac965035fcc2dda361eea05832938b"
+        },
+        {
+          "path": "server/tests/security/test_assistant_workspace_browser.cjs",
+          "before_sha256": "2e4314855de87d646b4f037567d8773a96031cff2c7465d5e918c62ddce67c59",
+          "sha256": "01085257a84c315812fe61d65fcad75e16d4d24b9eeda2816ea572cdb1ec5ef3"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Only offer a month from an immediately preceding successful private search. Fill an editable follow-up for explicit Send. Avoid redundant media restrictions and verify recovery before selecting story frames."
+    },
+    {
+      "feature": "refresh-scope-identity",
+      "source_commit": "c2044ff2cc6d882f685dd33e866cad07ff877a6a",
+      "base_commit": "80c21770d16ee07da8ec8291ccf59fdbe1a963c6",
+      "files": [
+        {
+          "path": "server/backend/app/access/discovery.py",
+          "before_sha256": "00b4867faa84301ff6f3df8d0d8cfb29ad09b6aef3e4d5d3374b13281dfbf566",
+          "sha256": "c640c89c43f5d4a2e499719c3b9a6dfbf9f5fe7210426ae48181a329695336b2"
+        },
+        {
+          "path": "server/tests/security/test_refreshing_people.py",
+          "before_sha256": "c19007799bd5b84700093248b540ad4cd82a29088d9a5860f243c66dbad22a6b",
+          "sha256": "d3df6c2a03a3c6757c0ef22f559687f59f9049a7f6623e53bec7fe7b3d0eef7d"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Derive ordered IDs and the full canonical digest from the authorized in-transaction rows once per refresh. Compare both with the assembled index. Test fresh reads, corrupt replacements and both refresh policies."
+    },
+    {
+      "feature": "jude-spaced-dates-guide",
+      "source_commit": "9719d4655e6e630c0e8eb44f51d17c5bcb12c40c",
+      "base_commit": "3d14f515aa6dc28e5df547f8daec47a91dc25c8f",
+      "files": [
+        {
+          "path": "docs/JUDE_ASSISTANT.md",
+          "before_sha256": "d8731bd6eab7bff3b21cc1ff7ea38b7c16cb0e76e6977f2e1320f05c053586ce",
+          "sha256": "8e4769a7b656351955acedec19dbab68c84de5cc5c1e56dded4ec8998b1bfeef"
+        },
+        {
+          "path": "server/backend/app/access/assistant_query_plan.py",
+          "before_sha256": "108047fbf24eaca17350f8f8201bfc3e3b8be4c174c469a854b35605cc6c664f",
+          "sha256": "1a2548426fa2e70c1c7ca5af71977e9402cd23712eb235cc696e9b2cc3eccd12"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_search.py",
+          "before_sha256": "9e8a0eed5ad686f131051b854c5922000e97dcc862566812fbade8d88698ca58",
+          "sha256": "7eec9d7b4bdc08c9c5ed74bdc9c45cfec1ad7c08bc3bd850f158a3b3ad2217bf"
+        },
+        {
+          "path": "server/tests/security/test_assistant_query_plan.py",
+          "before_sha256": "38392f0720975af1d9a1d80c4126687c04bc4c6050914768b9656ffdaee8e5a3",
+          "sha256": "16c72e74132683c8f0a99e64fdc2cb78aa556ecd1d1edd3340c3341d1d698b8b"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Recognize spaces around Chinese date units and keep the digit in 1 张照片 out of the date. Exercise the bilingual guide queries with natural follow-ups and keep the historical Windows evidence separate."
+    },
+    {
+      "feature": "jude-contextual-media-questions",
+      "source_commit": "736f652c8ea0cf4706ac8a5c969863958b731c76",
+      "base_commit": "cbaa96a8a33d4c177ba51065c43932ae5b3efd12",
+      "files": [
+        {
+          "path": "server/backend/app/access/assistant.py",
+          "before_sha256": "5696c79fb8be8d1c8308ba968a554dedda36fd520ee6df412fa682284fea20c9",
+          "sha256": "e628b87f15332f98dc5b87e27ff196ff773230bc109830211963e6c27b0133f7"
+        },
+        {
+          "path": "server/backend/app/access/search_intent.py",
+          "before_sha256": "62e3f7067d0b97f890c0154fb4332881f92818518201ad40512c06a6b4678ad1",
+          "sha256": "b9a3821834807e5c496c8498a038a42ec5590c0ff6d4e9574846b228b43fc564"
+        },
+        {
+          "path": "server/backend/app/access/search_refinement.py",
+          "before_sha256": "ee9213d9476bb776dea2d1a77df4dce5182ae4857f72cd4327b6d43ae52c1a64",
+          "sha256": "6778b5525946da84818e1b8d4ed717e0eb46ea6f13fd4d230b28d6fe7763090a"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_search.py",
+          "before_sha256": "7eec9d7b4bdc08c9c5ed74bdc9c45cfec1ad7c08bc3bd850f158a3b3ad2217bf",
+          "sha256": "56581089ee73e8d904fd1cf06b19efceea3d0f2f1983e43c372b86ea7a048c51"
+        },
+        {
+          "path": "server/tests/security/test_assistant_workspace_turn_http.py",
+          "before_sha256": "aea049c7d70ef585889d092beebcea57959a26870d2fb23a283445a9a8b348dd",
+          "sha256": "fa49a3679a3cbec3cb459760f93c26452c28fb672a3c63d8dce373c0ff4259cb"
+        },
+        {
+          "path": "server/tests/security/test_search_refinement.py",
+          "before_sha256": "30326ec8ba13da2e4e9e5af86c0631b0a53ecab91bd1e3941aa3f63f5e6e9f96",
+          "sha256": "29d4385dd10fbed07627effab06a9c98c1cd802424a2e97d664813922c737394"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Keep person, date and scene filters when asking about another media type in English or Chinese. Preserve standalone media questions and refuse stale results."
+    },
+    {
+      "feature": "jude-session-recheck-before-login",
+      "source_commit": "d4e98c2d9e680ae6fe9199c7a269985a4b0cb531",
+      "base_commit": "d845d633181f28f00a5a9690764f7a205dc89ac9",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "35a97ef6978b7027ae97803793636e823f035b7ae426e3fc988f122f0e1be11f",
+          "sha256": "82faecb76b9dcfaa8be8d7a91faa0d73f1dd7423adbb6d18d7337d11c303d85b"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "440c3c4328f5700534e5be1798aa18d88b24cbf67ebf34f323f9af5a449db225",
+          "sha256": "a2a26b79a232cdd8015d76cd656df20c56d546e0190f7d533a6a565c04ff1a82"
+        },
+        {
+          "path": "server/tests/security/assistant_workspace_browser_bridge.py",
+          "before_sha256": "71320a9d99f86fbf369dd67941da3986f75f6acd1bcf1593c4c8084f1d6ab2b8",
+          "sha256": "7df8a3f4ef26d73dad817321d3f3776c035920195f65cc702909b54337d9adba"
+        },
+        {
+          "path": "server/tests/security/test_assistant_locale_resume_browser.cjs",
+          "before_sha256": "0c87d57bf71c0f5ab02977bcdb639f010235496424c77962d7bd2a741fabecc2",
+          "sha256": "9b7c65139ac1a3a1cf94ef404db199b47ca6be558d8edbe417232a8093381ff1"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Clear the prior view on workspace denial and run the existing session check before the next explicit sign-in. Cover an expired browser cookie, cleared drafts and one credential submission."
+    },
+    {
+      "feature": "jude-reopen-saved-question",
+      "source_commit": "aea8fab1a2f1942b2b8725cdec46a0d64f966dba",
+      "base_commit": "8a0909122391895af307de37e113467528b4f4ed",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "82faecb76b9dcfaa8be8d7a91faa0d73f1dd7423adbb6d18d7337d11c303d85b",
+          "sha256": "c964588e44c2ff999bae168dd7619d840c8c57674c2b2faf2b09bdfa4a89c84c"
+        },
+        {
+          "path": "server/backend/app/ui/access/assistant-private-workspace.js",
+          "before_sha256": "edd0bfb6353b90d687e378c495999d29591612a80480edecd9a0cf0f245da067",
+          "sha256": "7c78eb8d07589c39d8ad83c1935bfee90228935e2fcd6d7b1126b8faf9bcad9d"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "a2a26b79a232cdd8015d76cd656df20c56d546e0190f7d533a6a565c04ff1a82",
+          "sha256": "31de3c8e6090eec227358547e66f36bbb0c5a7720afb7264e65d47110cefffda"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "273347ac07e51b77f16245309ca78e16bdc0dfc23c0bf52aab5f51df882d40df",
+          "sha256": "18e05245012babd0468b87422bc26618590988f31969751c53e0f5df187becbf"
+        },
+        {
+          "path": "server/tests/security/test_assistant_locale_resume_browser.cjs",
+          "before_sha256": "9b7c65139ac1a3a1cf94ef404db199b47ca6be558d8edbe417232a8093381ff1",
+          "sha256": "9f3e3bcd6fe6c9ef6aa04ee12f6c50a2ac7f338d173f29d91325620c02740231"
+        },
+        {
+          "path": "server/tests/security/test_assistant_private_workspace_v3.cjs",
+          "before_sha256": "480bd40815b17d8f92b308c2201a9422b9b541358115cd39896377df243fc73c",
+          "sha256": "ce340cbd156a7fda2d0779095014857985eab9e57183007e3926f0a734794e2b"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Distinguish unavailable result readback from uncertain submissions. Let the user edit the exact last question in a new chat without copying old results or submitting it. Restore recovery guidance on touch and keep landscape conversation details readable."
+    },
+    {
+      "feature": "gallery-reflow-at-large-text",
+      "source_commit": "337ae53b79d44bf6645f14582c4555ff05ab589c",
+      "base_commit": "14f91a72a654d2a01fed80860bdb483355a5918d",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "18e05245012babd0468b87422bc26618590988f31969751c53e0f5df187becbf",
+          "sha256": "c3042f5f7c138c1124ce68a226c00fad66a2b6f997457cc5a4c03445d1c48fbf"
+        },
+        {
+          "path": "server/tests/security/test_memory_home_navigation_browser.cjs",
+          "before_sha256": "b65cf17f4532f0f8cbddb5ef70a575a61769b64d2995efd0c57fb6aebffdde1d",
+          "sha256": "3b9dbf287be9be02f728440f21ea47dfa43b9638886f1ba5aef22edb403a3233"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Fit the English and Chinese gallery, saved stories, navigation and page chooser on small screens with enlarged text. Check focus clearance and wrapping in the browser."
+    },
+    {
+      "feature": "jude-page-capability-join",
+      "source_commit": "fc6addce48c7d9e04713a9018dc087d03d3d7548",
+      "base_commit": "87aeb376d599f99428adbab66994469c74eda8a1",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "c964588e44c2ff999bae168dd7619d840c8c57674c2b2faf2b09bdfa4a89c84c",
+          "sha256": "43aa1281e754ab814d7881c6c6cf34cef53b2dfec4c3fbc767d636b223a5ee55"
+        },
+        {
+          "path": "server/backend/app/ui/access/assistant-private-workspace.js",
+          "before_sha256": "7c78eb8d07589c39d8ad83c1935bfee90228935e2fcd6d7b1126b8faf9bcad9d",
+          "sha256": "2c89ab32230537826affb18fc4a5d100cd5d22a7e1e43732cbecfeac21810a24"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection.cjs",
+          "before_sha256": "5412af80a4856f1dbda46e2ebcaaa8939b7ec17ad0563d0e797314d2d5154628",
+          "sha256": "a94a7059d95c18ff48d04fea096958329f11f222b46533179ecb81f222aed88a"
+        },
+        {
+          "path": "server/tests/security/test_assistant_workspace_browser.cjs",
+          "before_sha256": "01085257a84c315812fe61d65fcad75e16d4d24b9eeda2816ea572cdb1ec5ef3",
+          "sha256": "699485f23cd3a504947c736a5bedab690cc460e83d953b37458431966012c404"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Begin independent paging checks together after workspace startup. Clear both page modes when the workspace turns off, including late responses. Hold Send until both checks finish."
+    },
+    {
+      "feature": "gallery-filter-card-projection",
+      "source_commit": "4a1e748a605c889fe85dc8db7e4df0a41cf06bfb",
+      "base_commit": "c4435472d0a6a8e3dc59d5cf6e04e6de929d254e",
+      "files": [
+        {
+          "path": "server/backend/app/access/discovery.py",
+          "before_sha256": "c640c89c43f5d4a2e499719c3b9a6dfbf9f5fe7210426ae48181a329695336b2",
+          "sha256": "7c91369fdb7be79e26a2afc8cd13b37143fd97a1e4239eac0eafb2ca43ea0e9c"
+        },
+        {
+          "path": "server/tests/security/test_phone_discovery.py",
+          "before_sha256": "a4011b551086960af179ba4384ae10a3f2faca31d2f1fa2aa4c71f30e5051df0",
+          "sha256": "8152e127bf06f851855db43b4fd476d7b92f8e11ee6f0c84f88fb4be2fd1cfc1"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Use the freshly verified catalogue IDs for standalone menu counts and coverage. Keep label, date, membership, source and cancellation checks. Extended readers keep their full projection."
+    },
+    {
+      "feature": "web-session-navigation-compatibility",
+      "source_commit": "7426227d93b692b94b64437f0937b04bd7957102",
+      "base_commit": "b030c0aca788e3c182dbead079ed028d99111249",
+      "files": [
+        {
+          "path": "server/tests/security/test_web_browser.cjs",
+          "before_sha256": "58d15ec6bc57a141bb1c9b0cd824a169835526f137450be76473345333ecc454",
+          "sha256": "bb5eb6b60befc90db45e1146ce0d6e5d66968f90933af41e5d66d695dd60fd38"
+        }
+      ],
+      "runtime_changed": false,
+      "authorization_changed": false,
+      "notes": "Exercise the real bundled navigation response. For one signed-in legacy login, request an unbundled session and require exactly one separate count-free catalogue read."
+    },
+    {
+      "feature": "gallery-paint-before-filter-discovery",
+      "source_commit": "e14f07b28f563e9f0a0a91cf0419f7b0b82a7309",
+      "base_commit": "7426227d93b692b94b64437f0937b04bd7957102",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "43aa1281e754ab814d7881c6c6cf34cef53b2dfec4c3fbc767d636b223a5ee55",
+          "sha256": "ee3da4e72745c31eb9c72cfd148cee2f4efc32ea455d417af094fcafd958ee1a"
+        },
+        {
+          "path": "server/tests/security/test_memory_home_navigation_browser.cjs",
+          "before_sha256": "3b9dbf287be9be02f728440f21ea47dfa43b9638886f1ba5aef22edb403a3233",
+          "sha256": "8bcbd62f319ba2ef718a3f61500cae219e0efc52e4a0d46bdf71f23cf91d199e"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Run the initial closed filter lookup after gallery rendering. Keep open filters immediate, discard obsolete reads, and verify request ordering in the browser."
+    },
+    {
+      "feature": "jude-later-page-typed-media-followup",
+      "source_commit": "afcc851105fb8eee542a588dd0b558f258dd293f",
+      "base_commit": "9f81370731ff6eb618420a59f96c9ecd4464ca45",
+      "files": [
+        {
+          "path": "docs/JUDE_ASSISTANT.md",
+          "before_sha256": "8e4769a7b656351955acedec19dbab68c84de5cc5c1e56dded4ec8998b1bfeef",
+          "sha256": "ad897562b54e5f2c0376ebe2ffa87a0fe465fcc0a66923903f3472ce2b3d879c"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "ee3da4e72745c31eb9c72cfd148cee2f4efc32ea455d417af094fcafd958ee1a",
+          "sha256": "509dc883dcb6ab3da066d5c74cbe6deabcc223f1e2924adbe851b32eebc7e2d7"
+        },
+        {
+          "path": "server/backend/app/ui/access/assistant-private-workspace.js",
+          "before_sha256": "2c89ab32230537826affb18fc4a5d100cd5d22a7e1e43732cbecfeac21810a24",
+          "sha256": "31fe860f3ab3cf0925ce54626c596a6c0876b3f58a5e48e8f4c32a2b861b4b5d"
+        },
+        {
+          "path": "server/backend/app/ui/access/voice-session-control.js",
+          "before_sha256": "9b2f59386882f21ed7878eee3bcd8e0144090822661095974088e51e3ab7df9b",
+          "sha256": "23ea542b68c92234f2bdbfa05d970a9216f988305133871cbe29c8dbddbbad2b"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_search.py",
+          "before_sha256": "56581089ee73e8d904fd1cf06b19efceea3d0f2f1983e43c372b86ea7a048c51",
+          "sha256": "1414a534ca23c7d87027a35a800c87b3a3702eb947b68c1167dccfa63ba81dbf"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection.cjs",
+          "before_sha256": "a94a7059d95c18ff48d04fea096958329f11f222b46533179ecb81f222aed88a",
+          "sha256": "454301a80dd7c76ca2572c4d3240edf31a37154a7bb79a7d0b111985b63cf49c"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "f63501693d3e933ad8415170ff1e0eb1c8ac965035fcc2dda361eea05832938b",
+          "sha256": "0dad7fb5c094296e2e3b5fa78ce6f5b68f0f87804263120987de1fbd7e5115c6"
+        },
+        {
+          "path": "server/tests/ui/voice-session-control.test.mjs",
+          "before_sha256": "0220429412f9049070b3ff31856c41cbaf6afda66ce9a9fb49a2a89221377a91",
+          "sha256": "324e09e411018828c970f55dadd21486f170d2b8ba7c5c990482ff0c4b919c20"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Explicit short media filters recheck the same thread and search. Preserve edits and picks, and prevent a retry from dropping prior filters after a failed return. Includes bilingual tested examples."
+    },
+    {
+      "feature": "jude-visible-paged-preview",
+      "source_commit": "4948604dcfc53532787ad5453f494ba5347283c9",
+      "base_commit": "82cb59e3c0770f71e583cf1e26087753c2da7104",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "509dc883dcb6ab3da066d5c74cbe6deabcc223f1e2924adbe851b32eebc7e2d7",
+          "sha256": "eabd313745e5a9368ebce90a42ee1b8b8b1816e73a83bb72d80be68aa26b2b89"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "31de3c8e6090eec227358547e66f36bbb0c5a7720afb7264e65d47110cefffda",
+          "sha256": "51a0bf495e5d6bf77709b11c1059d2e642ab5701f2e4a78c3160055f16c93485"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "c3042f5f7c138c1124ce68a226c00fad66a2b6f997457cc5a4c03445d1c48fbf",
+          "sha256": "363b6d2296285792d49c7deb2e67688cefbade6aaa160e6e6ba06ca442b73864"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "0dad7fb5c094296e2e3b5fa78ce6f5b68f0f87804263120987de1fbd7e5115c6",
+          "sha256": "f6611797ef89eed8a1c516dd5b54b0bfffd42184ea6afa78780554f4f1b6b67b"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Use a compact, labeled pager above current previews. Show the first tile without moving the underlying page, preserve reading position and leave room for larger text."
+    },
+    {
+      "feature": "jude-type-page-controls",
+      "source_commit": "12dcaeb1792f25cb9baefc66bb19f6763d6f3289",
+      "base_commit": "c1d9d36a0ac3d935d9ba33eae8e5b9ebb6822d3f",
+      "files": [
+        {
+          "path": "docs/JUDE_ASSISTANT.md",
+          "before_sha256": "ad897562b54e5f2c0376ebe2ffa87a0fe465fcc0a66923903f3472ce2b3d879c",
+          "sha256": "72314d937b3f4a0b74ace0f5ec77d56e3cb8276806f5c0240dfb50573718616b"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "eabd313745e5a9368ebce90a42ee1b8b8b1816e73a83bb72d80be68aa26b2b89",
+          "sha256": "12d959976d28236a911351978971b959c5ee9d67583a503f3988f5a7cc1e05fa"
+        },
+        {
+          "path": "server/backend/app/ui/access/voice-session-control.js",
+          "before_sha256": "23ea542b68c92234f2bdbfa05d970a9216f988305133871cbe29c8dbddbbad2b",
+          "sha256": "a37603010480f8768ec4f6c017f1f9e30af35d5f3bb02b3b4c1971e984eeafd9"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "f6611797ef89eed8a1c516dd5b54b0bfffd42184ea6afa78780554f4f1b6b67b",
+          "sha256": "bf75150e284f27fa2b57fd2a6c97aed312534324ef084cbbdc56bc0cabfaec0f"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Use the protected pager for complete English or Chinese page commands in the composer and chapter picker. Preserve picks, edited text and ordinary compound questions."
+    },
+    {
+      "feature": "jude-numbered-preview-round-trip",
+      "source_commit": "cf010af7600f10366609308ef290c1473c1997e7",
+      "base_commit": "9e6a25badb681e5de1128588cccc1c883d89815a",
+      "files": [
+        {
+          "path": "docs/JUDE_ASSISTANT.md",
+          "before_sha256": "72314d937b3f4a0b74ace0f5ec77d56e3cb8276806f5c0240dfb50573718616b",
+          "sha256": "096199c8caae58a7fca30a91944fa6ae16c8fa1bcfacd350b4431a07d696017a"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "12d959976d28236a911351978971b959c5ee9d67583a503f3988f5a7cc1e05fa",
+          "sha256": "67253c8443e0cf0996b56097202fb9aad1ad6dc9b7dfe4393c418b9dffd183e3"
+        },
+        {
+          "path": "server/backend/app/ui/access/voice-session-control.js",
+          "before_sha256": "a37603010480f8768ec4f6c017f1f9e30af35d5f3bb02b3b4c1971e984eeafd9",
+          "sha256": "422d5aa97ed7ec1e4c32f43229eaa1c2c4d3eb765759ecc43646fb2e7d2477d4"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "bf75150e284f27fa2b57fd2a6c97aed312534324ef084cbbdc56bc0cabfaec0f",
+          "sha256": "d8e111de180946ee1c7a9ff5fd6626c0fee2ed3931de8ea369fc0e63388daa6f"
+        },
+        {
+          "path": "server/tests/security/test_assistant_voice_session_browser.cjs",
+          "before_sha256": "e8298ee4f813dffd50eac2b09f5fe576690a1cb31876896b6dcead779f095296",
+          "sha256": "1385488768235e267ffcde4431aa20876d729b4dc1bdf1093ae1dc8143772da2"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Current-page numbers reuse the protected thumbnail action. Return to that exact conversation after closing the viewer and preserve picks without restarting capture."
+    },
+    {
+      "feature": "jude-bilingual-progress-and-next-checks",
+      "source_commit": "e8a8a1ce16dad3889ae13edb94901c6213a2a2e3",
+      "base_commit": "01f357a2a4ccc8f200fc6477892ef501d4f0a42e",
+      "files": [
+        {
+          "path": "README.md",
+          "before_sha256": "7f1f9c52d3971480316f3a6d203862ba10fe854cac69070fddccfa268bddb275",
+          "sha256": "8a9fb1dd15f8306c6813b6d9e32ff99cf0cf6a49af00da2500d5fbc2546b9fba"
+        },
+        {
+          "path": "docs/PROJECT_STATUS.md",
+          "before_sha256": "dfe4b939887357b635f381c1b4e2b3d1b4ed98d90fd6baaf667b5dc591656a4c",
+          "sha256": "44d9c09827a6093ffacc7b1335da0e56a87dda44b18e6c464c772050d0739fa5"
+        },
+        {
+          "path": "docs/ROADMAP.md",
+          "before_sha256": "df7f94ac9a3927e22ed7f0dd833ea0bef81b70a44468b5742dd4a265a28f89a1",
+          "sha256": "84051d3d64e26e269fe16a3ce8a0fe84ddd6dad88d583e05f2ac4e78e0280792"
+        },
+        {
+          "path": "docs/product-roadmap/app.js",
+          "before_sha256": "05160862759c9dc6f95271e5a52ec7675adcf1b301471666b4643d864b1fc2fe",
+          "sha256": "0e7bfa79480d07ecf8d4df2c2844f17e6cfb99b3371c90749cdacd346b8980cd"
+        },
+        {
+          "path": "docs/product-roadmap/data.js",
+          "before_sha256": "3e174415bedbcc55f9fb3c109d8c933d4cc95f16e62c87390f36d1fe4a02a1ad",
+          "sha256": "c47567d1ea320f7af5b317df90cae8626f856a0539b0667993ef183cac389fbe"
+        },
+        {
+          "path": "docs/product-roadmap/index.html",
+          "before_sha256": "160357fd2f58e48d397bdf43e2def19b06747c5d108f6813cfb155d272d11f52",
+          "sha256": "fcd8f60860f15060d0bc6aa63b19a02661515b9d74822c6a4d76051c71423c50"
+        },
+        {
+          "path": "docs/product-roadmap/roadmap.md",
+          "before_sha256": "b892e9a74207427538fcb6c2a75751b7ad208fcc7801a249c03780ccdfd138e4",
+          "sha256": "1fdd5573f89c0c4857da40c203fff7f15330513004a752711387fbf5425b055b"
+        }
+      ],
+      "runtime_changed": false,
+      "authorization_changed": false,
+      "notes": "Update the bilingual roadmap, guide links and project status with dated Windows delivery, local evidence and the remaining device checks. No services or access contracts changed."
+    },
+    {
+      "feature": "upload-history-bounded-session-bootstrap",
+      "source_commit": "656fe1eb18d87fb3a5e95ed87a2de07914cb8da3",
+      "base_commit": "fbbdb639374676e312ca8e989f1124ae5064e0fa",
+      "files": [
+        {
+          "path": "server/tests/security/test_upload_history_browser.cjs",
+          "before_sha256": "36bd07a7e9dffa52d1cf781f646a99f03c53bd73cc5e9f123f87520323764e87",
+          "sha256": "eee8836784c0a0ffbd64c265b84884a6e31cbdf219ec3ebb48e0070eb34d5189"
+        }
+      ],
+      "runtime_changed": false,
+      "authorization_changed": false,
+      "notes": "Exercise the bundled gallery and the legacy catalogue separately. Bound both intercepted waits and release them on failure."
+    },
+    {
+      "feature": "jude-first-page-number-and-return",
+      "source_commit": "7d2e6c7811e0c21d418ae31ea0c097cdf71dcab1",
+      "base_commit": "035d43fd1bb1e11e13f7c1d22352223f2dac5e25",
+      "files": [
+        {
+          "path": "docs/JUDE_ASSISTANT.md",
+          "before_sha256": "096199c8caae58a7fca30a91944fa6ae16c8fa1bcfacd350b4431a07d696017a",
+          "sha256": "aadf0818b00acd67fbad5e2b2932b9983badc27651608840239735997a671d87"
+        },
+        {
+          "path": "server/backend/app/access/assistant.py",
+          "before_sha256": "e628b87f15332f98dc5b87e27ff196ff773230bc109830211963e6c27b0133f7",
+          "sha256": "3cc0a06130e36a967091674f004acb859007a21fa2bdde7c04f767912e874600"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "67253c8443e0cf0996b56097202fb9aad1ad6dc9b7dfe4393c418b9dffd183e3",
+          "sha256": "a705d4350767a29f2769258d8c27d7f05d78c9726674a2e14e1b36af45e8b326"
+        },
+        {
+          "path": "server/backend/app/ui/access/assistant-private-workspace.js",
+          "before_sha256": "31fe860f3ab3cf0925ce54626c596a6c0876b3f58a5e48e8f4c32a2b861b4b5d",
+          "sha256": "f651539d1c944d3fec67564def7b0e6ad80576e704508f34e9291fc3372fadc3"
+        },
+        {
+          "path": "server/tests/security/assistant_story_selection_browser_bridge.py",
+          "before_sha256": "5bb0435088fc48241a8d88ca097bd3a2b7a9a22db2446914e8d23882a4dbd4e7",
+          "sha256": "140cc1935b9913775a857b1f68e78ddb54cde2fe972f11812b7c40a1b7fb62cd"
+        },
+        {
+          "path": "server/tests/security/test_assistant_result_overview.py",
+          "before_sha256": "ff65aaf69a9a8d9121a4072f5e3b44d9211c04b104afef9e181538cf52f87581",
+          "sha256": "3e38f16d723d1a7ad1805b1bbf9eeafce5937998d954057a4670b7188bcf58e5"
+        },
+        {
+          "path": "server/tests/security/test_assistant_result_pages.py",
+          "before_sha256": "9c4a117658493b93ed83253cf4e558932d3acb1c23e6c30c234a669349697df8",
+          "sha256": "b1d289aa74a28cd8b9eb1d6050e2dd9dac397c84d6154aca481aa0685f23d406"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "d8e111de180946ee1c7a9ff5fd6626c0fee2ed3931de8ea369fc0e63388daa6f",
+          "sha256": "40059725c892743f27b644648d6ccb69d7125cc40fde944c0d5712f6b9ea74ed"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Recheck visible order before typed and spoken previews on the first page. Keep picks, edits, and the current conversation, honor pause and allow explicit server-backed item ordinals only within the checked list."
+    },
+    {
+      "feature": "jude-single-day-refinements-20261213",
+      "source_commit": "bfe2a948dcb6f46a23e85206478cb40bf76f3cae",
+      "base_commit": "3fbfc17bbd88b13f20a8e3208a64d9fbbec76d2c",
+      "files": [
+        {
+          "path": "docs/JUDE_ASSISTANT.md",
+          "before_sha256": "aadf0818b00acd67fbad5e2b2932b9983badc27651608840239735997a671d87",
+          "sha256": "cd4c9c8ee1f910cf657aa2a693ce9adbe67f3c6f3e6da41005e2efa17911838e"
+        },
+        {
+          "path": "docs/product-roadmap/data.js",
+          "before_sha256": "c47567d1ea320f7af5b317df90cae8626f856a0539b0667993ef183cac389fbe",
+          "sha256": "eb00363ed4e41ba0e3a15b02f02a36a54ec7a0cbc5e611f72d571b31208b493f"
+        },
+        {
+          "path": "docs/product-roadmap/roadmap.md",
+          "before_sha256": "1fdd5573f89c0c4857da40c203fff7f15330513004a752711387fbf5425b055b",
+          "sha256": "a165550d391ed5d27315bc58dadb976a68c3e037fcfcfe37ac2a9a3faaf5fadc"
+        },
+        {
+          "path": "server/backend/app/access/assistant.py",
+          "before_sha256": "3cc0a06130e36a967091674f004acb859007a21fa2bdde7c04f767912e874600",
+          "sha256": "328a3f1ca228fddb277412bde960717122013278b5a9510c1a14518522b8074b"
+        },
+        {
+          "path": "server/backend/app/access/assistant_query_plan.py",
+          "before_sha256": "1a2548426fa2e70c1c7ca5af71977e9402cd23712eb235cc696e9b2cc3eccd12",
+          "sha256": "4b74b1f489712e8be2d704fbca3a865213ce14307749de6f66647d38041793c2"
+        },
+        {
+          "path": "server/backend/app/access/search_refinement.py",
+          "before_sha256": "6778b5525946da84818e1b8d4ed717e0eb46ea6f13fd4d230b28d6fe7763090a",
+          "sha256": "bfb4799b90502a11f7778549f06866884cbef15872b0df5ab3c9c97741314dc1"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_search.py",
+          "before_sha256": "1414a534ca23c7d87027a35a800c87b3a3702eb947b68c1167dccfa63ba81dbf",
+          "sha256": "1fc2ef602551be2358443cd80b713b71c82737de0ae058e59fd874291f8b683d"
+        },
+        {
+          "path": "server/tests/security/test_assistant_query_plan.py",
+          "before_sha256": "16c72e74132683c8f0a99e64fdc2cb78aa556ecd1d1edd3340c3341d1d698b8b",
+          "sha256": "c1f64cf2c382a060f3cf304f56d986d1048973cf95a7d670921cce1561ba6b85"
+        },
+        {
+          "path": "server/tests/security/test_search_refinement.py",
+          "before_sha256": "29d4385dd10fbed07627effab06a9c98c1cd802424a2e97d664813922c737394",
+          "sha256": "2fd36e796fb369e10ace228f9a15d80763f07aab0dd692af3c103d59e59af74a"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Handle explicit daily steps, media on that day, and clock-relative day-before-yesterday requests. Preserve date ambiguity, name collisions, quote boundaries and access revalidation. Add guarded bilingual journey tests and update the guide and local roadmap."
+    },
+    {
+      "feature": "jude-restored-voice-preview-on-mobile-20261213",
+      "source_commit": "4db60a13dbc03702db29c42cf705ad857dbc0ad8",
+      "base_commit": "e6f7f151f1d72376ff9ba55a5ba1cab8128b71e3",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "a705d4350767a29f2769258d8c27d7f05d78c9726674a2e14e1b36af45e8b326",
+          "sha256": "738ff186c203552291cb5f25741d147060b009ca7c880a9b7c925d90a636a486"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "40059725c892743f27b644648d6ccb69d7125cc40fde944c0d5712f6b9ea74ed",
+          "sha256": "ffa31b5b9d33452552069f858e9d75aa5734e42fb4c8baba68f405fed8ce5388"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Measure an incoming private search strip after the idle voice prompt finishes wrapping. Check that the first photo can be tapped on a phone after reopening, with no new turn or speech."
+    },
+    {
+      "feature": "web-explicit-account-session-recovery-20261213",
+      "source_commit": "419cac2868bb7eee3c1f4395c9cd021564b3d9b0",
+      "base_commit": "1b80a0435ab2605978ac758e8a337a025e129425",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "738ff186c203552291cb5f25741d147060b009ca7c880a9b7c925d90a636a486",
+          "sha256": "9a8d4a86000666d7b90925c97c9a410b06ce7fe6551354fcd7b629c481d399e1"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "51a0bf495e5d6bf77709b11c1059d2e642ab5701f2e4a78c3160055f16c93485",
+          "sha256": "8f4d9e4bc01450fc8d36228466b5e726eaf12976283cdfd853006ba9ed382704"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "363b6d2296285792d49c7deb2e67688cefbade6aaa160e6e6ba06ca442b73864",
+          "sha256": "9b3e264b2c76611f4453d3556345aa8549da3cea665e068a789cece6db2cd280"
+        },
+        {
+          "path": "server/tests/security/test_assistant_locale_resume_browser.cjs",
+          "before_sha256": "9f3e3bcd6fe6c9ef6aa04ee12f6c50a2ac7f338d173f29d91325620c02740231",
+          "sha256": "55c5c14eda35af2f9cdcba015ab5f060f75268fea8fc8eac91a44fb66fb5c7d2"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Require the entered phone on both the probe and the restored session. Offer explicit browser sign-out for account switches and registration without replaying login or losing invitation details."
     }
   ]
 }

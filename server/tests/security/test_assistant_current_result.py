@@ -52,6 +52,100 @@ class AssistantCurrentResultTests(unittest.TestCase):
                  revision, 'newer request', lease_id, lease_expires, revision, None, error))
         return request_id
 
+    def test_private_turn_rechecks_the_source_after_commit_but_projects_only_once(self):
+        from app.access.assistant_search import AssistantSearchReads
+        read = AssistantSearchReads._extra_source
+        build = AssistantSearchReads._facts
+        for version in (2, 3):
+            with self.subTest(version=version), patch.object(
+                    AssistantSearchReads, '_extra_source', autospec=True, side_effect=read
+            ) as reads, patch.object(
+                    AssistantSearchReads, '_facts', autospec=True, side_effect=build
+            ) as builds:
+                tid, _, turn, headers = self.fixture._turn_with_many_results(version)
+                self.assertEqual((reads.call_count, builds.call_count), (3, 1))
+                request = str(uuid.uuid4())
+                def submit():
+                    return self.fixture.turn(tid, request, turn['revision'], '只看视频', headers=headers)
+                response = submit()
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual((reads.call_count, builds.call_count), (7, 2))
+                items = response.json()['result']['items']
+                self.assertTrue(items and all(i['kind'] == 'video' for i in items))
+                replay = submit()
+                self.assertEqual(replay.status_code, 200, replay.text)
+                self.assertEqual(replay.json()['result']['items'], items)
+                self.assertEqual((reads.call_count, builds.call_count), (8, 3))
+
+    def test_private_turn_post_commit_renegotiates_and_isolates_a_replaced_runtime(self):
+        from dataclasses import replace
+        from app.access.assistant_search import AssistantSearchReads
+        original = self.fixture.workspace.complete_turn
+        replacement = replace(self.fixture.discovery)
+
+        def commit_then_swap(*args, **kwargs):
+            result = original(*args, **kwargs)
+            self.fixture.app.state.discovery_runtime = replacement
+            return result
+
+        with patch.object(self.fixture.workspace, 'complete_turn', side_effect=commit_then_swap
+        ), patch.object(AssistantSearchReads, '_facts', autospec=True,
+                        side_effect=AssistantSearchReads._facts) as builds:
+            self.fixture._turn_with_many_results(3)
+            self.assertEqual(builds.call_count, 2)
+
+    def test_private_turn_post_commit_denies_revoked_membership(self):
+        original = self.fixture.workspace.complete_turn
+
+        def commit_then_revoke(*args, **kwargs):
+            result = original(*args, **kwargs)
+            self.fixture.update("UPDATE access_memberships SET status='revoked' WHERE account_id='one'")
+            return result
+
+        tid = self.fixture.thread()['thread_id']
+        with patch.object(self.fixture.workspace, 'complete_turn', side_effect=commit_then_revoke):
+            response = self.fixture.turn(tid, str(uuid.uuid4()), 0,
+                                         'find Sample Child from 2026', headers=self.fixture._headers(2))
+        self.assertIn(response.status_code, (401, 403), response.text)
+        self.assertNotIn('result', response.json())
+
+    def test_private_turn_post_commit_detects_changed_off_page_dates(self):
+        original = self.fixture.workspace.complete_turn
+
+        def commit_then_change(*args, **kwargs):
+            result = original(*args, **kwargs)
+            self.fixture.update("UPDATE assets SET taken_at='2027-01-01' WHERE id=1000")
+            return result
+
+        tid = self.fixture.thread()['thread_id']
+        with patch.object(self.fixture.workspace, 'complete_turn', side_effect=commit_then_change):
+            response = self.fixture.turn(tid, str(uuid.uuid4()), 0,
+                                         'find Sample Child from 2026', headers=self.fixture._headers(3))
+        self.assertIn(response.status_code, (409, 503), response.text)
+        self.assertNotIn('result', response.json())
+
+    def test_page_and_resume_revalidate_twice_but_reuse_only_request_local_facts(self):
+        from app.access.assistant_search import AssistantSearchReads
+        read = AssistantSearchReads._extra_source
+        build = AssistantSearchReads._facts
+        for version in (2, 3):
+            thread, request, turn, _ = self.fixture._turn_with_many_results(version)
+            revision = turn['revision']
+            with self.subTest(version=version), patch.object(
+                    AssistantSearchReads, '_extra_source', autospec=True, side_effect=read
+            ) as reads, patch.object(
+                    AssistantSearchReads, '_facts', autospec=True, side_effect=build
+            ) as builds:
+                for count in (1, 2):
+                    page = self.fixture._page(thread, request, revision, 2, version=version)
+                    self.assertEqual(page.status_code, 200, page.text)
+                    self.assertEqual((reads.call_count, builds.call_count),
+                                     (count * 2, count))
+                resume = self._read(thread, request, revision, version=version)
+                self.assertEqual(resume.status_code, 200, resume.text)
+                self.assertEqual(resume.json()['result']['items'], turn['result']['items'])
+                self.assertEqual((reads.call_count, builds.call_count), (6, 3))
+
     def test_current_result_envelope_revalidates_and_preserves_original_context(self):
         thread_id, request_id, turn, headers = self.fixture._turn_with_many_results(2)
         before = self.fixture.workspace.get_thread('one', 'family-a', thread_id)

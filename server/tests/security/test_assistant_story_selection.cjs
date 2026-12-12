@@ -83,6 +83,34 @@ function makeController({holdResult=false,denyResult=false,latestMismatch=false,
 }
 
 (async()=>{
+  for(const sceneArrivesFirst of [true,false]){
+    const scope={account:'synthetic-account',library,generation:1,locked:false};
+    let deliverScene,reads=0;
+    const scene=new Promise(resolve=>{deliverScene=resolve;});
+    const request=async path=>{
+      if(path.includes('/capabilities?'))return ++reads===1?caps():{...caps(),available:false,server_owned_turns:false};
+      if(path.includes('/scene-page-capabilities?'))return scene;
+      if(path.includes('/result-page-capabilities?'))throw error(403,'access_denied');
+      throw new Error('Unexpected capability read');
+    };
+    const controller=PrivateAssistant.createController({scope:()=>scope,request,newUUID:()=>threadId});
+    await controller.capabilities();
+    const pending=controller.scenePageCapabilities();
+    if(sceneArrivesFirst){
+      deliverScene({version:1,available:true,page_size:20});
+      assert.equal(await pending,true);
+    }
+    assert.equal(await controller.resultPageCapabilities(),false);
+    assert.equal(reads,2);
+    if(!sceneArrivesFirst){
+      deliverScene({version:1,available:true,page_size:20});
+      assert.equal(await pending,false,'a late paging reply cannot override lost workspace access');
+    }
+    assert.equal(controller.state().capabilities.available,false);
+    assert.equal(controller.state().scenePageAvailable,false,'a disabled workspace clears both paging modes');
+    assert.equal(controller.state().resultPageAvailable,false);
+    controller.close();
+  }
   {
     const {controller,calls}=makeController();
     await controller.capabilities();await controller.create();await controller.send('Find family photos and videos');
@@ -113,6 +141,10 @@ function makeController({holdResult=false,denyResult=false,latestMismatch=false,
   for(const {question,changed=false,cleared=false} of [
     {question:'Why result 1?'},
     {question:'为什么是第1项结果？'},
+    {question:'How many photos are there?'},
+    {question:'那一共有几张？'},
+    {question:'how many results?',changed:true},
+    {question:'一共多少张',cleared:true},
     {question:'Why result 1?',changed:true},
     {question:'Why result 1?',cleared:true},
   ]){
@@ -129,7 +161,7 @@ function makeController({holdResult=false,denyResult=false,latestMismatch=false,
     const reply=await pending;
     const kept=!changed&&!cleared;
     assert.deepEqual(controller.state().storySelection.map(item=>item.id),kept?['102','101']:[],
-      'a numbered explanation keeps picks only for the same authorized result without an intervening clear');
+      'a count or explanation keeps picks only for the same authorized result without an intervening clear');
     assert.equal(calls.length,before+1,'answering the question needs only its own turn request');
     if(kept){
       assert.equal(controller.storyDirectionCandidate().text,original);
@@ -248,6 +280,21 @@ function makeController({holdResult=false,denyResult=false,latestMismatch=false,
     const pending=controller.prepareStorySelection();await new Promise(resolve=>setImmediate(resolve));
     assert.throws(()=>controller.moveStoryItem('102',-1),error=>error.code==='conflict','movement cannot race the fresh editor handoff');
     fixture.release();assert.deepEqual((await pending).map(item=>item.id),['101','102']);controller.close();
+  }
+  {
+    const fixture=makeController(),{controller,calls}=fixture;
+    await controller.capabilities();await controller.resultPageCapabilities();await controller.create();
+    await controller.send('Find a long result set');await controller.resultPage(2);
+    controller.setDraft('Any videos?');fixture.setCurrentConflict(true);
+    await assert.rejects(controller.returnResults(),error=>error.status===409);
+    assert.equal(controller.state().resultReturnFailed,true);
+    assert.equal(controller.state().draft,'Any videos?');
+    assert.equal(controller.state().currentResult,null);
+    const before=calls.length;
+    await assert.rejects(controller.send(),error=>error.code==='context_changed');
+    await assert.rejects(controller.sendScene('beach'),error=>error.code==='context_changed');
+    assert.equal(calls.length,before,'never run a follow-up without the revalidated filters');
+    controller.close();
   }
   {
     const {controller,calls}=makeController();await controller.capabilities();await controller.resultPageCapabilities();await controller.create();await controller.send('Find a long result set');

@@ -39,6 +39,7 @@ const failGalleryThumbnailIds=new Set();
 const playbackOverrides=[];
 let assignmentPosts=0;
 let authorProfileOverride,authorSaveBodies=[];
+let legacySessionOnce=false;
 const external=[],errors=[],checks=[],browserRequests=[],browserResponses=[];let syntheticFetchMetadata=0;
 let loseSectionReview=false;
 const oralReviewReceipts=[];
@@ -62,6 +63,14 @@ async function context(browser){
     if(request.method()==='GET'&&galleryThumbnail&&failGalleryThumbnailIds.has(galleryThumbnail[1])){await route.fulfill({status:503,headers:{'cache-control':'no-store'},body:''});return;}
     if(abortLogout&&url.pathname==='/auth/logout'){abortLogout=false;await route.abort();return;}
     const headers=await request.allHeaders();
+    if(url.pathname==='/auth/session'&&request.method()==='GET'){
+      observation.sessionView=headers['x-photohouse-session-view'];
+      // Exercise the compatibility path against a real unbundled response.
+      if(legacySessionOnce){
+        delete headers['x-photohouse-session-view'];
+        legacySessionOnce=false;
+      }
+    }
     // DevTools request interception here omits network-generated Fetch Metadata.
     // Model it explicitly from the requesting frame for the ASGI contract. This
     // is a test assumption, not proof of actual browser/proxy header emission.
@@ -72,6 +81,10 @@ async function context(browser){
     }
     delete headers['content-length']; // TestClient recalculates bytes forwarded on the pipe.
     let response=await rpc({method:request.method(),path:url.pathname+url.search,headers,body:(request.postDataBuffer()||Buffer.alloc(0)).toString('base64')});
+    if(url.pathname==='/auth/session'&&request.method()==='GET'&&response.status===200){
+      const profile=JSON.parse(Buffer.from(response.body,'base64').toString());
+      observation.bundled=Array.isArray(profile.navigation_catalogue?.items);
+    }
     if(authorProfileOverride!==undefined&&request.method()==='GET'&&url.pathname==='/auth/session'&&response.status===200){
       const profile=JSON.parse(Buffer.from(response.body,'base64').toString());
       profile.display_name=authorProfileOverride;
@@ -105,7 +118,7 @@ async function context(browser){
   ctx.on('page',page=>page.on('pageerror',error=>errors.push(error.message)));
   return ctx;
 }
-async function auth(page,phone=MEMBER,code){
+async function auth(page,phone=MEMBER,code,{legacySession=false}={}){
   await page.goto('https://photohouse.test/ui');
   await page.locator('#auth').waitFor({state:'visible'});
   assert.equal(await page.locator('html').getAttribute('lang'),'zh-CN');
@@ -113,6 +126,7 @@ async function auth(page,phone=MEMBER,code){
   await page.locator(code?'#register-tab':'#login-tab').click();
   await page.locator('#phone').fill(phone);await page.locator('#password').fill(PASSWORD);
   if(code){await page.locator('#code').fill(code);await page.locator('#name').fill('Synthetic joined member');}
+  legacySessionOnce=legacySession;
   await page.locator('#auth-submit').click();
   await page.waitForFunction(()=>!document.getElementById('library').hidden||document.getElementById('status').textContent.includes('could not be confirmed')||document.getElementById('status').textContent.includes('unavailable'));
   assert.equal(await page.locator('#library').isVisible(),true,await page.locator('#status').textContent());
@@ -748,7 +762,9 @@ let browser;
     await auth(page,'10000000000');
     await page.locator('#memory-home').waitFor({state:'visible'});
     const startup=browserRequests.slice(galleryStart);
-    assert.equal(startup.find(row=>row.path==='/library-catalogue')?.catalogueView,'navigation');
+    assert.equal(startup.find(row=>row.bundled===true)?.sessionView,'navigation');
+    assert.equal(startup.filter(row=>row.path==='/library-catalogue').length,0,
+      'a bundled sign-in needs no separate navigation catalogue');
     const galleryRequest=startup.findIndex(row=>/^\/(?:photo-stacks\/gallery|assets)\?/.test(row.path));
     assert(galleryRequest>=0);
     assert(startup.findIndex(row=>deferredPanel.test(row.path))>galleryRequest);
@@ -771,7 +787,11 @@ let browser;
   await page.locator('#language').click();await mutate('international-login');
   checkpoint('Bare phone defaults to +86; international login and bilingual help remain available');
   failGalleryThumbnailIds.add('101');const photoThumbRequestsBefore=browserRequests.length,photoThumbResponsesBefore=browserResponses.length;
-  await auth(page);
+  await auth(page,MEMBER,undefined,{legacySession:true});
+  const legacyStartup=browserRequests.slice(photoThumbRequestsBefore);
+  assert.equal(legacyStartup.find(row=>row.bundled===false)?.sessionView,'navigation');
+  assert.deepEqual(legacyStartup.filter(row=>row.path==='/library-catalogue').map(row=>row.catalogueView),
+    ['navigation'],'a server without the session extension requires exactly one navigation-only read');
   assert.equal(await page.locator('.asset').count(),2);
   const photoFallback=page.locator('.asset[data-asset-id="101"]'),photoThumbImage=photoFallback.locator('img');
   const photoFallbackMessage=photoFallback.locator('.asset-preview-fallback');

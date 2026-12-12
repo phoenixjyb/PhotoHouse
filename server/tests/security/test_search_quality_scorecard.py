@@ -51,6 +51,46 @@ def case(ident, language=None, category=None, *, after=None, relevant=None, elig
 
 
 class SearchQualityScorecardTests(unittest.TestCase):
+    def test_dialogue_scores_complete_paths_and_times_only_executed_followups(self):
+        # Two endings share a parent. Another chain loses its date on turn
+        # two but happens to land on the expected answer on turn three.
+        rows = [case('first', 'zh', 'date'),
+                case('videos', 'en', 'followup', after='first'),
+                case('photos', 'zh', 'followup', after='first'),
+                case('wrong_date', 'zh', 'date', after='videos'),
+                case('lucky', 'mixed', 'person', after='wrong_date'),
+                case('blocked', 'en', 'person'),
+                case('skipped', 'zh', 'followup', after='blocked'),
+                case('unlinked', 'en', 'followup')]
+        rows[3]['expect']['filters'] = {'media': ['video'], 'date': {'from': '2032-01-01'}}
+        rows[1]['expect']['filters'] = {'media': ['video']}
+        rows[5]['expect']['kind'] = 'clarification'
+        answers = [{'kind': 'results', 'items': [], 'total': 0, 'context': {},
+                    'filters': {'media': ['video']}} for _ in range(7)]
+        answers[5].update(kind='clarification', context=None)
+        ticks = iter([0, .01, 1, 1.01, 2, 2.02, 3, 3.03, 4, 4.04, 5, 5.01, 6, 6.95, 7, 7.01])
+        with patch('app.access.assistant._turn', side_effect=answers) as turn:
+            report = evaluate_cases(FakeEngine(), TOKEN, 'family-private',
+                                    {'version': 2, 'cases': rows}, clock=lambda: NOW,
+                                    monotonic=lambda: next(ticks))
+        self.assertEqual(turn.call_count, 7)
+        self.assertTrue(report['cases'][4]['passed'])
+        self.assertTrue(report['cases'][6]['dependency_failed'])
+        dialogue = report['scorecard']['dialogue']
+        self.assertEqual(dialogue['initial']['denominator'], 3)
+        follows = dialogue['followup']
+        self.assertEqual(follows['denominator'], 5)
+        self.assertEqual(follows['failed_dependency_count'], 1)
+        self.assertEqual(follows['latency_sample_count'], 4)
+        self.assertAlmostEqual(follows['elapsed_ms_median'], 25)
+        self.assertAlmostEqual(follows['elapsed_ms_p95'], 40)
+        self.assertEqual(follows['hard_filter_checked_count'], 2)
+        self.assertEqual(follows['hard_filter_failed_count'], 1)
+        self.assertEqual(dialogue['paths'], dict(denominator=3, passed_count=1, failed_count=2,
+                                                passed_last_only_count=1, longest_turn_count=4))
+        for text in ('private query', 'family-private', 'lucky', 'wrong_date', '2032-01-01'):
+            self.assertNotIn(text, repr(report))
+
     def test_bilingual_semantic_scorecard_uses_negotiated_workspace_turns(self):
         scenario = scene_fixture.AssistantSceneSearchTests(
             'test_english_chinese_and_mixed_scene_wording_keeps_all_hard_filters')
@@ -198,6 +238,10 @@ class SearchQualityScorecardTests(unittest.TestCase):
             report = evaluate_cases(FakeEngine(), TOKEN, 'family-private', document,
                                     clock=lambda: NOW, monotonic=iter((0, .01)).__next__)
         score = report['scorecard']
+        self.assertEqual(score['dialogue']['followup']['denominator'], 0)
+        self.assertIsNone(score['dialogue']['followup']['elapsed_ms_p95'])
+        self.assertEqual(score['dialogue']['paths']['denominator'], 0)
+        self.assertEqual(score['dialogue']['paths']['longest_turn_count'], 0)
         self.assertEqual(score['cohorts']['unassigned']['denominator'], 1)
         for name in ('en', 'zh', 'mixed'):
             self.assertEqual(score['cohorts'][name]['denominator'], 0)

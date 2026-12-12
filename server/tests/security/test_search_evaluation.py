@@ -273,6 +273,18 @@ class SearchEvaluationTests(unittest.TestCase):
         self.assertEqual(report['relevance']['evaluated_case_count'], 2)
         self.assertEqual(report['cases'][2]['checks']['effect'], True)
         _assert_report_excludes(self, report, '海边', 'asset_id', '103')
+        self.assertNotIn('scorecard', report)
+        document['cases'].insert(2, {
+            'id': 'count', 'text': 'How many photos?', 'after': 'refine', 'language': 'en',
+            'category': 'followup', 'expect': document['cases'][1]['expect']})
+        document['cases'][-1]['after'] = 'count'
+        scored = evaluate_cases(engine, TOKEN, 'family-a', {**document, 'version': 2}, clock=lambda: NOW)
+        dialogue = scored['scorecard']['dialogue']
+        self.assertEqual(dialogue['initial']['passed_count'], 1)
+        self.assertEqual(dialogue['followup']['passed_count'], 3)
+        self.assertEqual(dialogue['paths'], dict(denominator=1, passed_count=1, failed_count=0,
+                                                passed_last_only_count=0, longest_turn_count=4))
+        _assert_report_excludes(self, scored, '海边', 'asset_id', '103', 'How many photos?')
 
 
 if __name__ == '__main__':

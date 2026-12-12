@@ -95,6 +95,41 @@ class AssistantWorkspaceTurnHttpTests(unittest.TestCase):
             return self.request('POST', f'/threads/{thread_id}/turns', headers=headers, raw=raw)
         return self.request('POST', f'/threads/{thread_id}/turns', body=body, headers=headers)
 
+    def test_full_conversation_refuses_only_new_requests_before_creating_a_receipt(self):
+        self.enable_search()
+        tid, rid = self.thread()['thread_id'], new_id()
+        original = self.turn(tid, rid)
+        self.assertEqual(original.status_code, 200, original.text)
+        before = self.workspace.get_thread('one', 'family-a', tid)
+        with patch('app.access.assistant_workspace_store.MAX_REQUESTS_PER_THREAD', 1):
+            refused_id = new_id()
+            refused = self.turn(tid, refused_id, 1, 'only videos')
+            self.assertEqual(refused.status_code, 429, refused.text)
+            self.assertEqual(refused.json(), {'error': 'assistant_thread_full',
+                                               'detail': 'Start a new conversation'})
+            self.assertNotIn('retry-after', refused.headers)
+            self.assertIn('no-store', refused.headers['cache-control'])
+            lookup = self.request('GET', f'/threads/{tid}/requests/{refused_id}?library_id=family-a')
+            self.assertEqual(lookup.status_code, 404)
+            self.assertEqual(self.workspace.get_thread('one', 'family-a', tid), before)
+            self.assertEqual(self.turn(tid, revision=0).status_code, 409)
+            other = self.turn(tid, revision=1, headers={'Authorization': 'Bearer ' + SECOND})
+            self.assertIn(other.status_code, (403, 404))
+            self.assertNotIn('assistant_thread_full', other.text)
+            recovered = self.turn(tid, rid)
+            self.assertEqual(recovered.status_code, 200, recovered.text)
+            self.assertTrue(recovered.json()['recovered'])
+            new_thread = self.thread()['thread_id']
+            self.assertEqual(self.turn(new_thread).status_code, 200)
+        with patch('app.access.assistant_workspace_store.MAX_EXCHANGES_PER_THREAD', 1):
+            legacy_full = self.turn(tid, revision=1)
+            self.assertEqual(legacy_full.status_code, 429)
+            self.assertEqual(legacy_full.json()['error'], 'assistant_thread_full')
+        with patch('app.access.assistant_workspace_store.MAX_REQUESTS', 1):
+            unavailable = self.turn(tid, revision=1)
+            self.assertEqual(unavailable.status_code, 503)
+            self.assertEqual(unavailable.json()['error'], 'workspace_unavailable')
+
     def test_capabilities_admit_server_owned_turns_only_with_discovery_and_healthy_v2_store(self):
         capabilities = self.request('GET', '/capabilities?library_id=family-a').json()
         self.assertTrue(capabilities['server_owned_turns'])
@@ -177,6 +212,8 @@ class AssistantWorkspaceTurnHttpTests(unittest.TestCase):
         cases = (
             ('Show me photos from February 2026', 'image', '2026-02-01', '2026-02-28', []),
             ('Actually, January', 'image', '2026-01-01', '2026-01-31', ['101']),
+            ('有没有视频', 'video', '2026-01-01', '2026-01-31', []),
+            ('Any photos?', 'image', '2026-01-01', '2026-01-31', ['101']),
             ('Could you narrow it to videos?', 'video', '2026-01-01', '2026-01-31', []),
             ('Could you narrow the results to photos from January?', 'image', '2026-01-01', '2026-01-31', ['101']),
             ('小贾，麻烦只看一月的视频', 'video', '2026-01-01', '2026-01-31', []),

@@ -94,8 +94,8 @@
 #viewer-filmstrip button{padding:2px;border:2px solid transparent;border-radius:8px;background:none;line-height:0}
 #viewer-filmstrip button[aria-current=true]{border-color:var(--accent)}
 #viewer-filmstrip img{display:block;width:3.5rem;height:3.5rem;object-fit:cover;border-radius:6px}
-.page-jump{display:flex;align-items:center;gap:6px}
-.page-jump input{width:5.5rem;min-width:0;flex:0 0 auto;padding:6px}
+.page-jump{display:flex;align-items:center;gap:6px;min-inline-size:0;max-inline-size:100%}
+.page-jump input{width:5.5rem;min-width:0;flex:0 1 auto;padding:6px}
 .library-transfer{background:#fffdf8;border:1px solid var(--line);border-radius:10px;padding:18px 20px}.transfer-heading{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.transfer-heading h2{font:400 25px Georgia,"Songti SC",serif;margin:0 0 4px}.transfer-actions,.transfer-review-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.asset{position:relative}.asset-select{position:absolute;top:12px;right:12px;padding:4px;background:#fffdf9dd;border-radius:6px;line-height:1}.asset-select input{width:20px;height:20px;margin:0;accent-color:var(--accent)}.transfer-destination{display:flex;align-items:center;gap:10px;margin:0}.transfer-destination select{width:auto;min-width:12rem}.transfer-summary{padding:14px;background:#efe3d6;border-radius:8px;margin-top:14px}.transfer-summary>p{margin:0 0 8px}.transfer-notes p{margin:5px 0;color:var(--muted)}#transfer-review-status{color:var(--accent);min-height:1.5em}
 
 /* Owner people panel: the named/unnamed filter stays one unit inside the wrapping
@@ -401,6 +401,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .memory-navigation a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 #library-home-heading,#saved-memory-panel,#memory-books,#grid,#library-tools,#albums-panel,#assistant-panel{scroll-margin-top:var(--memory-navigation-offset,140px)}
 #people-review,#people-review-step{scroll-margin-top:var(--memory-navigation-offset,140px)}
+#pagination,#pagination :is(form,input,button),#memory-themes,.memory-theme,#saved-memory-refresh{
+  scroll-margin-block-start:var(--memory-navigation-offset,140px)
+}
 #library-home-heading:focus-visible,#library-tools:focus-visible,#saved-memory-panel :is(h2,h3):focus-visible,#memory-books :is(h2,h3):focus-visible,#grid:focus-visible{outline:2px solid var(--accent);outline-offset:6px}
 .memory-home{display:grid;grid-template-columns:1fr 1fr;min-height:340px;border-radius:24px;overflow:hidden;background:#eee6d9;margin-bottom:2.5rem}
 .memory-home-copy{padding:2.8rem;align-self:center}
@@ -453,6 +456,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .library-shell .album-card{border-radius:16px;padding:1.25rem;background:#f6f1e8;min-width:0}
 .library-shell .album-card h3{font:400 1.4rem Georgia,"Songti SC",serif}
 .assistant-prompts{display:flex;flex-wrap:wrap;gap:.5rem;margin:1rem 0}
+.assistant-prompts .fine{flex-basis:100%}
 .assistant-prompts button{border-radius:999px;margin:0;font-size:.85rem}
 .assistant-story-action{grid-column:1/-1;justify-self:start;border-radius:999px;margin-top:1rem}
 .assistant-story-selection{margin:.8rem 0;padding:1rem;border:1px solid var(--line);border-radius:12px;background:#f7f5ed}
@@ -1118,6 +1122,24 @@ h1{font-family:inherit;font-weight:650;letter-spacing:-.045em;text-wrap:balance}
 .library-heading>button{max-inline-size:100%;margin-block-start:0;white-space:normal}
 .memory-navigation{gap:.25rem .75rem}
 .memory-navigation a{padding:.45rem .65rem;font-size:.875rem}
+/* A wrapped navigation bar shares the height of the screen with the
+   gallery. Keep touch targets and let the content size itself to the text. */
+@media (max-width:800px), (max-height:480px){
+ .memory-navigation{gap:.125rem .45rem;padding-block:.25rem}
+ .memory-navigation a{line-height:1.25;padding:.16rem .42rem;overflow-wrap:anywhere;min-width:44px}
+ .memory-home-copy,.memory-home-art{min-inline-size:0}
+ .memory-home-copy{overflow-wrap:anywhere;padding:min(1.5rem,5vw)}
+ .memory-home-copy h2{font-size:clamp(1.4rem,9vw,2rem)}
+ .memory-home-copy button,.saved-memory-heading button{max-inline-size:100%;white-space:normal;overflow-wrap:anywhere}
+ .memory-home-stamp{left:5%;right:5%;overflow-wrap:anywhere}
+ .saved-memory-heading{flex-wrap:wrap;gap:.75rem}
+ .saved-memory-heading>div{min-inline-size:0;flex:1 1 13rem;overflow-wrap:anywhere}
+ .saved-memory-heading button{flex:none}
+ .story-first-guide-empty{min-inline-size:0;padding:min(1.5rem,5vw);overflow-wrap:anywhere}
+ .memory-themes{grid-template-columns:repeat(auto-fit,minmax(min(100%,max(8rem,(100% - 1.6rem)/3)),1fr))}
+ .memory-theme{min-inline-size:0;overflow-wrap:anywhere;white-space:normal;padding:min(.85rem,4vw)}
+}
+#auth-sign-out-session{margin-block:12px 6px}
 .auth-card{background:var(--surface);border-radius:20px;box-shadow:0 16px 44px #263c2d08}
 button,a.quiet{min-block-size:44px;min-inline-size:44px;border-radius:10px;font-size:.875rem;line-height:1.4;padding:.6rem .95rem}
 button:disabled{opacity:.58}
@@ -1146,7 +1168,9 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain}
 .assistant-panel .assistant-prompts{gap:.5rem}
 .assistant-panel .assistant-prompts button{border-radius:999px;background:#fff;padding-inline:1rem;color:var(--ink)}
 .assistant-search-summary{padding:1rem;border-color:var(--line);border-radius:14px;background:#f1f6f3}
-.assistant-search-summary h3{font-size:.9375rem;margin-block-end:.65rem}
+.assistant-summary-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.35rem;margin-block-end:.65rem}
+.assistant-summary-heading h3{font-size:.9375rem;margin:0;scroll-margin-block-start:1rem}
+.assistant-summary-heading button{min-block-size:44px;font-size:.875rem}
 .assistant-search-summary li{padding:.25rem .65rem;background:#e4eee7;color:#354c3d;border-radius:8px;font-size:.875rem}
 .assistant-search-summary .fine{color:var(--muted);line-height:1.6}
 .assistant-private-thread-pages{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:.35rem 0 .65rem}
@@ -1170,7 +1194,7 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain}
    large-text layouts can also scroll the dialog without collapsing messages. */
 .assistant-workspace-dialog{
   --jude-paper:#fff;--jude-ink:#202b25;--jude-muted:#56645d;--jude-line:#dce4df;
-  display:none;grid-template-rows:auto auto minmax(4rem,1fr) auto;grid-template-areas:"header" "voice" "conversation" "composer";gap:0;
+  display:none;grid-template-rows:auto auto minmax(min(12rem,208px,38dvh),1fr) auto;grid-template-areas:"header" "voice" "conversation" "composer";gap:0;
   inline-size:min(70rem,calc(100% - 3rem));max-inline-size:calc(100% - 3rem);
   block-size:min(58rem,calc(100dvh - 3rem));max-block-size:calc(100dvh - 3rem);
   margin:auto;padding:0;overflow:auto;border:1px solid #d5ded8;border-radius:22px;
@@ -1214,10 +1238,13 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain}
 .assistant-workspace-voice .assistant-voice-session>details{grid-column:auto;justify-self:auto;font-size:.8125rem;color:var(--jude-muted)}
 .assistant-workspace-voice .assistant-voice-session>details>summary{display:flex;align-items:center;min-block-size:44px}
 .assistant-workspace-dialog #assistant-voice-timing dd{font-size:.8125rem}
-.assistant-workspace-content{grid-area:conversation;min-inline-size:0;min-block-size:0;padding:1rem 1.4rem 1.5rem;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;scroll-padding-block:1rem;background:#fff;container:assistant-thread / inline-size}
+/* Contain the offscreen live reply here. Anchoring it to the outer dialog
+   adds a second scroll range that can push the call controls out of view. */
+.assistant-workspace-content{grid-area:conversation;position:relative;min-inline-size:0;min-block-size:0;padding:1rem 1.4rem 1.5rem;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;scroll-padding-block:1rem;background:#fff;container:assistant-thread / inline-size}
 .assistant-workspace-content #assistant-panel{inline-size:min(48rem,100%);max-inline-size:48rem;max-width:48rem;margin:0 auto;padding:0;border:0}
 .assistant-workspace-content #assistant-panel>summary{display:none}
 .assistant-workspace-dialog .assistant-private{padding:.4rem 0 .75rem;margin:0 0 .5rem;border:0;border-block-end:1px solid var(--jude-line);border-radius:0;background:none}
+.assistant-workspace-dialog .assistant-private{container:assistant-conversations / inline-size}
 .assistant-workspace-dialog .assistant-private-current{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:.5rem}
 .assistant-workspace-dialog .assistant-private-current>div:first-child{min-inline-size:0}
 .assistant-workspace-dialog .assistant-private-current-label{font-size:.75rem;font-weight:500;letter-spacing:0;color:var(--jude-muted)}
@@ -1240,7 +1267,10 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain}
 .assistant-workspace-dialog .assistant-prompts button{min-block-size:44px;padding:.55rem .95rem;border-radius:999px;border-color:#d9e5dd;background:#f7faf8;color:#345440;font-size:.875rem}
 .assistant-workspace-dialog:has(#assistant-voice-session:is([data-phase=listening],[data-phase=transcribing],[data-phase=requesting],[data-phase=speaking])) .assistant-prompts{display:none}
 .assistant-workspace-dialog .assistant-turn-trail{max-inline-size:none;max-width:none;gap:.5rem;padding:0;margin:.75rem 0 1.2rem;border:0;border-radius:0;background:none}
-.assistant-workspace-dialog .assistant-turn-trail>h3{margin:0;color:var(--jude-muted);font-size:.75rem;font-weight:500;letter-spacing:0}
+.assistant-trail-heading{display:flex;justify-content:space-between;align-items:center;gap:.5rem;min-block-size:max(44px,2.75rem);overflow-wrap:anywhere}
+.assistant-trail-heading button{flex:none;max-inline-size:50%}
+.assistant-workspace-dialog .assistant-trail-heading{min-block-size:0}
+.assistant-workspace-dialog .assistant-trail-heading h3{margin:0;color:var(--jude-muted);font-size:.75rem;font-weight:500;letter-spacing:0}
 .assistant-workspace-dialog .assistant-turn-trail-list{max-block-size:none;max-height:none;gap:1.2rem;scrollbar-gutter:auto}
 .assistant-workspace-dialog .assistant-turn-trail-entry{display:flex;flex-direction:column;gap:.4rem;padding:.25rem 0;border:0;background:none}
 .assistant-workspace-dialog .assistant-turn-trail-role{color:var(--jude-muted);font-size:.75rem;font-weight:500}
@@ -1271,17 +1301,28 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain}
 .assistant-workspace-footer #assistant-send{min-inline-size:5rem;background:#265c43;border-color:#265c43;color:#fff}
 .assistant-workspace-footer #assistant-send:hover{background:#1e4935}
 .assistant-workspace-footer #assistant-clear{border-color:transparent;color:var(--jude-muted)}
+#assistant-form:is([data-thread-full],[data-result-changed]) #assistant-send-shortcut{color:#864317;font-weight:550}
+#assistant-form[data-thread-full] #assistant-clear{background:#265c43;color:#fff}
 .assistant-workspace-footer .assistant-voice{padding:0;gap:.5rem}
 .assistant-workspace-footer .assistant-voice>button{min-block-size:44px;padding:.4rem .6rem;border-color:transparent;font-size:.8125rem}
+/* The conversation can be much narrower than the dialog when the
+   composer occupies a separate column in landscape. */
+@container assistant-conversations (inline-size < 36rem){
+ .assistant-workspace-dialog .assistant-private-current{grid-template-columns:repeat(2,minmax(0,1fr));gap:.35rem}
+ .assistant-workspace-dialog .assistant-private-current>div:first-child{grid-column:1/-1}
+ .assistant-workspace-dialog .assistant-private-management{grid-column:auto;justify-self:end;min-inline-size:0}
+ .assistant-workspace-dialog .assistant-private-start{grid-column:auto;justify-self:start}
+ .assistant-workspace-dialog :is(.assistant-private-management>summary,.assistant-private-start){white-space:normal;overflow-wrap:anywhere}
+}
+@container assistant-conversations (inline-size < 18rem){
+ .assistant-workspace-dialog .assistant-private-current{grid-template-columns:minmax(0,1fr)}
+ .assistant-workspace-dialog .assistant-private-management{justify-self:start}
+}
 @container assistant-shell (inline-size < 38rem){
  .assistant-workspace-header{gap:.4rem .6rem}
- .assistant-workspace-header>div:first-child{flex:1 1 0;gap:.35rem .55rem}
+ .assistant-workspace-header>div:first-child{flex:1 1 min(7rem,100%);gap:.35rem .55rem}
  .assistant-workspace-header-actions{margin-inline-start:auto}
  .assistant-library-chip span{display:none}
- .assistant-workspace-dialog .assistant-private-current{grid-template-columns:minmax(0,1fr) auto;gap:.35rem}
- .assistant-workspace-dialog .assistant-private-current>div:first-child{grid-column:1/-1}
- .assistant-workspace-dialog .assistant-private-management{grid-column:auto;justify-self:end}
- .assistant-workspace-dialog .assistant-private-start{grid-column:auto;justify-self:start}
  .assistant-workspace-dialog .assistant-private-thread-pages>span{order:-1;flex-basis:100%;margin:0}
  .assistant-workspace-dialog .assistant-private-thread-pages button{padding:.4rem .6rem;font-size:.875rem}
  .assistant-workspace-dialog #assistant-search-refinements>.fine{margin-block:.35rem .55rem}
@@ -1303,11 +1344,40 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain}
  .assistant-workspace-footer .assistant-form{padding:.5rem;border-radius:16px}
  .assistant-workspace-footer .assistant-form textarea{max-block-size:7rem;max-height:7rem}
 }
+/* Reduce empty space before squeezing large text or its touch targets. */
+@container assistant-shell (inline-size < 15rem){
+ .assistant-workspace-header,.assistant-workspace-footer{
+   padding-inline:max(.4rem,env(safe-area-inset-left)) max(.4rem,env(safe-area-inset-right))
+ }
+ .assistant-workspace-header{padding-block:max(.3rem,env(safe-area-inset-top)) .3rem;gap:.2rem}
+ .assistant-workspace-header>div:first-child,.assistant-workspace-header-actions{gap:.25rem}
+ .assistant-workspace-header-actions button,.assistant-workspace-footer .assistant-actions button{padding:.25rem .35rem}
+ .assistant-workspace-content{padding:.5rem}
+ .assistant-workspace-footer{padding-block:.35rem max(12px,env(safe-area-inset-bottom))}
+ .assistant-workspace-footer .assistant-form{padding:.3rem;gap:.2rem}
+ .assistant-workspace-footer .assistant-actions{gap:.25rem}
+}
+/* Give the composer its own column on a short phone in landscape.
+   Active calls hide the composer and retain the full-width conversation. */
+@media (min-width:580px) and (max-height:480px) and (orientation:landscape){
+ .assistant-workspace-dialog{inline-size:100%;max-inline-size:100%;block-size:100dvh;max-block-size:100dvh;margin:0;border:0;border-radius:0}
+ .assistant-workspace-header{padding:.35rem .85rem}
+ .assistant-workspace-content{padding:.5rem .85rem 1rem;scroll-padding-block:.5rem}
+ .assistant-workspace-dialog:has(>.assistant-workspace-footer:not([hidden])){
+   grid-template-columns:minmax(0,1fr) minmax(0,39%);
+   grid-template-rows:auto auto minmax(9rem,1fr);
+   grid-template-areas:"header header" "voice voice" "conversation composer"
+ }
+ .assistant-workspace-footer{min-block-size:0;overflow:auto;padding:.5rem max(.7rem,env(safe-area-inset-right)) max(.75rem,env(safe-area-inset-bottom)) .5rem;border:0}
+ .assistant-workspace-footer .assistant-form{padding:.45rem;gap:.25rem}
+ .assistant-workspace-footer .assistant-actions{gap:.25rem}
+ .assistant-workspace-footer .assistant-actions button{padding:.4rem .55rem}
+}
 /* The onscreen keyboard does not need the desktop shortcut hint. At very
    large text sizes the dialog may scroll as a whole; the conversation keeps
    a real minimum height instead of collapsing between fixed controls. */
 @media(hover:none) and (pointer:coarse){
- .assistant-workspace-footer #assistant-send-shortcut{display:none}
+ .assistant-workspace-footer #assistant-send-shortcut[data-i18n="assistantSendShortcut"]{display:none}
 }
 @media(prefers-reduced-motion:no-preference){
  .assistant-workspace-voice .assistant-voice-session[data-mic-live=true] .assistant-voice-orb span{animation:jude-listening 1.4s ease-in-out infinite}
@@ -1377,9 +1447,97 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain}
 }
 .assistant-thumbnail-number{inset-block-start:.35rem;inset-inline-start:.35rem}
 .assistant-thumbnail-kind{inset-block-end:.35rem;inset-inline-end:.35rem}
-.assistant-results--strip .assistant-result>p{margin:.4rem .2rem;font-size:.875rem}
-.assistant-strip-controls{display:none}
+.assistant-results--strip .assistant-result>p{margin:.4rem .2rem;font-size:.875rem;text-wrap:balance}
+/* A single match has no neighbours to hint at. Use the available width for
+   its preview, keeping the evidence and actions next to it when they fit. */
+.assistant-results--strip>.assistant-result:only-child{flex-basis:min(100%,19rem)}
+@container assistant-thread (inline-size >= 21rem){
+ .assistant-results--strip>.assistant-result:only-child{
+   flex-basis:min(100%,34rem);display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);
+   column-gap:.7rem;align-items:start;padding:.55rem
+ }
+ .assistant-results--strip>.assistant-result:only-child>.assistant-thumbnail-open{grid-area:1/1/4/2}
+ .assistant-results--strip>.assistant-result:only-child>:is(p,ul){grid-column:2;margin-block:.2rem}
+ .assistant-results--strip>.assistant-result:only-child>.assistant-result-actions{grid-area:4/1;margin-block-start:.5rem}
+ .assistant-results--strip>.assistant-result:only-child>.assistant-story-choice{grid-area:4/2;margin-block-start:.5rem}
+}
+.assistant-workspace-dialog #assistant-result-pages:not([hidden]){
+  display:grid;grid-template-columns:minmax(0,auto) minmax(5em,1fr) minmax(0,auto);
+  align-items:center;gap:.35rem;margin:0 0 .35rem
+}
+.assistant-workspace-dialog #assistant-result-pages button{padding:.45rem .55rem;white-space:normal;overflow-wrap:anywhere}
+#assistant-result-page-position{text-align:center;text-wrap:balance;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#assistant-result-page-range{display:none}
+#assistant-result-page-return{white-space:normal;overflow-wrap:anywhere}
+@container assistant-thread (inline-size < 22rem){
+  .assistant-workspace-dialog #assistant-result-pages:not([hidden]){
+    grid-template-columns:44px minmax(0,1fr) 44px
+  }
+  .assistant-workspace-dialog #assistant-result-pages button{display:grid;place-items:center;padding:0}
+  #assistant-result-pages button>span,#assistant-result-page-description{
+    position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap
+  }
+  #assistant-result-pages button::after{
+    content:"";inline-size:.6em;block-size:.6em;border:solid currentColor;border-width:2px 2px 0 0;
+    transform:translateX(15%) rotate(-135deg)
+  }
+  #assistant-result-pages #assistant-result-page-next::after{transform:translateX(-15%) rotate(45deg)}
+  #assistant-result-page-range{display:block}
+}
+.assistant-strip-tools{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;margin-block:.15rem .4rem}
+.assistant-strip-tools:not(:has(>:not([hidden]))){display:none}
+#assistant-filter-jump{min-block-size:44px;max-inline-size:100%;font-size:.875rem;padding:.35rem .65rem;text-align:start;overflow-wrap:anywhere}
+#assistant-filter-jump::after{content:"";display:inline-block;inline-size:.45em;block-size:.45em;margin:0 .25rem .15rem .65rem;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.assistant-strip-controls{display:none;margin-inline-start:auto}
 .assistant-result-block:has(.assistant-results--strip>.assistant-result:nth-child(2)) .assistant-strip-controls{
-  display:flex;justify-content:flex-end;gap:.35rem;margin-block:.15rem .4rem
+  display:flex;justify-content:flex-end;gap:.35rem
 }
 .assistant-strip-controls button{min-inline-size:44px;min-block-size:44px;padding:.25rem .6rem}
+
+/* Keep live microphone controls within reach while browsing the gallery.
+   The full call view owns a separate, already pinned header. */
+#assistant-voice-draft{flex:1 1 100%;font-size:.8125rem;line-height:1.4;color:#74562c}
+#assistant-form[data-voice-dock]>:is(label,#assistant-send-shortcut,#assistant-text),
+#assistant-form[data-voice-dock]>.assistant-actions>button:not(#assistant-cancel),
+#assistant-form[data-voice-dock]>.assistant-actions:has(#assistant-cancel[hidden]){display:none}
+#assistant-form[data-voice-dock] #assistant-voice-session{
+  position:fixed;z-index:11;inset-inline:0;inset-block-end:0;
+  inline-size:min(100%,48rem);max-inline-size:100%;max-block-size:48vh;max-block-size:48dvh;
+  overflow:auto;overscroll-behavior:contain;margin-inline:auto;gap:.45rem;
+  padding:.7rem max(.85rem,env(safe-area-inset-right)) max(.75rem,env(safe-area-inset-bottom)) max(.85rem,env(safe-area-inset-left));
+  background:#f7faf8;border:1px solid #ccddd2;border-radius:18px 18px 0 0;box-shadow:0 -5px 24px #15362514;
+}
+#assistant-form[data-voice-dock] .assistant-voice-presence{flex:1 1 18rem;gap:.65rem;padding:0}
+#assistant-form[data-voice-dock] .assistant-voice-orb{flex-basis:36px;height:36px;gap:3px;border-radius:12px;box-shadow:none}
+#assistant-form[data-voice-dock] .assistant-voice-orb span{width:3px;height:5px}
+#assistant-form[data-voice-dock] .assistant-voice-presence-copy{display:flex;flex-wrap:wrap;align-items:baseline;gap:.15rem .5rem}
+#assistant-form[data-voice-dock] .assistant-voice-presence-copy strong{font-size:.9375rem}
+#assistant-form[data-voice-dock] #assistant-voice-session-status{font-size:.875rem;line-height:1.45;margin:0;min-height:0}
+#assistant-form[data-voice-dock] #assistant-voice-session>button{
+  flex:1 1 auto;min-height:48px;min-width:48px;max-width:100%;padding:.5rem .65rem;border-radius:12px;overflow-wrap:anywhere;
+}
+#assistant-form[data-voice-dock] #assistant-stop{color:#20573c;background:#e4efe8;border-color:#c2d8ca;font-weight:600}
+#assistant-form[data-voice-dock] #assistant-voice-end{color:white;background:#963b37;border-color:#8e3f3c}
+#assistant-form[data-voice-dock] #assistant-voice-timing{margin:0;font-size:.8125rem;min-width:0}
+html:has(#assistant-form[data-voice-dock]){scroll-padding-bottom:calc(var(--jude-dock-space,48vh) + 1rem)}
+body:has(#assistant-form[data-voice-dock])::after{content:"";display:block;height:calc(var(--jude-dock-space,48vh) + 1rem)}
+@media(max-width:640px){
+  #assistant-form[data-voice-dock] .assistant-voice-presence{flex-basis:100%}
+}
+@media(max-height:520px){
+  #assistant-form[data-voice-dock] .assistant-voice-presence{order:1}
+  #assistant-form[data-voice-dock] #assistant-voice-timing{order:2}
+}
+
+#assistant-show-thumbnails{
+  justify-self:start;flex:none;min-block-size:44px;padding:.5rem .75rem;
+  border:1px solid #c2d8ca;border-radius:12px;background:#e4efe8;color:#20573c;font-weight:600
+}
+#assistant-results.assistant-results--strip{scroll-margin-top:var(--memory-navigation-offset,8rem)}
+.assistant-workspace-dialog #assistant-results.assistant-results--strip{scroll-margin-top:.5rem}
+
+.assistant-results--strip .assistant-thumbnail{margin:0}
+.assistant-thumbnail-unavailable{
+  display:grid;place-items:center;inline-size:100%;padding:2rem .35rem;text-align:center;
+  color:#425449;background:#e8eee9;overflow-wrap:anywhere;font-size:.8125rem;line-height:1.45
+}

@@ -1,20 +1,20 @@
 /* Public product records only. No runtime polling or household data. */
 window.PHOTOHOUSE_ROADMAP = {
   "schema_version": 1,
-  "updated_at": "2026-11-28",
+  "updated_at": "2026-12-13",
   "snapshot_label": {
-    "en": "28 November 2026 · reviewed snapshot",
-    "zh": "2026 年 11 月 28 日 · 回顾快照"
+    "en": "13 December 2026 · reviewed snapshot",
+    "zh": "2026 年 12 月 13 日 · 进展回顾"
   },
   "runtime_notice": {
     "severity": "info",
     "title": {
-      "en": "Reviewed integration record",
-      "zh": "部署与集成回顾记录"
+      "en": "What’s live and what’s next",
+      "zh": "Windows 已上线的功能与下一步计划"
     },
     "body": {
-      "en": "Family import and automatic photo thumbnails are running on Windows. A scheduled test imported one labelled photo and prepared both JPEG previews. The current Web release includes Jude’s paged Search thumbnails, album editing and 48-item stories. Signed-in gallery speed and later-page microphone actions still need a device check.",
-      "zh": "Windows 上的家庭导入和照片缩略图预生成均已运行。计划任务测试导入了一张带标记的照片，并生成两种 JPEG 预览。当前网页版支持小贾分页搜索缩略图、相册编辑和最多 48 项素材的故事。已登录相册的加载速度与用麦克风打开后续页结果仍需真机验证。"
+      "en": "The December 12 Windows release keeps reader controls in reach and Jude’s replies in view. Faster previews, voice paging and draft recovery have passed local tests with generated data. They still need a Windows rollout and a family device check.",
+      "zh": "12 月 12 日的 Windows 版本让阅读控件更容易操作，也让小贾的新回复保持在视野内。预览提速、语音翻页和草稿恢复已用模拟数据在本地验证，仍待部署到 Windows 并在家庭设备上试用。"
     }
   },
   "areas": [
@@ -86,16 +86,16 @@ window.PHOTOHOUSE_ROADMAP = {
     {
       "id": "now",
       "title": {
-        "en": "Verify everyday gallery and Jude use",
-        "zh": "验证相册和小贾的日常使用"
+        "en": "Measure the gallery and try a full conversation",
+        "zh": "实测相册速度，完整试用小贾对话"
       },
       "why": {
-        "en": "New imports now get prepared thumbnails. Check real gallery loading and verify that Jude keeps filters and attaches thumbnails to the matching reply.",
-        "zh": "新导入的照片已能预生成缩略图。测量实际相册加载，并验证小贾保留筛选条件、将缩略图显示在对应回复下方。"
+        "en": "In a local Edge test at phone width, the first gallery image appeared in 814 ms instead of 1,166 ms. Jude’s first photo took 797 ms instead of 1,057 ms. These are medians from generated data with 90 ms added to each request.",
+        "zh": "在本地 Edge 模拟手机宽度时，相册首张图片的显示耗时中位数从 1,166 毫秒降至 814 毫秒，小贾首张照片从 1,057 毫秒降至 797 毫秒。测试使用模拟数据，每次请求额外增加 90 毫秒延迟。"
       },
       "done_when": {
-        "en": "A signed-in browser records repeatable gallery timings, keeps the selected date on a video-only follow-up and opens the requested later-page result by microphone.",
-        "zh": "在已登录浏览器记录可重复的相册加载耗时，验证「只看视频」保留日期，并用麦克风打开后续页指定结果。"
+        "en": "On Windows, time the first visible photo after sign-in. On a family device, say “Only videos”, check the date, then open an item on page two and return to the same reply.",
+        "zh": "在 Windows 测量登录后首张照片的显示时间。在家庭设备上说「只看视频」，确认日期保留，再打开第二页的一项，关闭预览后回到同一条回复。"
       }
     },
     {
@@ -105,8 +105,8 @@ window.PHOTOHOUSE_ROADMAP = {
         "zh": "完成家庭搜索到故事的使用流程"
       },
       "why": {
-        "en": "Users can select results and create multi-chapter drafts. Real-browser review of the last chapter and broader family Search relevance are still open.",
-        "zh": "用户已可选择搜索结果并创建多章节草稿。最后一章的真实浏览器复查和家庭搜索相关性评估尚未完成。"
+        "en": "A local test reopened 48 ordered items in 12 chapters. The signed-in family check still needs to cover choosing a source for the final chapter.",
+        "zh": "本地测试重新打开了含 12 章、48 项素材的故事，顺序正确。仍需登录家庭相册，试用最后一章的素材选择器。"
       },
       "done_when": {
         "en": "A family member can refine Search, select sources across pages, add them to Chapter 12 and reopen a private draft with the same order.",
@@ -400,8 +400,8 @@ window.PHOTOHOUSE_ROADMAP = {
           "zh": "已实现相册、详情和受保护播放入口。"
         },
         {
-          "en": "Local Web checks verified on-demand descriptions and faster prepared-video startup under fixed response delays.",
-          "zh": "本地网页测试验证了按需加载照片描述，并在固定响应延迟下缩短了已准备视频的启动时间。"
+          "en": "In local tests, visible photos start loading before the filter lists. Descriptions load on demand. Prepared videos can start two access checks together.",
+          "zh": "本地版本优先加载可见照片，再按需读取筛选列表和内容说明。播放已准备好的视频时，可同时发起两项权限检查。"
         },
         {
           "en": "Open “On this day” to see photos and videos with the same recorded capture date in earlier years. The enlarged viewer keeps its Close button reachable.",
@@ -427,8 +427,8 @@ window.PHOTOHOUSE_ROADMAP = {
         "zh": "在相同网络条件下记录相册冷启动和热加载，并在手机或平板上检查触控导航及已准备视频。"
       },
       "delivery_note": {
-        "en": "Fullscreen browsing is live on Windows. The newer loading, enlarged viewer and On this day changes have local evidence and await release.",
-        "zh": "Windows 已上线全屏浏览。本地已验证加载改进、放大浏览窗口和「往年今日」，仍待交付。"
+        "en": "Fullscreen browsing and the updated mobile reader controls are on Windows. The latest gallery speed measurements are from a local Edge comparison.",
+        "zh": "Windows 已上线全屏浏览和更新后的移动端阅读控件。最新的相册速度数据来自本地 Edge 对照测试。"
       },
       "acceptance_note": {
         "en": "No physical device result is inferred from an API check.",
@@ -450,6 +450,24 @@ window.PHOTOHOUSE_ROADMAP = {
             "en": "Isolated Windows gallery fixture verified identical thumbnails with pre-generation",
             "zh": "Windows 隔离相册样例验证预生成前后的缩略图一致"
           }
+        },
+        {
+          "kind": "windows",
+          "label": {
+            "en": "PR #160 · Windows Web reader controls",
+            "zh": "PR #160 · Windows 网页阅读控件"
+          },
+          "at": "2026-12-12",
+          "state": "verified"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Local Edge · nine paired sessions at 390 px per delay setting",
+            "zh": "本地 Edge · 390 像素宽度下，每种延迟各做九组配对测试"
+          },
+          "at": "2026-12-13",
+          "state": "verified"
         }
       ]
     },
@@ -549,6 +567,10 @@ window.PHOTOHOUSE_ROADMAP = {
         {
           "en": "The quality scorecard marks an empty page as inconclusive when some items within the active filters have no semantic index.",
           "zh": "当当前筛选范围内仍有未建立语义索引的项目时，质量评分卡会将空结果标记为尚不能确认。"
+        },
+        {
+          "en": "The evaluation compares complete conversations as well as individual turns. A good final answer cannot hide a missed filter earlier in the search.",
+          "zh": "评估同时检查单轮结果和整段对话。即使最终答对，也会记录中途遗漏的筛选条件。"
         }
       ],
       "gaps": [
@@ -558,12 +580,12 @@ window.PHOTOHOUSE_ROADMAP = {
         }
       ],
       "next_step": {
-        "en": "Compare real authorized queries and expose coverage before broadening use.",
-        "zh": "对比真实授权查询，在扩大使用前展示覆盖情况。"
+        "en": "Compare relevant results, missing items and time to first preview on the same authorized questions before changing any model.",
+        "zh": "更换模型前，使用同一组获准查询，对比结果相关性、漏检和首张预览耗时。"
       },
       "delivery_note": {
-        "en": "Component deployment does not establish complete semantic product acceptance.",
-        "zh": "组件部署不等于完整语义搜索产品验收。"
+        "en": "WeMM Omni-3B completed two isolated Windows trials on generated examples. Production Search still uses its existing models.",
+        "zh": "WeMM Omni-3B 在 Windows 上使用模拟样例完成了两次隔离测试。线上搜索仍使用原有模型。"
       },
       "acceptance_note": {
         "en": "Synthetic speed and quality fixtures do not establish household usefulness.",
@@ -586,6 +608,24 @@ window.PHOTOHOUSE_ROADMAP = {
             "zh": "SEARCH_QUALITY_SCORECARD.md"
           },
           "at": "2026-11-25",
+          "state": "verified"
+        },
+        {
+          "kind": "windows",
+          "label": {
+            "en": "WeMM Omni-3B · generated text, image and video only",
+            "zh": "WeMM Omni-3B · 仅使用生成的文字、图片与视频"
+          },
+          "at": "2026-12-12",
+          "state": "verified"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Search quality scorecard · whole conversations and follow-up latency",
+            "zh": "搜索质量评分表 · 完整对话及追问耗时"
+          },
+          "at": "2026-12-13",
           "state": "verified"
         }
       ]
@@ -656,12 +696,16 @@ window.PHOTOHOUSE_ROADMAP = {
         {
           "en": "Search replies show a scrollable strip of up to 20 thumbnails per page. Tap a thumbnail to open it. Chinese and English voice commands can refer to the result numbers shown on the current page.",
           "zh": "搜索回复下方显示可横向滚动的缩略图，每页最多 20 张。点击缩略图即可打开，也可以用中英文语音指令按当前页显示的编号打开结果。"
+        },
+        {
+          "en": "In the local version, “How many?” counts all matching photos and videos. Check the date and media type beside the thumbnails and jump to the full filter list.",
+          "zh": "在本地版本中，问「一共有多少？」可以统计全部匹配的照片和视频。缩略图旁显示日期和媒体类型，点一下就能查看完整筛选条件。"
         }
       ],
       "gaps": [
         {
-          "en": "Unsupported requests must be explained without silently dropping constraints.",
-          "zh": "不支持的请求必须明确解释，不能悄悄丢弃条件。"
+          "en": "The new count and filter shortcuts still need a signed-in test on Windows. Jude must explain which conditions it could not apply.",
+          "zh": "新的计数和筛选快捷操作仍需在 Windows 登录后验证。无法处理的条件必须明确提示。"
         }
       ],
       "next_step": {
@@ -692,6 +736,15 @@ window.PHOTOHOUSE_ROADMAP = {
             "en": "Windows Web overlay serves paged Jude results",
             "zh": "Windows 网页覆盖更新已提供小贾分页结果"
           }
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Generated search · counts across pages and filter shortcuts",
+            "zh": "模拟搜索 · 跨页统计和筛选快捷操作"
+          },
+          "at": "2026-12-13",
+          "state": "verified"
         }
       ]
     },
@@ -722,16 +775,20 @@ window.PHOTOHOUSE_ROADMAP = {
           "zh": "可沿用相同月份、某一天或日期范围切换年份，并保留其余搜索条件。若遇到平年的 2 月 29 日等无效日期，会提示重新指定日期范围。"
         },
         {
-          "en": "Local tests verify English follow-ups such as “Could you narrow it to videos?” and “Could you narrow the results to videos from October?” Unmentioned filters stay in place.",
-          "zh": "本地测试验证了「能只看视频吗？」和「能把结果缩小到十月的视频吗？」等英文追问。未提及的筛选条件会保留。"
+          "en": "Jude understands requests like “Can we narrow it to videos from October?” A day such as “February 29” keeps the selected year if clear. When a range spans years, Jude asks which year to use.",
+          "zh": "小贾可以理解「小贾，麻烦只看十月的视频」。说「2 月 29 日」时，如果已明确年份，就沿用该年份。范围跨年时，小贾会先确认年份。"
         },
         {
-          "en": "Local tests also cover spoken-style follow-ups such as “小贾，麻烦只看十月的视频” and “Can we narrow it to videos from October?” Both keep filters the request did not change.",
-          "zh": "本地测试也覆盖「小贾，麻烦只看十月的视频」和「能把结果缩小到十月的视频吗？」这类口语追问。未要求更改的筛选条件会保留。"
+          "en": "The local version understands “the following month” across New Year. “The same month the previous year” uses your selected year. “Same month last year” uses today’s calendar year as the reference.",
+          "zh": "本地版本理解跨年的「下一个月」。「上一年的同月」按当前所选年份往前推一年，「去年同月」按今天所在的年份往前推一年。"
         },
         {
-          "en": "Local tests verify specific-day follow-ups in Chinese and English. A date such as “February 29” inherits the active year when it is clear. If the current date range spans years, Jude asks for clarification.",
-          "zh": "本地测试验证了中英文的指定日期追问。当前年份明确时，「二月二十九日」等表达会沿用该年份；当前日期范围跨年时，小贾会请用户明确年份。"
+          "en": "In local tests, ask “What about the day before?” and then “Only videos that day” to keep the same people and change the date and media type. Jude asks which day to use if the search spans several days.",
+          "zh": "本地测试中，先问「前一天呢」，再说「只看当天的视频」，小贾会保留人物条件，依次调整日期和素材类型。范围有多天时，小贾会先问你指的是哪一天。"
+        },
+        {
+          "en": "In the local version, ask for just photos or videos from a later page if nothing is selected. If you have picks, return to the first page and review them before sending a new search.",
+          "zh": "在本地版本中，翻页后若没有勾选素材，可以直接要求只看照片或视频。已有勾选时，先返回第一页确认选择，再决定是否重新查找。"
         }
       ],
       "gaps": [
@@ -745,8 +802,8 @@ window.PHOTOHOUSE_ROADMAP = {
         "zh": "在家庭设备上试用含多个条件的追问和指定日期，并同时核对显示的条件与搜索结果。"
       },
       "delivery_note": {
-        "en": "PR #146 is live on Windows. A signed-in session corrected the month and then switched to videos while keeping the corrected date. Combined-filter and exact-day follow-ups have local test evidence and await delivery.",
-        "zh": "PR #146 已上线 Windows。登录后的实际测试更正了月份，随后切换到视频，并保留更正后的日期。多条件与指定日期追问已通过本地测试，仍待交付。"
+        "en": "Windows includes the earlier bilingual refinements from PR #159. Adjacent months, year comparisons and direct later-page filters have local coverage.",
+        "zh": "Windows 已包含 PR #159 的中英文追问改进。相邻月份、跨年对比和后续页直接筛选已在本地测试。"
       },
       "acceptance_note": {
         "en": "Test with real user phrasing without hardcoding a demonstration.",
@@ -806,6 +863,24 @@ window.PHOTOHOUSE_ROADMAP = {
           },
           "at": "2026-11-27",
           "state": "verified"
+        },
+        {
+          "kind": "windows",
+          "label": {
+            "en": "PR #159 · English and Chinese follow-up phrasing",
+            "zh": "PR #159 · 中英文追问表达"
+          },
+          "at": "2026-12-12",
+          "state": "verified"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Local bilingual searches · dates, counts, month changes and page filters",
+            "zh": "本地双语搜索 · 日期、计数、月份切换与翻页后筛选"
+          },
+          "at": "2026-12-13",
+          "state": "verified"
         }
       ]
     },
@@ -830,6 +905,10 @@ window.PHOTOHOUSE_ROADMAP = {
         {
           "en": "A library owner can open the ordered selection in a new album draft, review the cover and explicitly save it in the current library.",
           "zh": "相册库所有者可按已选顺序创建相册草稿，检查封面后明确保存到当前相册库。"
+        },
+        {
+          "en": "In the local version, type or say “next page”, then “open item 21”. You can also tap the thumbnail. Closing the preview keeps the same page, reply and selection.",
+          "zh": "在本地版本中，输入或说「下一页」，再说「打开第 21 项」，也可以直接点缩略图。关闭预览后，仍停留在原页、原回复，勾选顺序不变。"
         }
       ],
       "gaps": [
@@ -876,6 +955,15 @@ window.PHOTOHOUSE_ROADMAP = {
             "zh": "PR #144 · 登录后恢复选择并带入故事"
           },
           "at": "2026-11-26",
+          "state": "verified"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Local Edge · typed, tapped and simulated spoken preview round trips",
+            "zh": "本地 Edge · 键入、点按和模拟语音打开预览再返回"
+          },
+          "at": "2026-12-13",
           "state": "verified"
         }
       ]
@@ -1094,6 +1182,10 @@ window.PHOTOHOUSE_ROADMAP = {
         {
           "en": "Local checks cover reopening a 48-item Android draft, adopting reviewed wording in later chapters, and keeping memoirs with full-size stories visible on the shelf.",
           "zh": "本地检查覆盖了重新打开含 48 项素材的 Android 草稿、采纳后续章节的已审阅文字，以及让包含完整 48 项素材故事的回忆录继续显示在书架上。"
+        },
+        {
+          "en": "A generated Web test added a source to Chapter 12, saved the link and reopened the story with all 48 items in order.",
+          "zh": "网页模拟测试在第 12 章添加素材并保存关联，重新打开后 48 项素材的顺序保持不变。"
         }
       ],
       "gaps": [
@@ -1140,6 +1232,15 @@ window.PHOTOHOUSE_ROADMAP = {
             "zh": "PR #145 · 12 章共 48 项有序素材"
           },
           "at": "2026-11-26",
+          "state": "verified"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Local Web and database · Chapter 12 chooser with 48 items",
+            "zh": "本地网页与数据库 · 48 项素材故事的第 12 章选择器"
+          },
+          "at": "2026-12-13",
           "state": "verified"
         }
       ]
@@ -1371,8 +1472,8 @@ window.PHOTOHOUSE_ROADMAP = {
         "zh": "对话上下文与恢复"
       },
       "summary": {
-        "en": "Continue useful work across turns, interruptions and reopened conversations.",
-        "zh": "在多轮对话、中断与重新打开后继续有用任务。"
+        "en": "Resume an interrupted conversation without sending a question twice.",
+        "zh": "中断后接着聊，避免把同一个问题发送两遍。"
       },
       "implementation": [
         {
@@ -1386,6 +1487,14 @@ window.PHOTOHOUSE_ROADMAP = {
         {
           "en": "Search by first-question label finds older conversations in the selected library. The query travels only in a private request body and signing out clears the field.",
           "zh": "可按对话首问标签查找当前相册库中的较早对话。关键词只随私密请求正文发送，退出后会清空输入框。"
+        },
+        {
+          "en": "The local version can hold an unsent question in the original tab for up to 15 minutes. Choose Resume editing after returning. Reloading or closing the tab clears it.",
+          "zh": "本地版本可以在原标签页内暂存未发送的问题，最长 15 分钟。返回后可选择继续编辑。刷新或关闭标签页会清除暂存。"
+        },
+        {
+          "en": "If a saved result expires, review the last question in a new chat before sending. A full conversation stays readable while you start another one.",
+          "zh": "已保存的结果过期后，可以在新对话里编辑上次的问题，确认后再发送。对话达到上限后仍可查看并另开新对话。"
         }
       ],
       "gaps": [
@@ -1399,8 +1508,8 @@ window.PHOTOHOUSE_ROADMAP = {
         "zh": "试用重新打开中断对话，恢复或丢弃待处理回复，并保留之前的消息。"
       },
       "delivery_note": {
-        "en": "Generated API and browser checks covered a late completion and a reply that finished before discard.",
-        "zh": "合成 API 与浏览器测试覆盖了迟到的回复，以及在丢弃操作之前已完成的回复。"
+        "en": "A local hour-long Edge test kept the date and person through 60 turns. After sign-in expired, the previous question could be edited and sent again explicitly.",
+        "zh": "本地 Edge 连续一小时的 60 轮测试保留了日期和人物条件。登录过期后，重新登录可编辑原问题，确认后再次发送。"
       },
       "acceptance_note": {
         "en": "The app checks the account, library, conversation and exact request before showing or discarding a pending reply.",
@@ -1424,6 +1533,15 @@ window.PHOTOHOUSE_ROADMAP = {
           },
           "at": "2026-11-26",
           "state": "verified"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Generated account · 60 turns, expiry, sign-in and explicit recovery",
+            "zh": "模拟账号 · 60 轮对话、登录过期、重新登录和主动恢复"
+          },
+          "at": "2026-12-13",
+          "state": "verified"
         }
       ]
     },
@@ -1446,12 +1564,16 @@ window.PHOTOHOUSE_ROADMAP = {
           "zh": "Windows HTTPS 识别、匹配回执、搜索与回复音频已联合通过。"
         },
         {
-          "en": "The local Web client lets each account choose normal or slightly slower spoken replies in Jude’s preferences.",
-          "zh": "本地网页中，每个账户可在小贾的偏好设置选择正常或稍慢的语音回复速度。"
+          "en": "Local checks cover skipping a spoken reply, saying “next page” and opening the number shown on a thumbnail. Closing the preview returns to the reply with the microphone off.",
+          "zh": "本地已验证跳过播报、说「下一页」翻页，以及按缩略图上的编号打开预览。关闭预览会回到原回复，麦克风保持关闭。"
         },
         {
           "en": "An optional 0.85× playback speed uses the same spoken reply audio. Jude remembers the setting for the signed-in account.",
           "zh": "可选择以 0.85 倍速度播放同一语音回复。小贾会为当前登录账户保存此偏好。"
+        },
+        {
+          "en": "Jude can answer briefly or in detail, in your chosen language. An unsent typed question stays in place while you speak.",
+          "zh": "小贾可按所选语言简短或详细地回答。语音交流时，已输入但尚未发送的问题会保留。"
         }
       ],
       "gaps": [
@@ -1481,6 +1603,15 @@ window.PHOTOHOUSE_ROADMAP = {
           },
           "at": "2026-10-29",
           "state": "verified"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Browser with simulated audio · page controls, Pause, Skip and return",
+            "zh": "浏览器模拟语音 · 翻页、暂停、跳过播报和返回"
+          },
+          "at": "2026-12-13",
+          "state": "verified"
         }
       ]
     },
@@ -1505,6 +1636,10 @@ window.PHOTOHOUSE_ROADMAP = {
         {
           "en": "The Android emulator verified confirmation before resuming on metered or unknown networks and reuse of the saved offset after a pause.",
           "zh": "Android 模拟器已验证计费或未知网络恢复上传前的确认，以及暂停后沿用已保存的传输进度。"
+        },
+        {
+          "en": "The Android reader can restore a saved position in chapters 10 to 12 in local tests. The installed version still needs a device check.",
+          "zh": "本地测试确认 Android 阅读器可恢复第 10 至 12 章的阅读位置。设备上的安装版本仍需验证。"
         }
       ],
       "gaps": [
@@ -1543,6 +1678,15 @@ window.PHOTOHOUSE_ROADMAP = {
           },
           "at": "2026-11-25",
           "state": "verified"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "PR #160 · Android reader resume tests",
+            "zh": "PR #160 · Android 阅读位置恢复测试"
+          },
+          "at": "2026-12-12",
+          "state": "verified"
         }
       ]
     },
@@ -1567,6 +1711,10 @@ window.PHOTOHOUSE_ROADMAP = {
         {
           "en": "The reviewed UI-only deployment path updates eligible static files without restarting the API.",
           "zh": "经过验证的网页独立部署流程可更新符合条件的静态文件，无需重启 API。"
+        },
+        {
+          "en": "In the local version, a compact page bar makes more room for the first preview. At large text sizes, the arrows keep their screen reader labels.",
+          "zh": "本地版本缩小翻页栏，为首张预览留出空间。放大文字时，翻页按钮仍有可供读屏使用的标签。"
         }
       ],
       "gaps": [
@@ -1580,8 +1728,8 @@ window.PHOTOHOUSE_ROADMAP = {
         "zh": "测量首批相册缩略图显示耗时，并收集桌面和手机使用小贾通话界面的具体反馈。"
       },
       "delivery_note": {
-        "en": "The reviewed UI component is served on Windows; the failed attempt and later recovery remain separate records.",
-        "zh": "已审查的界面组件已由 Windows 提供；失败尝试与后续恢复分别保留记录。"
+        "en": "PR #160 brought mobile reader controls and Jude reply positioning to Windows. The compact page bar and recovery screens are still in local testing.",
+        "zh": "PR #160 已在 Windows 上更新移动端阅读控件和小贾回复定位。紧凑翻页栏和恢复界面仍在本地测试。"
       },
       "acceptance_note": {
         "en": "Local rendering, HTTPS and family/device taste remain distinct.",
@@ -1603,6 +1751,24 @@ window.PHOTOHOUSE_ROADMAP = {
             "en": "Verified Windows UI-only delivery and overlay readback",
             "zh": "Windows 网页独立部署及覆盖文件读回验证"
           }
+        },
+        {
+          "kind": "windows",
+          "label": {
+            "en": "PR #160 · Windows served the updated Web files",
+            "zh": "PR #160 · Windows 已提供新版网页文件"
+          },
+          "at": "2026-12-12",
+          "state": "verified"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Generated Edge checks · 320 px at 200% text, 390 px and desktop",
+            "zh": "本地 Edge 模拟检查 · 320 像素宽度放大文字至 200%、390 像素与桌面版"
+          },
+          "at": "2026-12-13",
+          "state": "verified"
         }
       ]
     },

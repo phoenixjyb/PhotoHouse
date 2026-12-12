@@ -46,6 +46,35 @@ def plan(words, *, entities=None, previous=None, refine=False):
 
 
 class AssistantQueryPlanTests(unittest.TestCase):
+    def test_conversation_about_is_distinct_from_a_caption_cue(self):
+        prior = {'media': ['image'], 'people': {'ids': ['301'], 'match': 'any'},
+                 'date': {'from': '2026-09-01', 'to': '2026-09-30'}}
+        for words, update in (
+                ('What about videos?', {'media': ['video']}),
+                ('how   about   just the videos?', {'media': ['video']}),
+                ('What about 视频呢？', {'media': ['video']}),
+                ('How about October?', {'date': {'from': '2026-10-01', 'to': '2026-10-31'}}),
+                ('What about last year?', {'date': {'from': '2031-01-01', 'to': '2031-12-31'}}),
+                ('What about photos about the picnic?', {'text': 'the picnic'}),
+                ('How about “what about October?”', {'text': 'what about October?'})):
+            with self.subTest(words=words):
+                self.assertEqual(query_mode(words), 'refine')
+                result = plan(words, previous=prior, refine=True)
+                self.assertEqual(result.status, 'ready', result)
+                self.assertEqual(result.filters, {**prior, **update})
+        self.assertEqual(plan('find photos about the picnic').filters,
+                         {'media': ['image'], 'text': 'the picnic'})
+        self.assertEqual(plan('find photos containing "what about videos?"').filters,
+                         {'media': ['image'], 'text': 'what about videos?'})
+        for words in ('What about no videos?', 'how about 2024-02-31?', 'what about videos and photos?',
+                      'What about videos and share them?', 'what about "broken', 'what about?'):
+            with self.subTest(refusal=words):
+                self.assertEqual(plan(words, previous=prior, refine=True).status, 'clarification')
+        collision = {**resolved_entities('Sample Child'), 'labels': ['About']}
+        result = plan('What about videos?', entities=collision, previous=prior, refine=True)
+        self.assertEqual(result.reason, 'ambiguous_entities')
+        self.assertEqual(plan('What about videos?', refine=True).reason, 'refine_without_context')
+
     def test_explicit_weekends_are_two_calendar_days_in_each_language(self):
         for words, media, start, end in (
                 ('find photos from last weekend', 'image', '2032-09-11', '2032-09-12'),
@@ -300,6 +329,35 @@ class AssistantQueryPlanTests(unittest.TestCase):
             with self.subTest(words=words):
                 self.assert_ready(words, expected)
 
+    def test_spaced_capture_dates_keep_precise_units_and_unrelated_conditions(self):
+        for words, start, end in (
+                ('找 2024 年 9 月的照片', '2024-09-01', '2024-09-30'),
+                ('帮我查一下 2024 年 1 张照片', '2024-01-01', '2024-12-31'),
+                ('找2024年1张照片', '2024-01-01', '2024-12-31'),
+                ('找2024年9月1张照片', '2024-09-01', '2024-09-30'),
+                ('找 2024 年 1 月 1 日的 1 张照片', '2024-01-01', '2024-01-01'),
+                ('找 2024年 9月份 的照片', '2024-09-01', '2024-09-30'),
+                ('找 ２０２４　年 九 月的照片', '2024-09-01', '2024-09-30'),
+                ('找 2024 年 2 月 29 号的照片', '2024-02-29', '2024-02-29'),
+                ('找 2024 年 二 月 二十九 日的照片', '2024-02-29', '2024-02-29'),
+                ('找去年 9 月的照片', '2031-09-01', '2031-09-30'),
+                ('找从 2030 年 9 月到 11 月的照片', '2030-09-01', '2030-11-30'),
+                ('找从 2030 年 9 月到 2031 年 2 月的照片', '2030-09-01', '2031-02-28'),
+                ('找从 2030 年 9 月 5 日至 2030 年 9 月 7 日的照片', '2030-09-05', '2030-09-07')):
+            with self.subTest(words=words):
+                self.assert_ready(words, {'media': ['image'], 'date': {'from': start, 'to': end}})
+        for words in ('找 2023 年 2 月 29 日的照片', '找 2030 年 13 月的照片',
+                      '找 20 24 年 9 月的照片', '找 2032 年 9 月和 10 月的照片',
+                      '找 2024 年 11 张照片', '找 2030 年 9 月的第 1 张照片',
+                      '找 2032 年 9 月 31 日到 2032 年 10 月 1 日的照片'):
+            with self.subTest(words=words):
+                self.assertEqual(plan(words).status, 'clarification')
+        words = '找 2024 年 9 月的照片'
+        entities = {**resolved_entities(words), 'labels': ['9 月'],
+                    'groups': {'people': ['301'], 'locations': [], 'tags': []}}
+        self.assertEqual(plan(words, entities=entities).reason, 'ambiguous_date_entity')
+        self.assert_ready('找包含“2024 年 9 月”的照片', {'media': ['image'], 'text': '2024 年 9 月'})
+
     def test_chinese_month_suffix_is_consumed_as_part_of_the_month(self):
         now = datetime(2026, 10, 30, 12, 0)
         cases = {
@@ -315,7 +373,7 @@ class AssistantQueryPlanTests(unittest.TestCase):
                 self.assertEqual((result.status, result.filters), ('ready', expected), result)
                 self.assertEqual(query_mode(words.removeprefix('找').removesuffix('的照片')),
                                  'refine')
-        for words in ('去年13月份', '2025年13月份'):
+        for words in ('去年13月份', '去年 13 月份', '2025年13月份', '2025 年 13 月份'):
             with self.subTest(words=words):
                 self.assertEqual(query_mode(words),
                                  'refine' if words.startswith('2025') else None)
@@ -444,6 +502,8 @@ class AssistantQueryPlanTests(unittest.TestCase):
         cases = {
             'find photos today': {'media': ['image'], 'date': {'from': '2032-09-14', 'to': '2032-09-14'}},
             'find photos yesterday': {'media': ['image'], 'date': {'from': '2032-09-13', 'to': '2032-09-13'}},
+            'find photos from the day before yesterday': {'media': ['image'], 'date': {'from': '2032-09-12', 'to': '2032-09-12'}},
+            '找前天的视频': {'media': ['video'], 'date': {'from': '2032-09-12', 'to': '2032-09-12'}},
             'find photos this week': {'media': ['image'], 'date': {'from': '2032-09-13', 'to': '2032-09-19'}},
             'find photos last week': {'media': ['image'], 'date': {'from': '2032-09-06', 'to': '2032-09-12'}},
             'find photos this month': {'media': ['image'], 'date': {'from': '2032-09-01', 'to': '2032-09-30'}},
@@ -541,11 +601,12 @@ class AssistantQueryPlanTests(unittest.TestCase):
             'media': ['image'], 'people': {'ids': ['301'], 'match': 'any'},
             'date': {'from': '2032-09-01', 'to': '2032-09-30'}, 'text': 'beach',
         }
-        self.assert_ready('只看视频', {
-            'media': ['video'], 'people': {'ids': ['301'], 'match': 'any'},
-            'date': {'from': '2032-09-01', 'to': '2032-09-30'}, 'text': 'beach',
-        }, previous=previous, refine=True)
+        for words in ('只看视频', '那就只看视频', 'Just videos', 'And just videos'):
+            with self.subTest(words=words):
+                self.assertEqual(query_mode(words), 'refine')
+                self.assert_ready(words, {**previous, 'media': ['video']}, previous=previous, refine=True)
         self.assert_clarifies('only videos', 'refine_without_context', refine=True)
+        self.assert_clarifies('and just videos', 'refine_without_context', refine=True)
         self.assert_clarifies('only videos', 'invalid_previous_filters',
                               previous={'people': {'ids': ['301'], 'match': 'unknown'}}, refine=True)
 
@@ -614,6 +675,8 @@ class AssistantQueryPlanTests(unittest.TestCase):
             'Ｆｉｎｄ 未知地点': 'search',
             'only this month': 'refine',
             '昨天': 'refine',
+            '前天': 'refine',
+            'the day before yesterday': 'refine',
             '找昨天的照片': 'search',
             '今年九月': 'refine',
             '2032年': 'refine',

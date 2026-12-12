@@ -9,7 +9,7 @@ import re
 import threading
 import unicodedata
 import uuid
-from contextlib import suppress
+from contextlib import ExitStack, nullcontext, suppress
 from urllib.parse import parse_qsl
 
 from fastapi import APIRouter, Request
@@ -27,7 +27,8 @@ from .assistant_memory_followup import (AssistantMemoryFollowupTool,
 from .assistant_memory_discovery import AssistantMemoryDiscovery
 
 from .assistant_workspace_store import (AssistantWorkspaceStore, MAX_THREAD_LABEL_QUERY_BYTES, MAX_THREAD_TIMESTAMP,
-    WorkspaceStoreConflict, WorkspaceStoreMissing, WorkspaceStoreUnavailable, _text as _workspace_text)
+    WorkspaceStoreConflict, WorkspaceStoreMissing, WorkspaceStoreUnavailable, WorkspaceThreadFull,
+    _text as _workspace_text)
 from .assistant_speech import (AssistantSpeechUnavailable, LocalAssistantTts,
                                valid_reply_wav)
 from .assistant_reading_segments import saved_reading_segments, MAX_SEGMENTS
@@ -90,6 +91,8 @@ class WorkspaceRoute(APIRoute):
                 response = _failure(409, 'revision_conflict', 'Refresh workspace state')
             except WorkspaceStoreMissing:
                 response = _failure(404, 'workspace_unavailable', 'Workspace item unavailable')
+            except WorkspaceThreadFull:
+                response = _failure(429, 'assistant_thread_full', 'Start a new conversation')
             except WorkspaceStoreUnavailable:
                 response = _failure(503, 'workspace_unavailable', 'Workspace unavailable')
             except (assistant_engine.AssistantChanged, discovery_engine.DiscoveryChanged):
@@ -404,7 +407,8 @@ def _turn_result(engine, token, library, summary, *, recovered, cancelled=None):
     return result
 
 
-async def _turn_envelope(request, account, library, row, *, recovered, memory_outcome=None):
+async def _turn_envelope(request, account, library, row, *, recovered, memory_outcome=None,
+                         turn_engine=None):
     if (row.get('error_code') == 'scene_query_unsupported'
             and _single(request, 'x-photohouse-search-version') != '4'):
         raise TransportError(400, 'Search version is not supported on this endpoint')
@@ -421,8 +425,9 @@ async def _turn_envelope(request, account, library, row, *, recovered, memory_ou
                                     memory_outcome)
             result = memory_outcome.fresh_result()
         else:
-            result = await run_in_threadpool(_turn_result, engine, token, library,
-                                            row['result_summary'], recovered=recovered)
+            with _result_read_scope(engine, reuse_from=turn_engine):
+                result = await run_in_threadpool(_turn_result, engine, token, library,
+                                                 row['result_summary'], recovered=recovered)
     else:
         owned = await _call(_workspace(request), 'get_thread', account, library, row['thread_id'])
         revision = owned['thread']['revision']
@@ -877,7 +882,7 @@ def _validate_saved_reader_references(access, token, library, cards):
 
 
 def _workspace_search_turn(engine, token, library, words, previous, clock, *, language,
-                            pending_intent=None):
+                            pending_intent=None, reply_length=None):
     """Resolve one server-owned date slot without changing either user input.
 
     Explicit v2/v3 searches may create pending state when the selected parser
@@ -1012,7 +1017,7 @@ def _workspace_search_turn(engine, token, library, words, previous, clock, *, la
                 return description_question(state), state
             synthetic = f'also add {clue} clue'
             result = assistant_engine._turn(engine, token, library, synthetic, previous,
-                clock, language=language,
+                clock, language=language, reply_length=reply_length,
                 continuation={'binding': state['binding'],
                               'context_digest': state['context_digest']})
             return result, state if result['kind'] != 'results' else None
@@ -1029,7 +1034,8 @@ def _workspace_search_turn(engine, token, library, words, previous, clock, *, la
             return question(state), state
         masked, date_filter = resolved
         result = assistant_engine._turn(engine, token, library, masked, None, clock,
-            language=language, continuation={'binding': state['binding'], 'date': date_filter,
+            language=language, reply_length=reply_length,
+            continuation={'binding': state['binding'], 'date': date_filter,
                                             'redacted_span': (state['start'], state['end'])})
         # A temporary planner failure can be retried with the same date answer;
         # the original question's expiry is never extended by an invalid answer.
@@ -1065,7 +1071,8 @@ def _workspace_search_turn(engine, token, library, words, previous, clock, *, la
             return question(state), state
     planner_outcome = {}
     result = assistant_engine._turn(engine, token, library, words, previous, clock,
-                                    language=language, planner_outcome=planner_outcome)
+                                    language=language, planner_outcome=planner_outcome,
+                                    reply_length=reply_length)
     if (engine.search_version == 3 and previous is not None and
             previous.get('search_version') == 3 and intent_mode(words) != 'search' and
             planner_outcome.get('status') == 'clarification' and
@@ -1190,7 +1197,7 @@ async def _agent_turn(operation, *, store, access, engine, token, journal, journ
         tools = AgentTools(engine=engine, token=token, library=ident.library_id,
             words=ident.text, context=row['context'], pending_intent=row.get('pending_intent'),
             clock=access.clock, language=preferences['locale'], check=live,
-            invalidated=operation.cancelled)
+            invalidated=operation.cancelled, reply_length=preferences['reply_length'])
 
         async def dispatch(name, arguments):
             return await operation.dispatch(tools, name, arguments)
@@ -1238,7 +1245,7 @@ async def _agent_turn(operation, *, store, access, engine, token, journal, journ
             elif reservation is not None:
                 try:
                     row = await operation.reconcile(reservation)
-                except (WorkspaceStoreConflict, WorkspaceStoreMissing):
+                except (WorkspaceStoreConflict, WorkspaceStoreMissing, WorkspaceThreadFull):
                     # Definitive admission failures created no owned lease or
                     # model work. They do not poison the optional lane.
                     row = None
@@ -1376,6 +1383,7 @@ async def create_turn(request: Request, thread_id: str):
     journal_started = False
     journal = None
     anchored_cards = None
+    turn_scopes = ExitStack()
     try:
         journal = _journal(request)
         if journal is not None:
@@ -1409,9 +1417,11 @@ async def create_turn(request: Request, thread_id: str):
                     row['context'], language=preferences['locale'])
                 pending_intent = None
             else:
+                turn_scopes.enter_context(_result_read_scope(engine))
                 result, pending_intent = await run_in_threadpool(_workspace_search_turn,
                     engine, token, library, words, row['context'], access.clock,
-                    language=preferences['locale'], pending_intent=row.get('pending_intent'))
+                    language=preferences['locale'], pending_intent=row.get('pending_intent'),
+                    reply_length=preferences['reply_length'])
             summary = {key: value for key, value in result.items() if key not in ('items', 'interpretation', 'semantic')}
             if pending_intent is not None:
                 summary['pending_intent'] = pending_intent
@@ -1443,7 +1453,7 @@ async def create_turn(request: Request, thread_id: str):
                 kind=summary['kind'] if committed else None,
                 total=summary['total'] if committed else None)
         response = await _turn_envelope(request, account, library, row, recovered=False,
-            memory_outcome=memory_outcome if committed else None)
+            memory_outcome=memory_outcome if committed else None, turn_engine=engine)
         if journal is not None:
             response.headers['X-PhotoHouse-Request-Id'] = ident
         response.headers['X-PhotoHouse-Tracking'] = 'enabled' if journal is not None else 'disabled'
@@ -1483,6 +1493,8 @@ async def create_turn(request: Request, thread_id: str):
                 response.headers['X-PhotoHouse-Receipt-Status'] = 'failed' if journal_failure_confirmed else 'received'
             return response
         raise
+    finally:
+        turn_scopes.close()
 
 
 @router.get('/assistant/workspace/v1/threads/{thread_id}/requests/{request_id}')
@@ -1868,6 +1880,13 @@ def _current_result_runtime_ready(request, engine, store, version, *, allow_quer
             _result_page_runtime_ready(request, engine, store, allow_query=allow_query))
 
 
+def _result_read_scope(engine, *, reuse_from=None):
+    # Sequential threadpool calls inherit this request's ContextVar. Each
+    # still reauthorizes and hashes fresh sources before using derived facts.
+    from .assistant_search import SearchRuntime
+    return engine.turn_scope(reuse_from=reuse_from) if isinstance(engine, SearchRuntime) else nullcontext()
+
+
 @router.get('/assistant/workspace/v1/threads/{thread_id}/requests/{request_id}/current-result')
 async def current_result(request: Request, thread_id: str, request_id: str):
     query = _query(request, {'library_id', 'expected_revision'},
@@ -1919,16 +1938,17 @@ async def current_result(request: Request, thread_id: str, request_id: str):
                 raise discovery_engine.DiscoveryUnavailable()
 
         request_check()
-        result = await run_in_threadpool(_turn_result, engine, token, library,
-                                         summary, recovered=True,
-                                         cancelled=cancelled.is_set)
-        request_check()
-        if version in (1, 2, 3):
-            context = assistant_engine._context(summary['context'], library)
-            await run_in_threadpool(engine.call, 'facets', token, library,
-                cancelled.is_set, {'facet': 'people', 'page': 1, 'page_size': 1,
-                                   'binding': context['binding']})
+        with _result_read_scope(engine):
+            result = await run_in_threadpool(_turn_result, engine, token, library,
+                                             summary, recovered=True,
+                                             cancelled=cancelled.is_set)
             request_check()
+            if version in (1, 2, 3):
+                context = assistant_engine._context(summary['context'], library)
+                await run_in_threadpool(engine.call, 'facets', token, library,
+                    cancelled.is_set, {'facet': 'people', 'page': 1, 'page_size': 1,
+                                       'binding': context['binding']})
+                request_check()
         current = await _call(store, source_reader, account, library,
                               selected_thread, selected_request, revision)
         if current['source_identity'] != source['source_identity']:
@@ -2029,25 +2049,26 @@ async def result_page(request: Request, thread_id: str, request_id: str):
                 raise discovery_engine.DiscoveryUnavailable()
 
         request_check()
-        found = await run_in_threadpool(engine.call, 'search', token, library,
-            cancelled.is_set, {'binding': context['binding'], 'filters': context['filters'],
-                               'fingerprint': context['fingerprint'], 'page': page,
-                               'page_size': 20})
-        request_check()
-        expected_items = min(20, max(0, total - (page - 1) * 20))
-        if (type(found) is not dict or found.get('binding') != context['binding'] or
-                found.get('fingerprint') != context['fingerprint'] or
-                found.get('page') != page or found.get('page_size') != 20 or
-                found.get('total') != total or type(found.get('has_more')) is not bool or
-                found.get('has_more') != (page * 20 < total) or
-                type(found.get('items')) is not list or len(found['items']) != expected_items):
-            raise discovery_engine.DiscoveryChanged()
-        items = assistant_engine._normalize_cards({'items': found['items']})['items']
+        with _result_read_scope(engine):
+            found = await run_in_threadpool(engine.call, 'search', token, library,
+                cancelled.is_set, {'binding': context['binding'], 'filters': context['filters'],
+                                   'fingerprint': context['fingerprint'], 'page': page,
+                                   'page_size': 20})
+            request_check()
+            expected_items = min(20, max(0, total - (page - 1) * 20))
+            if (type(found) is not dict or found.get('binding') != context['binding'] or
+                    found.get('fingerprint') != context['fingerprint'] or
+                    found.get('page') != page or found.get('page_size') != 20 or
+                    found.get('total') != total or type(found.get('has_more')) is not bool or
+                    found.get('has_more') != (page * 20 < total) or
+                    type(found.get('items')) is not list or len(found['items']) != expected_items):
+                raise discovery_engine.DiscoveryChanged()
+            items = assistant_engine._normalize_cards({'items': found['items']})['items']
 
-        # Revalidate the original source binding after paging. This is a fresh
-        # authorized read, not a parser/planner call or another result search.
-        await run_in_threadpool(engine.call, 'facets', token, library, cancelled.is_set,
-            {'facet': 'people', 'page': 1, 'page_size': 1, 'binding': context['binding']})
+            # Revalidate the original source binding after paging. This is a fresh
+            # authorized read, not a parser/planner call or another result search.
+            await run_in_threadpool(engine.call, 'facets', token, library, cancelled.is_set,
+                {'facet': 'people', 'page': 1, 'page_size': 1, 'binding': context['binding']})
         current = await _call(store, 'get_result_page_source', account, library,
                               selected_thread, selected_request, revision)
         if current['source_identity'] != source['source_identity']:

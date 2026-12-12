@@ -21,8 +21,19 @@ let browser,ctx,assistantTextFixture=false;
   const result=await rpc({method:req.method(),path:url.pathname+url.search,headers,body:(req.postDataBuffer()||Buffer.alloc(0)).toString('base64')});const output={...result.headers};delete output['content-length'];delete output['content-encoding'];await route.fulfill({status:result.status,headers:output,body:Buffer.from(result.body,'base64')});
  });
  const page=await ctx.newPage();page.on('pageerror',error=>errors.push(error.message));
+ await page.addInitScript(()=>{
+   requestAnimationFrame(function galleryFrame(){
+     if(document.querySelector('#grid .asset img'))window.firstGalleryFrame=performance.now();
+     else requestAnimationFrame(galleryFrame);
+   });
+ });
  await page.goto('https://photohouse.test/ui');await page.locator('#auth').waitFor({state:'visible'});await page.locator('#phone').fill('+12025550100');await page.locator('#password').fill('Synthetic family passphrase!');await page.locator('#auth-submit').click();await page.locator('#grid .asset').first().waitFor();
  await page.waitForFunction(()=>document.querySelector('#saved-memory-status').textContent.includes('还没有'));
+ await page.waitForFunction(()=>window.firstGalleryFrame&&performance.getEntriesByType('resource')
+   .some(entry=>new URL(entry.name).pathname.endsWith('/discovery/v1/facets')));
+ const filtersAfterGallery=await page.evaluate(()=>performance.getEntriesByType('resource')
+   .find(entry=>new URL(entry.name).pathname.endsWith('/discovery/v1/facets')).startTime>=window.firstGalleryFrame);
+ assert.equal(filtersAfterGallery,true,'the closed filter panel yields a frame to gallery thumbnails');
  assert.equal(await page.locator('#memory-books-link').isVisible(),false,'unsupported memoir entry stays absent');
  assert.deepEqual(await page.locator('#memory-navigation a:not([hidden])').evaluateAll(nodes=>nodes.map(node=>node.textContent)),['首页','照片','家庭','故事','相册','小贾']);
  await page.locator('#memory-navigation a[href="#library-home-heading"]').focus();await page.keyboard.press('Enter');await page.waitForFunction(()=>document.activeElement?.id==='library-home-heading');
@@ -61,6 +72,28 @@ let browser,ctx,assistantTextFixture=false;
  await page.screenshot({path:path.join(artifacts,'family-navigation-320-font200.png')});
  await page.evaluate(()=>{document.documentElement.style.fontSize='100%';document.body.style.fontSize='';});await page.setViewportSize({width:390,height:844});
  await page.locator('#language').click();await page.waitForFunction(()=>document.querySelector('#memory-navigation').getAttribute('aria-label')==='Memory navigation');assert.equal(await page.locator('#memory-navigation a[href="#library-home-heading"]').textContent(),'Home');assert.equal(await page.locator('#memory-navigation a[href="#grid"]').textContent(),'Photos');assert.equal(await page.locator('#memory-navigation a[href="#library-tools"]').textContent(),'Family');assert.equal(await page.locator('#memory-navigation a[href="#assistant-panel"]').textContent(),'Jude');await page.locator('#memory-navigation a[href="#grid"]').click();await page.waitForFunction(()=>document.activeElement?.id==='grid');assert.equal(await page.locator('#grid').getAttribute('aria-label'),'Photos and videos');
+ await page.setViewportSize({width:320,height:680});
+ await page.evaluate(()=>{document.documentElement.style.fontSize='200%';});
+ await page.locator('#memory-navigation a[href="#saved-memory-panel"]').click();
+ await page.waitForFunction(()=>document.activeElement?.id==='saved-memory-heading');
+ const englishLayout=await page.evaluate(()=>{
+  const saved=document.getElementById('saved-memory-heading').getBoundingClientRect();
+  const nav=document.getElementById('memory-navigation').getBoundingClientRect();
+  const wide=[...document.querySelectorAll('.memory-home-copy,.saved-memory-heading,.saved-memory-list,#saved-memory-refresh,.page-jump')]
+   .filter(e=>e.clientWidth&&e.scrollWidth>e.clientWidth+1).map(e=>e.id||e.className);
+  const clippedThemes=[...document.querySelectorAll('.memory-theme')].filter(button=>{
+    const range=document.createRange();range.selectNodeContents(button);
+    const box=button.getBoundingClientRect(),text=range.getBoundingClientRect();
+    return text.left<box.left-1||text.right>box.right+1;
+  });
+  return {width:document.documentElement.scrollWidth,nav:nav.bottom,top:saved.top,wide,clipped:clippedThemes.length};
+ });
+ assert(englishLayout.width<=320,JSON.stringify(englishLayout));
+ assert(englishLayout.nav<=680/3&&englishLayout.top>=englishLayout.nav-1,JSON.stringify(englishLayout));
+ assert.deepEqual(englishLayout.wide,[]);
+ assert.equal(englishLayout.clipped,0);
+ await page.screenshot({path:path.join(artifacts,'story-navigation-en-320-font200.png')});
+ console.log('PASS English gallery, saved stories and theme labels fit at 320px and 200% text');
  await page.locator('#logout').click();await page.locator('#auth').waitFor({state:'visible'});await page.waitForFunction(()=>document.querySelectorAll('#memory-navigation [aria-current]').length===0);
- assert.deepEqual(errors,[]);assert.deepEqual(external,[]);console.log('PASS Language and signed-out states keep navigation scope honest');console.log(JSON.stringify({artifacts,checks:6,externalRequests:external.length,pageErrors:errors.length}));
+ assert.deepEqual(errors,[]);assert.deepEqual(external,[]);console.log('PASS Language and signed-out states keep navigation scope honest');console.log(JSON.stringify({artifacts,checks:7,externalRequests:external.length,pageErrors:errors.length}));
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(async()=>{if(ctx)await ctx.close();if(browser)await browser.close();bridge.stdin.write(JSON.stringify({command:'quit'})+'\n');bridge.stdin.end();});

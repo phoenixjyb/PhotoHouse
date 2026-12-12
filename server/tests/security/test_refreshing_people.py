@@ -9,6 +9,7 @@ import stat
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT/'backend'), str(ROOT/'scripts'), str(ROOT/'tests/security')]
@@ -59,6 +60,33 @@ class RefreshingPeopleTests(unittest.TestCase):
     def change(self, sql, params=()): self.db.execute(sql,params); self.db.commit()
 
     def facets(self, service=None): return (service or self.service()).facets(TOKEN,'family-a')
+
+    def test_each_read_binds_the_full_current_source_once_and_detects_a_changed_projection(self):
+        original = d.digest
+        measured = []
+
+        def count_sources(value):
+            result = original(value)
+            if isinstance(value, dict) and 'assets' in value and 'coordinates' in value:
+                measured.append(result)
+            return result
+
+        for index, day in ((self.index, '2030-11-01'), (self.base, '2030-11-02')):
+            service = self.service(index)
+            measured.clear()
+            with self.subTest(policy=index.refresh_policy), patch.object(d, 'digest', side_effect=count_sources):
+                self.facets(service)
+                self.change('UPDATE assets SET taken_at=? WHERE id=101', (day,))
+                self.facets(service)
+                self.assertEqual(len(measured), 2)
+                self.assertNotEqual(measured[0], measured[1])
+
+            for mismatch in ({'source_digest': 'f' * 64}, {'scope_ids': ()}):
+                def corrupt(index, **values):
+                    return replace(index, **{**values, **mismatch})
+                with self.subTest(policy=index.refresh_policy, field=next(iter(mismatch))):
+                    with patch.object(d, 'replace', side_effect=corrupt), self.assertRaises(d.DiscoveryChanged):
+                        self.facets(service)
 
     def test_raw_face_volume_cannot_consume_reviewed_query_budget_or_change_matches(self):
         self.db.executemany('INSERT INTO face_detections VALUES(?,?,?,?)',

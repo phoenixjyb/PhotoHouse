@@ -6,6 +6,7 @@ same bearer/cookie transport used by the browser while keeping all media and SQL
 from contextlib import closing, contextmanager
 from dataclasses import replace
 import json
+import sqlite3
 import sys
 import uuid
 from pathlib import Path
@@ -216,6 +217,38 @@ class LibraryOrganizationTests(unittest.TestCase):
             self.assertEqual(client.get(catalogue, headers=self.headers(**{field:'unknown'})).status_code, 400)
             all_headers = list(self.headers().items()) + [(field,'navigation'), (field,'navigation')]
             self.assertEqual(client.get(catalogue, headers=all_headers).status_code, 400)
+
+    def test_web_session_can_include_the_same_navigation_catalogue(self):
+        self.add_destination()
+        session = '/auth/session'
+        view = {'X-PhotoHouse-Session-View': 'navigation'}
+        for token in (self.owner_token, self.member_token):
+            with self.subTest(member=token == self.member_token):
+                browser = {'Cookie': f'{COOKIE}={token}', 'Sec-Fetch-Site': 'same-origin'}
+                ordinary = self.client.get(session, headers=browser)
+                bundled = self.client.get(session, headers={**browser, **view})
+                self.assertEqual(bundled.status_code, 200, bundled.text)
+                self.assertEqual(bundled.headers['cache-control'], 'no-store')
+                self.assertEqual(bundled.headers['X-PhotoHouse-Pending-Invite-Cancel'], '1')
+                profile = bundled.json()
+                catalogue = profile.pop('navigation_catalogue')
+                self.assertEqual(profile, ordinary.json())
+                self.assertEqual(catalogue, self.client.get('/library-catalogue', headers={
+                    **browser, 'X-PhotoHouse-Catalogue-View': 'navigation'}).json())
+                self.assertTrue(all('asset_count' not in item for item in catalogue['items']))
+        self.assertEqual(self.client.get(session, headers=view).status_code, 401)
+        self.assertEqual(self.client.get(session, headers=self.headers(**view)).status_code, 400)
+        self.assertEqual(self.client.get(session, headers={**browser, **view, 'Sec-Fetch-Site': 'cross-site'}).status_code, 403)
+        self.assertEqual(self.client.get(session, headers=list(browser.items()) + list(view.items()) * 2).status_code, 400)
+
+        with patch.object(self.LibraryOrganization, 'catalogue', side_effect=sqlite3.OperationalError):
+            fallback = self.client.get(session, headers={**browser, **view})
+            self.assertEqual(fallback.status_code, 200)
+            self.assertIsNone(fallback.json()['navigation_catalogue'])
+        with patch.object(self.LibraryOrganization, 'catalogue', side_effect=AccessDenied):
+            denied = self.client.get(session, headers={**browser, **view})
+            self.assertEqual(denied.status_code, 401)
+            self.assertNotIn('navigation_catalogue', denied.json())
 
     def test_source_viewer_nonoperator_foreign_and_mixed_assets_are_rejected(self):
         self.add_destination()

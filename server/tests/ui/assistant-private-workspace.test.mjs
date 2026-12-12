@@ -3,6 +3,15 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 
 const require=createRequire(import.meta.url);
+test('result counts match only complete questions about the current search',()=>{
+  const {isResultCountQuestion}=require('../../backend/app/ui/access/assistant-private-workspace.js');
+  for(const text of ['How MANY  Photos？','  那一共有几张？','HOW MANY RESULTS ARE THERE?!','其中有多少视频。']){
+    assert.equal(isResultCountQuestion(text),true,text);
+  }
+  for(const text of [null,{},42,'','How many photos from 2026?', '有几张照片和去年一样','"how many"', 'How many, then open one']){
+    assert.equal(isResultCountQuestion(text),false,String(text));
+  }
+});
 const {createController,PrivateAssistantError,safeJson,validateExchange,validateResult,validateEnvelope,validateCapabilities,validateSavedMemoryActionCapabilities,validateThread,validateHistoryPage}=require('../../backend/app/ui/access/assistant-private-workspace.js');
 const threadId='22222222-2222-4222-8222-222222222222';
 const requestId='11111111-1111-4111-8111-111111111111';
@@ -111,6 +120,80 @@ test('ambiguous turn keeps the draft and exact identity; recovery is GET-only',a
   assert.equal(recovered.recovered,true);assert.equal(recovered.result.effect,null);
   assert.equal(postCount,1);assert.equal(h2.calls.filter(x=>x.method==='POST'&&x.path.endsWith('/turns')).length,1);
   assert.equal(h2.calls.at(-1).method,'GET');assert.equal(h2.controller.state().pendingTurn,null);
+});
+
+test('a full conversation accepts an explicit fresh start without resending or losing the draft',async()=>{
+  const nextId='33333333-3333-4333-8333-333333333333';
+  const h=harness(async(path,options)=>{
+    if(path.endsWith('/threads'))return {version:1,thread:thread(0,options.body.thread_id)};
+    if(path.endsWith('/turns'))throw Object.assign(new Error('private'),{status:429,code:'assistant_thread_full'});
+    throw Error('unexpected request');
+  },{ids:[threadId,requestId,nextId]});
+  const c=h.controller;
+  await c.create();
+  c.setDraft('My search');
+  await assert.rejects(c.send(),e=>e.code==='assistant_thread_full'&&e.status===429);
+  assert.equal(c.state().pendingTurn,null);
+  assert.equal(c.state().activeThread.thread_id,threadId);
+  assert.equal(c.state().threadFull,true);
+  await assert.rejects(c.send(),e=>e.code==='assistant_thread_full');
+  assert.equal(h.calls.length,2);
+  await c.create();
+  assert.equal(c.state().activeThread.thread_id,nextId);
+  assert.equal(c.state().threadFull,false);
+  assert.equal(c.state().draft,'My search');
+  assert.equal(c.state().currentResult,null);
+  assert.equal(h.calls.filter(r=>r.path.endsWith('/turns')).length,1);
+  c.close();
+});
+test('other 429s and unrecognized capacity responses still require receipt recovery',async()=>{
+  for(const failure of [{status:429,code:'assistant_busy'},{status:503,code:'assistant_thread_full'},{status:429}]){
+    const h=harness(async path=>{
+      if(path.endsWith('/threads'))return {version:1,thread:thread()};
+      throw Object.assign(new Error('private'),failure);
+    },{ids:[threadId,requestId]});
+    await h.controller.create();
+    await assert.rejects(h.controller.send('Question'),e=>e.code==='request_failed');
+    assert.equal(h.controller.state().pendingTurn.request_id,requestId);
+    await assert.rejects(h.controller.create(),e=>e.code==='conflict');
+    h.controller.close();
+  }
+});
+test('spoken turns never consume a composer draft, even on an identical transcript or receipt recovery',async()=>{
+  for(const draft of ['unrelated private notes','find September photos'])for(const lost of [false,true]){
+    const h=harness(async(path,options)=>{
+      if(path.endsWith('/threads'))return {version:1,thread:thread()};
+      if(path.endsWith('/turns')){
+        assert.deepEqual(options.body,{library_id:library,request_id:requestId,expected_revision:0,text:'find September photos'});
+        if(lost)throw Error('lost');
+        return envelope();
+      }
+      if(path.includes('/requests/'))return envelope('completed',true);
+      throw Error('unexpected route');
+    },{ids:[threadId,requestId]});
+    await h.controller.create();h.controller.setDraft(draft);
+    const send=h.controller.send('find September photos',{preserveDraft:true});
+    if(lost){
+      await assert.rejects(send,error=>error.code==='request_failed');
+      assert.equal(h.controller.state().draft,draft);
+      assert.equal(h.controller.state().pendingTurn.text,'find September photos');
+      await h.controller.recover(threadId,requestId);
+      assert.equal(h.calls.at(-1).method,'GET');
+    }else await send;
+    assert.equal(h.controller.state().draft,draft);
+    assert.equal(h.controller.state().pendingTurn,null);
+    assert.equal(h.calls.filter(call=>call.path.endsWith('/turns')).length,1);
+    h.setScope({generation:2,library:'library-b'});
+    assert.equal(h.controller.state().draft,'','changing scope clears the preserved draft');
+  }
+});
+test('the composer still clears its own submitted draft and rejects invalid input ownership',async()=>{
+  const h=harness(async path=>path.endsWith('/threads')?{version:1,thread:thread()}:envelope(),{ids:[threadId,requestId]});
+  await h.controller.create();h.controller.setDraft('find videos');
+  await assert.rejects(h.controller.send('find videos',{preserveDraft:'yes'}),error=>error.code==='invalid_input');
+  assert.equal(h.calls.length,1);
+  await h.controller.send();
+  assert.equal(h.controller.state().draft,'');
 });
 
 test('scope change aborts requests and discards their completions and drafts',async()=>{

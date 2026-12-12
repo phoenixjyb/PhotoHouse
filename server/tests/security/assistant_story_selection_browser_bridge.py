@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / 'tests/security'))
 from test_library_reads import LibraryReadTests
 
 original_set_up = LibraryReadTests.setUp
+voice_search_fixture = os.environ.get('PH_JOIN_VOICE_SEARCH') == '1'
 
 
 def set_up_story_selection(self):
@@ -21,6 +22,8 @@ def set_up_story_selection(self):
     # household library. Keep asset identity and search fixtures unchanged.
     with closing(sqlite3.connect(self.path)) as db, db:
         db.execute("UPDATE assets SET mime='video/mp4' WHERE id=102")
+        if voice_search_fixture:
+            db.execute("UPDATE assets SET taken_at='2026-01-15' WHERE id=102")
         db.execute("""UPDATE access_memberships SET role='contributor'
                       WHERE account_id=? AND library_id='family-a'""",
                    (self.member_id,))
@@ -31,12 +34,54 @@ LibraryReadTests.setUp = set_up_story_selection
 sys.path.insert(0, str(ROOT / 'backend'))
 from app.access.runtime import RuntimeConfiguration
 
+if os.environ.get('PH_THREAD_CAP_CHECK') == '1':
+    # Exercise the actual refusal and fresh start with one real exchange.
+    from app.access import assistant_workspace_store
+    assistant_workspace_store.MAX_REQUESTS_PER_THREAD = 1
+
 joined_story_fixture = os.environ.get('PH_JOIN_SELECTED_STORY') == '1'
 if joined_story_fixture:
     from selected_story_browser_fixture import SyntheticLocalEngine, local_provider
     provider = local_provider(SyntheticLocalEngine())
 
 original_build_app = RuntimeConfiguration.build_app
+
+
+def generated_voice_search(self, kwargs):
+    """Real request journal, dated Search, transcript and protected reply routes.
+
+    Only the speech providers and the browser's audio devices are simulated.
+    """
+    import io
+    import wave
+    import httpx
+    from app.access.assistant_journal import initialize
+    from app.access.assistant_speech import LocalAssistantAsr, LocalAssistantTts
+
+    journal_path = self.database.parent / 'voice-journal.sqlite'
+    initialize(journal_path)
+    app = original_build_app(replace(self, assistant_journal_path=journal_path), **kwargs)
+    transcripts = iter((
+        '找示例儿童2026年1月的照片', '下一页', '只看视频。',
+        'Only photos', 'Next page', 'How many photos?', 'Next page', 'What about videos?',
+        '只看照片', '下一页', '只看视频', 'Only videos',
+        'Open item two', '打开第２项。', '只看视频'))
+    app.state.assistant_asr = LocalAssistantAsr(
+        url='http://127.0.0.1:7350/transcribe', model='synthetic',
+        transport=httpx.MockTransport(lambda _: httpx.Response(
+            200, json={'success': True, 'text': next(transcripts)})))
+    output = io.BytesIO()
+    with wave.open(output, 'wb') as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(2)
+        audio.setframerate(16000)
+        audio.writeframes(b'\0\0' * 1600)
+    app.state.assistant_tts = LocalAssistantTts(
+        url='http://127.0.0.1:7350/tts',
+        transport=httpx.MockTransport(lambda _: httpx.Response(
+            200, content=output.getvalue(), headers={'content-type': 'audio/wav'})))
+    app.state.assistant_reply_speech_enabled = True
+    return app
 
 
 def build_app_with_generated_media(self, **kwargs):
@@ -52,6 +97,8 @@ def build_app_with_generated_media(self, **kwargs):
         if asset_id == 102:
             frame=self.derived_root / 'video_frames' / str(asset_id);frame.mkdir(parents=True, exist_ok=True)
             image.save(frame / 'frame_00001.jpg', format='JPEG', quality=82)
+    if voice_search_fixture:
+        return generated_voice_search(self, kwargs)
     if joined_story_fixture:
         self = replace(self, memory_collaboration_enabled=True,
                        selected_story_provider=provider,

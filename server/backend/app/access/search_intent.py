@@ -12,9 +12,10 @@ import re
 from . import discovery as d
 from .assistant_query_plan import (QueryPlan, _QUOTE, _MEDIA, _NEGATION, _entity_filters,
                                    _extract_dates, _consumed_label, _valid_previous,
-                                   _strip_prefix, _remove_occurrences)
+                                   _mask_about_opener, _strip_prefix, _remove_occurrences)
 from .kinship import SELECTORS
-from .search_refinement import _operations, plan_query as literal_plan, query_mode
+from .search_refinement import (_operations, plan_query as literal_plan,
+                                query_mode, standalone_refinement)
 from .search_description import MAX_CONCEPTS, normalize_description
 from .search_pending import _AGE_PHRASE
 from .search_intent_view import REDACTION_MARKER, scene_view
@@ -74,13 +75,26 @@ _STRONG_CONTENT_INTRO = re.compile(
 
 def _strong_content_cue_before(words, boundary):
     outside_quotes = _QUOTE.sub(lambda match: ' ' * len(match.group(0)), words)
-    return any(match.end() <= boundary for match in _STRONG_CONTENT_INTRO.finditer(outside_quotes))
+    return any(match.end() <= boundary for match in
+               _STRONG_CONTENT_INTRO.finditer(_mask_about_opener(outside_quotes)))
+
+
+def _intent_opener(words):
+    # "Do we have …" and 有没有 can introduce an independent search or a
+    # complete media question. Keep the latter intact for the slot planner.
+    match = _INTENT_OPEN.match(words)
+    return match if match and not standalone_refinement(words) else None
+
+
+def _grammar_words(words):
+    match = _intent_opener(words)
+    return ' ' * match.end() + words[match.end():] if match else words
 
 
 def intent_mode(words):
     if type(words) is str and _DESCRIPTIVE_ADDITION_OPEN.match(words):
         return 'refine'
-    if type(words) is str and _INTENT_OPEN.match(words):
+    if type(words) is str and _intent_opener(words):
         return 'search'
     return query_mode(words)
 
@@ -296,7 +310,7 @@ def _covered_disposal_particle(words, provider_words, entities, concepts):
 def _compile_plan(words, *, now, entities, previous_search, hard_previous,
                   refine, kept, planner, redacted_span=None):
     """Compile one source query through the closed descriptive-span checks."""
-    grammar_words = _INTENT_OPEN.sub(lambda match: ' ' * len(match.group(0)), words)
+    grammar_words = _grammar_words(words)
     original = literal_plan(grammar_words, now=now, entities=entities,
                             previous_filters=hard_previous, refine=refine)
     quoted = list(_QUOTE.finditer(words))
@@ -306,7 +320,7 @@ def _compile_plan(words, *, now, entities, previous_search, hard_previous,
     date_spans = _vague_date_hits(grammar_words)
     explicit_content_literal = any(
         not any(match.start() < end and match.end() > start for start, end, _ in date_spans)
-        for match in _STRONG_CONTENT_INTRO.finditer(outside_quotes))
+        for match in _STRONG_CONTENT_INTRO.finditer(_mask_about_opener(outside_quotes)))
     if original.status == 'ready' and ('text' not in updates.filters or quoted or
                                        explicit_content_literal):
         filters = dict(original.filters)
@@ -358,8 +372,11 @@ def _compile_plan(words, *, now, entities, previous_search, hard_previous,
     if disposal_particle is not None:
         masked[disposal_particle] = ' '
     residue = ''.join(masked)
+    # A masked scene span cannot join separate words into a standalone
+    # calendar or media command.
     if (_kinship_hits(grammar_words) != _kinship_hits(residue) or
-            _vague_date_hits(grammar_words) != _vague_date_hits(residue)):
+            _vague_date_hits(grammar_words) != _vague_date_hits(residue) or
+            standalone_refinement(residue)):
         return QueryPlan(3, 'clarification', kept, 'invalid_intent')
     original_surface, hard_surface = _hard_surface(words), _hard_surface(residue)
     labels = entities.get('labels', [])
@@ -463,7 +480,7 @@ def _plan_descriptive_addition(words, *, now, entities, previous,
             or _REMOVAL.fullmatch(target)
             or removed or references or _kinship_hits(target)
             or _descriptive_correction_parts(target) is not None
-            or intent_mode(target) in ('search', 'refine')
+            or intent_mode(target) in ('search', 'refine', 'media_question')
             or _DESCRIPTIVE_ADDITION_OPEN.match(target)):
         return clarify()
     prior = normalize_description(previous['descriptive'])['concepts'] if 'descriptive' in previous else []
@@ -569,7 +586,7 @@ def plan_query(words, *, now: datetime, entities, previous_filters, planner,
         return QueryPlan(3, 'clarification', dict(previous or {}), 'description_removal_unsupported')
     # Read-only conversational openings are grammar in v3 only. Keep their
     # offsets fixed for proposals, and refuse collisions with reviewed labels.
-    grammar_words = _INTENT_OPEN.sub(lambda match: ' ' * len(match.group(0)), words)
+    grammar_words = _grammar_words(words)
     if _consumed_label(d.fold(words), d.fold(grammar_words), entities.get('labels', [])):
         return QueryPlan(3, 'clarification', kept, 'ambiguous_entities')
     correction = _descriptive_correction_parts(words)

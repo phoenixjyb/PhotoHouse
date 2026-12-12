@@ -18,6 +18,20 @@ _FILTER_QUERY_PHRASES = frozenset((
     '当前search条件是什么',
     'what are the 当前筛选条件',
 ))
+_COUNT_QUERY_PHRASES = frozenset((
+    'how many', 'how many are there', 'how many did you find', 'how many in total',
+    'how many results', 'how many results are there', 'how many matches',
+    'how many photos', 'how many videos', 'how many photos are there',
+    'how many videos are there', 'how many photos and videos',
+    'how many of these are photos', 'how many of these are videos',
+    'how many photos did you find', 'how many videos did you find',
+    '多少项', '有多少项', '多少张', '有几张', '有多少张', '有多少结果',
+    '有多少个结果', '找到了多少项', '一共多少', '一共有多少', '一共多少项',
+    '一共有多少项', '一共有几项', '一共几张', '一共有几张', '那一共有几张',
+    '一共多少张', '一共有多少张', '有几张照片', '有多少张照片', '一共有几张照片',
+    '有几个视频', '有多少个视频', '有几段视频', '有多少段视频', '照片和视频各有多少',
+    '其中有多少照片', '其中有多少视频', '有多少照片', '有多少视频', '一共几张照片',
+))
 _EMPTY_QUERY_PHRASES = frozenset((
     'why no results',
     'why did you find nothing',
@@ -35,6 +49,31 @@ def _normalize_query(value: str) -> str:
     value = unicodedata.normalize('NFKC', value).casefold()
     value = ' '.join(value.split())
     return value.rstrip(''.join(_TERMINAL_PUNCTUATION)).strip()
+
+
+def describe_count_query(words) -> bool:
+    """Only a complete question about the current set can request a count."""
+    return type(words) is str and _normalize_query(words) in _COUNT_QUERY_PHRASES
+
+
+def explain_count(total, counts, filters, language):
+    photos, videos, other = (counts.get(kind, 0) for kind in ('image', 'video', 'other'))
+    if not total:
+        result = '当前查找没有匹配项。' if language == 'zh' else 'This search has no matches.'
+    elif language == 'zh':
+        parts = [f'{photos} 张照片', f'{videos} 段视频']
+        if other:
+            parts.append(f'{other} 项其他素材')
+        result = f'当前查找共 {total} 项，' + '、'.join(parts[:-1]) + '和 ' + parts[-1] + '。'
+    else:
+        def number(n, noun):
+            return f'{n} {noun}' + ('' if n == 1 else 's')
+        parts = [number(photos, 'photo'), number(videos, 'video')]
+        if other:
+            parts.append(number(other, 'other item'))
+        result = ('This search has ' + number(total, 'result') + ', including ' +
+                  ', '.join(parts[:-1]) + ' and ' + parts[-1] + '.')
+    return (result + ' ' + people_scope_notice(filters, language)).rstrip()
 
 
 def describe_filter_query(words) -> bool:

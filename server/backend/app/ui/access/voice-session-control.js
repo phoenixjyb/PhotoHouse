@@ -1,16 +1,33 @@
-/* Exact local controls for an already opted-in foreground voice session. */
+/* Exact foreground voice controls. Typed browsing shares paging and result numbers. */
 ((root) => {
   'use strict';
   const pause = new Set(['暂停', '暂停聆听', '暂停语音', 'pause', 'pause listening', 'pause voice chat', 'pause voice search', 'stop']);
   const reading = new Set(['继续朗读', '继续读', '读下一段', 'continue reading', 'read the next part', 'read the next segment']);
+  const search = new Set(['继续查找', 'continue search']);
+  const next = new Set(['下一页', '翻到下一页', 'next page', 'show the next page']);
+  const previous = new Set(['上一页', '翻到上一页', 'previous page', 'show the previous page']);
+  const mediaFilters = new Set([
+    '只看视频', '只看照片', '视频呢', '照片呢', '那视频呢', '那照片呢',
+    '有没有视频', '有没有照片', '有视频吗', '有照片吗',
+    'any videos', 'any photos', 'do we have any videos', 'do we have any photos',
+    'are there any videos', 'are there any photos',
+    'only videos', 'only photos', 'what about videos', 'what about photos',
+    'how about videos', 'how about photos'
+  ]);
   const end = new Set(['结束', '结束语音', '结束对话', '停止聆听', 'end voice chat', 'end voice search', 'stop listening']);
   // This is intentionally not a natural-language intent parser. Quotes, negation,
   // internal punctuation and additional words must remain ordinary requests.
   root.PhotoHouseVoiceSessionControl = text => {
     if (typeof text !== 'string' || text.length > 1024 || /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u.test(text)) return null;
     const value = text.trim().replace(/[A-Z]/g, c => c.toLowerCase()).replace(/[.!?。！？]+$/u, '');
-    return pause.has(value) ? 'pause' : end.has(value) ? 'end' : reading.has(value) ? 'continue_reading' : null;
+    return pause.has(value) ? 'pause' : end.has(value) ? 'end' :
+      reading.has(value) ? 'continue_reading' : search.has(value) ? 'continue_search' :
+      next.has(value) ? 'next_page' : previous.has(value) ? 'previous_page' : null;
   };
+  // A filter still requires a normal Search turn. Never consume it locally
+  // or rewrite the transcript associated with its request receipt.
+  root.PhotoHouseVoiceMediaFilter = text => typeof text === 'string' && text.length <= 64 &&
+    mediaFilters.has(text.trim().replace(/[A-Z]/g, c => c.toLowerCase()).replace(/[.!?。！？]+$/u, ''));
   const smallEnglish = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight',
     'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
   const tensEnglish = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];

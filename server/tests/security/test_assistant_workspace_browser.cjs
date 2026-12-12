@@ -21,6 +21,10 @@ function gateTurn(){let arrive,release;const seen=new Promise(resolve=>{arrive=r
 function checkpoint(text){checkpoints.push(text);console.log('PASS '+text);}
 function body(response){return JSON.parse(Buffer.from(response.body,'base64').toString());}
 let browser,context,phoneContext,page;
+let releaseInitialThreads;
+const initialThreads=new Promise(resolve=>{releaseInitialThreads=resolve;});
+let releaseInitialScenePages;
+const initialScenePages=new Promise(resolve=>{releaseInitialScenePages=resolve;});
 async function installSyntheticTransport(targetContext){
   await targetContext.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url());
@@ -37,6 +41,8 @@ async function installSyntheticTransport(targetContext){
     const response=await rpc({method:entry.method,path:entry.path,headers,body:(request.postDataBuffer()||Buffer.alloc(0)).toString('base64')});
     entry.status=response.status;
     try{entry.response=body(response);}catch{}
+    if(entry.method==='GET'&&url.pathname==='/assistant/workspace/v1/threads')await initialThreads;
+    if(entry.method==='GET'&&url.pathname==='/assistant/workspace/v1/scene-page-capabilities')await initialScenePages;
     if(entry.method==='POST'&&/^\/assistant\/workspace\/v1\/threads\/[0-9a-f-]+\/turns$/.test(url.pathname)&&holdNextTurn){
       const gate=holdNextTurn;holdNextTurn=null;gate.arrive();await gate.released;
     }
@@ -63,8 +69,26 @@ async function installSyntheticTransport(targetContext){
   await page.locator('#grid .asset').first().waitFor();
   const desktopPage=page;
   const assistantPanel=page.locator('#assistant-panel');
-  if(!await assistantPanel.evaluate(el=>el.open))await assistantPanel.locator(':scope > summary').click();
   const workspace='/assistant/workspace/v1';
+  const startup=['threads','preferences','scene-search-capabilities'].map(name=>
+    page.waitForRequest(request=>new URL(request.url()).pathname===workspace+'/'+name,{timeout:5000}));
+  try{
+    if(!await assistantPanel.evaluate(el=>el.open))await assistantPanel.locator(':scope > summary').click();
+    await Promise.all(startup);
+    const composer=page.locator('#assistant-text');
+    await composer.fill('保留这段文字');
+    assert.equal(await page.locator('#assistant-send').isDisabled(),true,'a pending restore cannot send an early turn');
+    assert.equal(browserRequests.filter(entry=>entry.method==='POST'&&entry.path.startsWith(workspace+'/')).length,0);
+    const probes=['scene-page-capabilities','result-page-capabilities'].map(name=>
+      page.waitForRequest(request=>new URL(request.url()).pathname===workspace+'/'+name,{timeout:5000}));
+    releaseInitialThreads();
+    await Promise.all(probes);
+    assert.equal(await page.locator('#assistant-send').isDisabled(),true,'both paging modes must settle before sending');
+  }finally{releaseInitialThreads();releaseInitialScenePages();}
+  await page.waitForFunction(()=>!document.getElementById('assistant-send').disabled);
+  assert.equal(await page.locator('#assistant-text').inputValue(),'保留这段文字');
+  await page.locator('#assistant-text').fill('');
+  checkpoint('Private history, preferences and scene availability overlap and both page types start together while the draft waits safely for restoration');
   const requests=(method,suffix)=>browserRequests.filter(x=>x.method===method&&x.path.startsWith(suffix));
   const turns=()=>browserRequests.filter(x=>x.method==='POST'&&/^\/assistant\/workspace\/v1\/threads\/[0-9a-f-]+\/turns$/.test(x.path));
   const threadCreates=()=>browserRequests.filter(x=>x.method==='POST'&&x.path===workspace+'/threads');
@@ -114,7 +138,19 @@ async function installSyntheticTransport(targetContext){
   await managementToggle.click();assert.equal(await management.evaluate(el=>el.open),false);await page.waitForFunction(()=>document.getElementById('assistant-private-management-toggle').textContent==='管理对话');
   let threadId=await page.locator('#assistant-private-select').inputValue();
   assert.match(threadId,/^[0-9a-f-]{36}$/i);
-  await page.locator('#assistant-text').fill('找照片');
+  const prompts=page.locator('#assistant-prompts');
+  const askPhotos=prompts.locator('[data-assistant-prompt="photos"]');
+  const askVideos=prompts.locator('[data-assistant-prompt="videos"]');
+  const askOpen=prompts.locator('[data-assistant-prompt="open"]');
+  assert.equal(await askOpen.isVisible(),false,'an empty conversation cannot open the first result');
+  await askPhotos.focus();await page.keyboard.press('Enter');
+  assert.equal(await page.locator('#assistant-text').inputValue(),'找照片');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'assistant-text');
+  assert.equal(await page.locator('#assistant-send').isEnabled(),true);
+  assert.equal(await prompts.isVisible(),false);
+  await askVideos.evaluate(element=>element.click());
+  assert.equal(await page.locator('#assistant-text').inputValue(),'找照片','a delayed click cannot replace a draft');
+  assert.equal(turns().length,0,'selecting a suggestion waits for explicit Send');
   await page.locator('#assistant-send').click({timeout:5000});
   await page.waitForFunction(()=>/找到|照片|项/.test(document.getElementById('assistant-reply').innerText));
   await page.waitForFunction(()=>document.querySelector('#assistant-private-status').textContent.length>0);
@@ -123,6 +159,14 @@ async function installSyntheticTransport(targetContext){
   assert.equal(await page.locator('#assistant-reply').isVisible(),true);
   assert.match(await page.locator('#assistant-reply').innerText(),/找到|照片|项/);
   const firstReply=await page.locator('#assistant-reply').innerText();
+  await askOpen.waitFor({state:'visible'});
+  assert.equal(await askPhotos.isVisible(),false);
+  assert.equal(await askVideos.innerText(),'只看视频');
+  await askVideos.click();
+  assert.equal(await page.locator('#assistant-text').inputValue(),'只看视频');
+  assert.equal(turns().length,1);
+  await page.locator('#assistant-text').fill('');
+  checkpoint('Suggestions fill without sending, use the current result and cannot replace a draft');
   assert(await page.locator('#assistant-private-status').innerText().then(t=>t.length>0));
   checkpoint('A private thread is created by keyboard and the first query returns a grounded reply');
 
@@ -146,21 +190,39 @@ async function installSyntheticTransport(targetContext){
 
   // Locale is persisted per account; English and Chinese replies follow the saved preference.
   await page.locator('#assistant-private .assistant-private-preferences > summary').click();
+  const chooseLength=async value=>{
+    const response=page.waitForResponse(res=>res.request().method()==='PUT'&&res.url().includes(`${workspace}/preferences`));
+    await page.locator('#assistant-private-reply-length').selectOption(value);
+    const stored=await response;
+    assert.equal(stored.request().postDataJSON().reply_length,value||null);
+    assert.equal((await stored.json()).reply_length,value||null);
+    await page.waitForFunction(expected=>{
+      const setting=document.getElementById('assistant-private-reply-length');
+      return !setting.disabled&&setting.value===expected;
+    },value);
+  };
+  await chooseLength('brief');
   const englishPreference=page.waitForResponse(response=>response.request().method()==='PUT'&&response.url().includes(`${workspace}/preferences`));
-  await page.locator('#assistant-private-locale').selectOption('en');await englishPreference;
+  await page.locator('#assistant-private-locale').selectOption('en');
+  assert.equal((await englishPreference).request().postDataJSON().locale,'en');
   await page.waitForFunction(()=>!document.getElementById('assistant-private-locale').disabled);
   const chineseBaseline=await page.locator('#assistant-reply').innerText();
-  await page.locator('#assistant-text').fill('find photos');await page.locator('#assistant-send').click();
+  await page.locator('#assistant-text').fill('找照片');await page.locator('#assistant-send').click();
   await page.waitForFunction(baseline=>document.getElementById('assistant-reply').innerText!==baseline&&/Found|photo|item/i.test(document.getElementById('assistant-reply').innerText),chineseBaseline);
-  assert.match(await page.locator('#assistant-reply').innerText(),/Found|photo|item/i);
+  assert.match(await page.locator('#assistant-reply').innerText(),/^Found \d+ photos?\.$/);
   const enTurn=turns().at(-1),enPayload=JSON.parse(enTurn.body);assert.equal(enPayload.expected_revision,1);
+  await chooseLength('standard');
   const chinesePreference=page.waitForResponse(response=>response.request().method()==='PUT'&&response.url().includes(`${workspace}/preferences`));
-  await page.locator('#assistant-private-locale').selectOption('zh');await chinesePreference;
+  await page.locator('#assistant-private-locale').selectOption('zh');
+  assert.equal((await chinesePreference).request().postDataJSON().locale,'zh');
   await page.waitForFunction(()=>!document.getElementById('assistant-private-locale').disabled);
   const englishBaseline=await page.locator('#assistant-reply').innerText();
-  await page.locator('#assistant-text').fill('查找照片');await page.locator('#assistant-send').click();
+  await page.locator('#assistant-text').fill('find photos');await page.locator('#assistant-send').click();
   await page.waitForFunction(baseline=>document.getElementById('assistant-reply').innerText!==baseline&&/找到|照片|项/.test(document.getElementById('assistant-reply').innerText),englishBaseline);
   const zhTurn=turns().at(-1);assert.equal(JSON.parse(zhTurn.body).expected_revision,2);
+  assert.match(await page.locator('#assistant-reply').innerText(),/第1项是照片/);
+  await chooseLength('');
+  checkpoint('Summary preference saves count, individual dates and automatic grouping without adding a turn');
   const threadFromPath=turn=>turn.path.split('/')[5];
   assert.equal(threadFromPath(enTurn),threadId);assert.equal(threadFromPath(zhTurn),threadId);
   checkpoint('Saved locale preferences produce English and Chinese grounded replies in the same thread');
@@ -531,7 +593,7 @@ async function installSyntheticTransport(targetContext){
   if(!await page.locator('#assistant-private .assistant-private-preferences').evaluate(el=>el.open))await page.locator('#assistant-private .assistant-private-preferences > summary').click();
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'private workspace has no horizontal overflow at 390px with 150% root font size');
   assert(await workspacePanel.isVisible());
-  for(const id of ['assistant-private-new','assistant-private-select','assistant-private-refresh','assistant-private-locale']){
+  for(const id of ['assistant-private-new','assistant-private-select','assistant-private-refresh','assistant-private-locale','assistant-private-reply-length']){
     const control=page.locator('#'+id);assert(await control.isVisible(),`${id} is reachable in the narrow viewport`);
     const role=await control.getAttribute('role'),name=await control.getAttribute('aria-label'),label=await control.getAttribute('aria-labelledby');
     assert(role||name||label||await control.evaluate(el=>!!(el.labels?.length||el.textContent.trim())),`${id} has an accessible name`);
@@ -605,6 +667,9 @@ async function installSyntheticTransport(targetContext){
   const phonePreferences=page.locator('#assistant-private .assistant-private-preferences');
   if(!await phonePreferences.evaluate(el=>el.open))await phonePreferences.locator(':scope > summary').click();
   await assertVisibleInWorkspace(['assistant-private-locale']);
+  await assertVisibleInWorkspace(['assistant-private-reply-length']);
+  await page.locator('#assistant-private-reply-length').evaluate(node=>node.scrollIntoView({block:'center'}));
+  await page.screenshot({path:path.join(artifacts,'assistant-search-summary-length.png'),animations:'disabled'});
   await page.locator('#assistant-text').scrollIntoViewIfNeeded();await page.locator('#assistant-send').scrollIntoViewIfNeeded();
   await assertDialogRows('260x563 CSS viewport at device scale 1.5');
   await page.locator('#assistant-private-select').scrollIntoViewIfNeeded();
@@ -631,7 +696,9 @@ async function installSyntheticTransport(targetContext){
   assert([2,3].includes(refinementResult?.version),'the authorized private search fixture returns a negotiated v2/v3 result');
   assert.equal(refinementResult.kind,'results');assert(refinementResult.context,'refinement controls require a current search context');
   const refinementControls=page.locator('#assistant-search-refinements');await refinementControls.waitFor({state:'visible'});
-  for(const label of ['只看照片','只看视频','更改月份'])assert.equal(await refinementControls.getByRole('button',{name:label}).isVisible(),true,`${label} appears after a completed private search`);
+  assert.deepEqual(refinementResult.filters.media,['image']);
+  assert.equal(await refinementControls.getByRole('button',{name:'只看照片'}).count(),0,'the active type is already in the filter summary');
+  for(const label of ['不限类型','只看视频','更改月份'])assert.equal(await refinementControls.getByRole('button',{name:label}).isVisible(),true,`${label} appears after a completed private search`);
   assert.equal(await refinementControls.getByRole('button',{name:'不限日期',exact:true}).count(),0);
   const completedTurnCount=turns().length;assert.equal(completedTurnCount,turnsBeforeRefinements+1,'the base query adds one result turn');
   await refinementControls.getByRole('button',{name:'更改月份'}).click();
@@ -654,7 +721,7 @@ async function installSyntheticTransport(targetContext){
   await page.setViewportSize({width:390,height:844});await page.evaluate(()=>{document.documentElement.style.fontSize='150%';});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'refinement controls fit at 390px with 150% text');
   await refinementControls.scrollIntoViewIfNeeded();await assertRefinementsUncovered('390px with 150% text');
-  for(const label of ['只看照片','只看视频','更改月份','使用这个月份'])assert.equal(await refinementControls.getByRole('button',{name:label}).isVisible(),true,`${label} stays visible on mobile`);
+  for(const label of ['不限类型','只看视频','更改月份','使用这个月份'])assert.equal(await refinementControls.getByRole('button',{name:label}).isVisible(),true,`${label} stays visible on mobile`);
   const refinementPhone=path.join(artifacts,'assistant-search-refinements-phone-390-150.png');await page.screenshot({path:refinementPhone,fullPage:false});
   await page.evaluate(()=>{document.documentElement.style.fontSize='';});await page.setViewportSize({width:1280,height:900});
   const explicitRefinementResponse=page.waitForResponse(response=>response.request().method()==='POST'&&response.url().includes(`/threads/${refinementThreadId}/turns`)&&response.status()===200);

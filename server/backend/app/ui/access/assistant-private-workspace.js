@@ -10,7 +10,7 @@
   const CANONICAL_MEMORY_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
   const PREFS = Object.freeze({locale:[null,'zh','en'], reply_length:[null,'brief','standard'], voice_pace:[null,'slow','normal']});
   const CARD_TYPES = new Set(['media','album','story','memoir','timeline','unavailable']);
-  const SAFE_CODES = new Set(['unavailable','invalid_response','conflict','request_failed','aborted','scope_changed','closed','invalid_input','search_version_unsupported','scene_query_unsupported']);
+  const SAFE_CODES = new Set(['unavailable','invalid_response','conflict','request_failed','aborted','scope_changed','closed','invalid_input','search_version_unsupported','scene_query_unsupported','assistant_thread_full']);
   const STORE_ERRORS = new Set(['assistant_unavailable','context_changed','request_cancelled','access_denied','invalid_request','storage_unavailable','turn_interrupted']);
   const MAX_ASSET_ID = 9223372036854775807n;
   const MAX_MEMORY_REVISION = 9223372036854775806n;
@@ -18,6 +18,28 @@
   const MAX_MEMORY_RESULTS = 256;
   const MAX_STORY_FRAMES = 24;
   const NUMBERED_MATCH_QUESTION = /^(?:why result (?:[1-9]|1[0-9]|20)\?|为什么是第(?:[1-9]|1[0-9]|20)项结果[？?])$/i;
+
+  // A page can rejoin only for a complete question about the current set.
+  // The server independently validates the request and the authorized results.
+  const RESULT_COUNT_QUESTIONS = new Set([
+    'how many', 'how many are there', 'how many did you find', 'how many in total',
+    'how many results', 'how many results are there', 'how many matches',
+    'how many photos', 'how many videos', 'how many photos are there',
+    'how many videos are there', 'how many photos and videos',
+    'how many of these are photos', 'how many of these are videos',
+    'how many photos did you find', 'how many videos did you find',
+    '多少项', '有多少项', '多少张', '有几张', '有多少张', '有多少结果',
+    '有多少个结果', '找到了多少项', '一共多少', '一共有多少', '一共多少项',
+    '一共有多少项', '一共有几项', '一共几张', '一共有几张', '那一共有几张',
+    '一共多少张', '一共有多少张', '有几张照片', '有多少张照片', '一共有几张照片',
+    '有几个视频', '有多少个视频', '有几段视频', '有多少段视频', '照片和视频各有多少',
+    '其中有多少照片', '其中有多少视频', '有多少照片', '有多少视频', '一共几张照片',
+  ]);
+  function isResultCountQuestion(text) {
+    return typeof text==='string'&&RESULT_COUNT_QUESTIONS.has(
+      text.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu,' ').replace(/[?!。.,;:、]+$/u,'').trimEnd()
+    );
+  }
 
   class PrivateAssistantError extends Error {
     constructor(code,status=null) { super(SAFE_CODES.has(code)||STORE_ERRORS.has(code)?code:'request_failed'); this.name='PrivateAssistantError'; this.code=SAFE_CODES.has(code)||STORE_ERRORS.has(code)?code:'request_failed';this.status=status; }
@@ -422,6 +444,7 @@
     if(error?.name==='AbortError')return new PrivateAssistantError('aborted');
     const status=Number(error?.status);
     if(error?.code==='search_version_unsupported'&&status===400)return new PrivateAssistantError('search_version_unsupported',400);
+    if(status===429&&error?.code==='assistant_thread_full')return new PrivateAssistantError('assistant_thread_full',429);
     if(status===401||status===403)return new PrivateAssistantError('access_denied',status);
     if(status===404)return new PrivateAssistantError('unavailable',404);
     if(status===409)return new PrivateAssistantError('context_changed',409);
@@ -432,10 +455,15 @@
     if(typeof scope!=='function'||typeof request!=='function')throw new TypeError('scope and request are required');
     let closed=false,instance=1,scopeStamp='',revokedStamp=null,revision=0,activeThread=null,draft='',sceneDraft='',sceneRewordRequired=false,sceneAvailable=false,sceneProbeNonce=0,scenePageProbeNonce=0,scenePageAvailable=false,scenePageActive=false,scenePageResult=null,scenePageLoading=false,resultPageProbeNonce=0,resultPageAvailable=false,resultPageActive=false,resultPageResult=null,resultPageLoading=false,sceneRequestId=null,storyResultSource=null,storySelection=[],storySelectionNonce=0,storySelectionBusy=false,storySelectionBusyToken=0,storyPrepareNonce=0,storyDirectionInput=null,pendingTurn=null,pendingCreation=null,capabilities=null,capabilitiesProbeNonce=0,agentAvailable=false,agentProbeNonce=0,savedMemoryAvailable=false,savedMemorySpeechAvailable=false,savedMemoryReaderAvailable=false,savedMemoryFollowupAvailable=false,savedMemoryReadingAvailable=false,savedMemorySegmentReadingAvailable=false,savedMemoryActionsAvailable=false,savedMemoryProbeNonce=0,savedMemorySpeechProbeNonce=0,savedMemoryReaderProbeNonce=0,savedMemoryFollowupProbeNonce=0,savedMemoryReadingProbeNonce=0,savedMemorySegmentReadingProbeNonce=0,savedMemoryActionsProbeNonce=0,threads=[],preferences=null,currentResult=null,contextState='unavailable',historyDetail=null,historyLoading=false,historyRefreshRequired=false,historyNonce=0,controllers=new Set(),hydrationControllers=new Set(),speechControllers=new Set(),readGeneration=0,speechSource=null,savedMemoryReaderSource=null,openingMemoryCard=false,openingMemorySpeechOrdinal=null,openingMemorySpeechEntry=null,segmentMemorySpeechOrdinal=null,segmentMemorySpeechIndex=null,segmentMemorySpeechEntry=null;
     const snapshot=()=>{const s=scope()||{};return {account:s.account??null,library:s.library==null?null:String(s.library),generation:s.generation??s.membershipGeneration??s.epoch??null,locked:!!s.locked};};
+    // Bound to this view, so reopening a thread after retention pruning
+    // permits another attempt without persisting identifiers across scopes.
+    const fullThreads=new WeakSet();
+    // Bound to the opened thread instance. Reopening will check it afresh.
+    const failedResultReturns=new WeakSet();
     let threadListNonce=0, threadPageStarts=[null], hasOlderThreads=false, threadQuery=null;
     function resetThreadPages(){threadListNonce++;threadPageStarts=[null];hasOlderThreads=false;threadQuery=null;}
     const stamp=s=>JSON.stringify([s.account,s.library,s.generation,s.locked]);
-    const stateValue=()=>{const s=snapshot(),memorySpeechReady=!speechSource?.savedMemory||(savedMemoryAvailable&&savedMemorySpeechAvailable),readerReady=!!savedMemoryReaderSource&&savedMemoryReaderAvailable&&savedMemoryAvailable&&savedMemoryReaderSource.thread_id===activeThread?.thread_id&&savedMemoryReaderSource.revision===revision&&savedMemoryReaderSource.result===currentResult&&savedMemoryReaderSource.account===s.account&&savedMemoryReaderSource.library===s.library&&savedMemoryReaderSource.generation===s.generation&&!pendingTurn&&!pendingCreation&&!s.locked&&revokedStamp!==stamp(s),freshMemorySource=!!savedMemoryReaderSource&&savedMemoryReaderSource.result===currentResult&&savedMemoryReaderSource.thread_id===activeThread?.thread_id&&savedMemoryReaderSource.revision===revision&&activeThread?.revision===revision&&savedMemoryReaderSource.account===s.account&&savedMemoryReaderSource.library===s.library&&savedMemoryReaderSource.generation===s.generation&&currentResult?.kind==='memory_cards'&&currentResult.memory_cards.length>0&&!pendingTurn&&!pendingCreation&&!s.locked&&revokedStamp!==stamp(s),followupReady=freshMemorySource&&savedMemoryFollowupAvailable&&savedMemoryAvailable,savedMemoryReadingReady=freshMemorySource&&savedMemoryReadingAvailable&&savedMemoryAvailable,savedMemorySegmentReadingReady=freshMemorySource&&savedMemorySegmentReadingAvailable&&savedMemoryAvailable&&savedMemorySpeechAvailable&&capabilities?.available===true&&capabilities?.server_owned_turns===true&&capabilities?.reply_speech===true,savedMemoryActionReady=freshMemorySource&&savedMemoryActionsAvailable&&savedMemoryAvailable,speechReady=!!speechSource&&speechSource.kind!=='open'&&capabilities?.reply_speech===true&&memorySpeechReady&&speechSource.thread_id===activeThread?.thread_id&&speechSource.revision===revision&&speechSource.account===s.account&&speechSource.library===s.library&&speechSource.generation===s.generation&&!pendingTurn&&!pendingCreation&&!scenePageActive&&!scenePageLoading&&!resultPageActive&&!resultPageLoading&&!s.locked&&revokedStamp!==stamp(s),storySelectionReady=storySelectionEligible(s);return Object.freeze({closed,locked:s.locked||revokedStamp===stamp(s),account:s.account,library:s.library,capabilities,agentAvailable,savedMemoryAvailable,savedMemorySpeechAvailable,savedMemoryReaderAvailable,savedMemoryFollowupAvailable,savedMemoryReadingAvailable,savedMemorySegmentReadingAvailable,savedMemorySegmentReadingReady,savedMemoryActionsAvailable,savedMemoryActionReady,savedMemoryFollowupReady:followupReady,savedMemoryReaderReady:readerReady,savedMemoryReadingReady,openingMemoryCard,openingMemorySpeechOrdinal,segmentMemorySpeechOrdinal,segmentMemorySpeechIndex,threads:Object.freeze(threads.slice()),threadPage:threadPageStarts.length,hasOlderThreads,filteringThreads:threadQuery!==null,activeThread,draft,sceneDraft,sceneRewordRequired,sceneAvailable,sceneReady:sceneReady(),scenePageAvailable,scenePageActive,scenePageResult,scenePageLoading,resultPageAvailable,resultPageActive,resultPageResult,resultPageLoading,sceneRequestId,storySelection:Object.freeze(storySelection.map(entry=>entry.item)),storySelectionReady,storySelectionBusy,pendingTurn:pendingTurn&&Object.freeze({...pendingTurn}),pendingCreation:pendingCreation&&Object.freeze({...pendingCreation}),preferences,revision,currentResult,contextState,historyDetail,historyLoading,historyRefreshRequired,speechReady,speechReplyBytes:speechReady?speechSource.replyBytes:null,speechKind:speechReady?speechSource.kind:null});};
+    const stateValue=()=>{const s=snapshot(),memorySpeechReady=!speechSource?.savedMemory||(savedMemoryAvailable&&savedMemorySpeechAvailable),readerReady=!!savedMemoryReaderSource&&savedMemoryReaderAvailable&&savedMemoryAvailable&&savedMemoryReaderSource.thread_id===activeThread?.thread_id&&savedMemoryReaderSource.revision===revision&&savedMemoryReaderSource.result===currentResult&&savedMemoryReaderSource.account===s.account&&savedMemoryReaderSource.library===s.library&&savedMemoryReaderSource.generation===s.generation&&!pendingTurn&&!pendingCreation&&!s.locked&&revokedStamp!==stamp(s),freshMemorySource=!!savedMemoryReaderSource&&savedMemoryReaderSource.result===currentResult&&savedMemoryReaderSource.thread_id===activeThread?.thread_id&&savedMemoryReaderSource.revision===revision&&activeThread?.revision===revision&&savedMemoryReaderSource.account===s.account&&savedMemoryReaderSource.library===s.library&&savedMemoryReaderSource.generation===s.generation&&currentResult?.kind==='memory_cards'&&currentResult.memory_cards.length>0&&!pendingTurn&&!pendingCreation&&!s.locked&&revokedStamp!==stamp(s),followupReady=freshMemorySource&&savedMemoryFollowupAvailable&&savedMemoryAvailable,savedMemoryReadingReady=freshMemorySource&&savedMemoryReadingAvailable&&savedMemoryAvailable,savedMemorySegmentReadingReady=freshMemorySource&&savedMemorySegmentReadingAvailable&&savedMemoryAvailable&&savedMemorySpeechAvailable&&capabilities?.available===true&&capabilities?.server_owned_turns===true&&capabilities?.reply_speech===true,savedMemoryActionReady=freshMemorySource&&savedMemoryActionsAvailable&&savedMemoryAvailable,speechReady=!!speechSource&&speechSource.kind!=='open'&&capabilities?.reply_speech===true&&memorySpeechReady&&speechSource.thread_id===activeThread?.thread_id&&speechSource.revision===revision&&speechSource.account===s.account&&speechSource.library===s.library&&speechSource.generation===s.generation&&!pendingTurn&&!pendingCreation&&!scenePageActive&&!scenePageLoading&&!resultPageActive&&!resultPageLoading&&!s.locked&&revokedStamp!==stamp(s),storySelectionReady=storySelectionEligible(s);return Object.freeze({closed,locked:s.locked||revokedStamp===stamp(s),account:s.account,library:s.library,capabilities,agentAvailable,savedMemoryAvailable,savedMemorySpeechAvailable,savedMemoryReaderAvailable,savedMemoryFollowupAvailable,savedMemoryReadingAvailable,savedMemorySegmentReadingAvailable,savedMemorySegmentReadingReady,savedMemoryActionsAvailable,savedMemoryActionReady,savedMemoryFollowupReady:followupReady,savedMemoryReaderReady:readerReady,savedMemoryReadingReady,openingMemoryCard,openingMemorySpeechOrdinal,segmentMemorySpeechOrdinal,segmentMemorySpeechIndex,threads:Object.freeze(threads.slice()),threadPage:threadPageStarts.length,hasOlderThreads,filteringThreads:threadQuery!==null,activeThread,threadFull:fullThreads.has(activeThread),resultReturnFailed:failedResultReturns.has(activeThread),draft,sceneDraft,sceneRewordRequired,sceneAvailable,sceneReady:sceneReady(),scenePageAvailable,scenePageActive,scenePageResult,scenePageLoading,resultPageAvailable,resultPageActive,resultPageResult,resultPageLoading,sceneRequestId,storySelection:Object.freeze(storySelection.map(entry=>entry.item)),storySelectionReady,storySelectionBusy,pendingTurn:pendingTurn&&Object.freeze({...pendingTurn}),pendingCreation:pendingCreation&&Object.freeze({...pendingCreation}),preferences,revision,currentResult,contextState,historyDetail,historyLoading,historyRefreshRequired,speechReady,speechReplyBytes:speechReady?speechSource.replyBytes:null,speechKind:speechReady?speechSource.kind:null});};
     const sceneReady=()=>sceneAvailable&&!scenePageActive&&!scenePageLoading&&!resultPageActive&&!resultPageLoading&&!sceneRewordRequired&&capabilities?.available===true&&capabilities?.server_owned_turns===true&&activeThread?.revision===revision&&contextState==='ready'&&currentResult?.kind==='results'&&[2,3,4].includes(currentResult.version)&&!!currentResult.context&&!Object.hasOwn(currentResult.filters,'descriptive')&&(!currentResult.filters.media||canonical(currentResult.filters.media)==='["image"]')&&!pendingTurn&&!pendingCreation&&!snapshot().locked&&!closed;
     const resultContextState=value=>value?.context?'ready':'requires_search';
     const negotiatedSearchVersion=()=>capabilities?.search?.version===3?3:capabilities?.search?.version===2?2:1;
@@ -608,7 +636,28 @@
     function sync(){const s=snapshot(),key=stamp(s);if(key!==scopeStamp){scopeStamp=key;revokedStamp=null;clearScopeData();publish();}return s;}
     const assertCurrent=(base,token)=>{if(closed)fail('closed');const now=snapshot();if(stamp(now)!==scopeStamp)sync();if(stamp(now)!==stamp(base)||token!==instance||base.locked||!base.account||!base.library||revokedStamp===stamp(now))fail('scope_changed');};
     function revoke(base){revokedStamp=stamp(base);writeStoryResume(null);clearScopeData();publish();}
-    async function call(path,method,body,base,token,extra={}) {assertCurrent(base,token);const c=new AbortController(),upstream=extra.signal,abort=()=>c.abort(),{maxJsonBytes,...requestOptions}=extra;if(upstream?.aborted)c.abort();else upstream?.addEventListener('abort',abort,{once:true});controllers.add(c);try{const raw=await request(path,{...requestOptions,method,body,signal:c.signal});assertCurrent(base,token);return safeJson(raw,maxJsonBytes??262144);}catch(e){const safe=safeFailure(e);if(safe.status===401||safe.status===403)revoke(base);throw safe;}finally{upstream?.removeEventListener('abort',abort);controllers.delete(c);}}
+    async function call(path,method,body,base,token,extra={}){
+      assertCurrent(base,token);
+      const c=new AbortController(),upstream=extra.signal,abort=()=>c.abort(),{maxJsonBytes,...requestOptions}=extra;
+      if(upstream?.aborted)c.abort();else upstream?.addEventListener('abort',abort,{once:true});
+      controllers.add(c);
+      try{
+        const raw=await request(path,{...requestOptions,method,body,signal:c.signal});
+        assertCurrent(base,token);
+        return safeJson(raw,maxJsonBytes??262144);
+      }catch(e){
+        const safe=safeFailure(e);
+        if(safe.status===401||safe.status===403){
+          // Aborting an old read can race with a denial already in flight.
+          assertCurrent(base,token);
+          revoke(base);
+        }
+        throw safe;
+      }finally{
+        upstream?.removeEventListener('abort',abort);
+        controllers.delete(c);
+      }
+    }
     // Optional feature routes on older APIs can return a boundary 403. Keep that
     // denial local until the base workspace capability route is rechecked.
     async function callOptionalCapability(path,base,token,extraHeaders){assertCurrent(base,token);const c=new AbortController();controllers.add(c);try{const raw=await request(path,{method:'GET',signal:c.signal,...(extraHeaders?{extraHeaders}:{})});assertCurrent(base,token);return safeJson(raw);}catch(e){const safe=safeFailure(e);if(safe.status===401){assertCurrent(base,token);revoke(base);}throw safe;}finally{controllers.delete(c);}}
@@ -627,7 +676,11 @@
         catch(olderError){if(olderError.status!==400||olderError.code!=='search_version_unsupported')throw olderError;if(nonce!==capabilitiesProbeNonce){assertCurrent(t.base,t.token);fail('conflict');}raw=await call(path,'GET',undefined,t.base,t.token,options());}}
       assertCurrent(t.base,t.token);if(nonce!==capabilitiesProbeNonce)fail('conflict');
       const v=validateCapabilities(raw);capabilities=v;
-      if(!v.available||!v.server_owned_turns){writeStoryResume(null);invalidateStorySelection();resultPageProbeNonce++;resultPageAvailable=false;clearResultPage();agentProbeNonce++;agentAvailable=false;savedMemoryProbeNonce++;savedMemorySpeechProbeNonce++;savedMemoryReaderProbeNonce++;savedMemoryFollowupProbeNonce++;savedMemoryReadingProbeNonce++;savedMemorySegmentReadingProbeNonce++;savedMemoryActionsProbeNonce++;savedMemoryAvailable=false;savedMemorySpeechAvailable=false;savedMemoryReaderAvailable=false;savedMemoryFollowupAvailable=false;savedMemoryReadingAvailable=false;savedMemorySegmentReadingAvailable=false;savedMemoryActionsAvailable=false;savedMemoryReaderSource=null;openingMemorySpeechOrdinal=null;openingMemorySpeechEntry=null;resetMemorySegmentSpeech();clearMemorySpeechSource();abortSpeechCalls(source=>source?.savedMemoryOpening===true);}else if(v.reply_speech!==true){savedMemorySpeechProbeNonce++;savedMemoryReadingProbeNonce++;savedMemorySegmentReadingProbeNonce++;savedMemorySpeechAvailable=false;savedMemoryReadingAvailable=false;savedMemorySegmentReadingAvailable=false;openingMemorySpeechOrdinal=null;openingMemorySpeechEntry=null;resetMemorySegmentSpeech();clearMemorySpeechSource();abortSpeechCalls(source=>source?.savedMemoryOpening===true);}publish();return v;
+      if(!v.available||!v.server_owned_turns){
+        writeStoryResume(null);invalidateStorySelection();
+        scenePageProbeNonce++;scenePageAvailable=false;clearScenePage();
+        resultPageProbeNonce++;resultPageAvailable=false;clearResultPage();
+        agentProbeNonce++;agentAvailable=false;savedMemoryProbeNonce++;savedMemorySpeechProbeNonce++;savedMemoryReaderProbeNonce++;savedMemoryFollowupProbeNonce++;savedMemoryReadingProbeNonce++;savedMemorySegmentReadingProbeNonce++;savedMemoryActionsProbeNonce++;savedMemoryAvailable=false;savedMemorySpeechAvailable=false;savedMemoryReaderAvailable=false;savedMemoryFollowupAvailable=false;savedMemoryReadingAvailable=false;savedMemorySegmentReadingAvailable=false;savedMemoryActionsAvailable=false;savedMemoryReaderSource=null;openingMemorySpeechOrdinal=null;openingMemorySpeechEntry=null;resetMemorySegmentSpeech();clearMemorySpeechSource();abortSpeechCalls(source=>source?.savedMemoryOpening===true);}else if(v.reply_speech!==true){savedMemorySpeechProbeNonce++;savedMemoryReadingProbeNonce++;savedMemorySegmentReadingProbeNonce++;savedMemorySpeechAvailable=false;savedMemoryReadingAvailable=false;savedMemorySegmentReadingAvailable=false;openingMemorySpeechOrdinal=null;openingMemorySpeechEntry=null;resetMemorySegmentSpeech();clearMemorySpeechSource();abortSpeechCalls(source=>source?.savedMemoryOpening===true);}publish();return v;
     }
     async function agentCapabilitiesRead(){
       const t=begin(),nonce=++agentProbeNonce;agentAvailable=false;publish();
@@ -751,8 +804,14 @@
         throw safeFailure(error);
       }
     }
-    async function returnResults(){
-      if(!resultPageActive||!storyResultSource||resultPageLoading||storySelectionBusy||scenePageActive||speechControllers.size||openingMemoryCard||openingMemorySpeechOrdinal!==null)fail('conflict');
+    async function returnResults({preview=null}={}){
+      // Check a numbered preview against the saved first page without
+      // replacing its cards, creating a new turn or discarding ordered picks.
+      if(preview!==null){
+        if(resultPageActive||!resultPageAvailable||currentResult!==preview||preview.version===4||
+           !storySelectionEligible())fail('conflict');
+      }else if(!resultPageActive)fail('conflict');
+      if(!storyResultSource||resultPageLoading||storySelectionBusy||scenePageActive||speechControllers.size||openingMemoryCard||openingMemorySpeechOrdinal!==null)fail('conflict');
       const t=begin(),source=storyResultSource,savedResult=currentResult,savedSelection=storySelection.slice(),selectionTicket=storySelectionNonce,scopeInstance=t.token,ticket=++readGeneration;
       resultPageLoading=true;resultPageResult=null;publish();
       try{
@@ -763,12 +822,22 @@
         assertCurrent(t.base,t.token);if(ticket!==readGeneration||instance!==scopeInstance||fresh.revision!==source.revision||storyResultSource!==source||currentResult!==savedResult||selectionTicket!==storySelectionNonce)fail('context_changed');
         const freshById=new Map(fresh.result.items.map(item=>[item.id,item]));
         for(const entry of savedSelection)if(entry.page===1&&(!freshById.has(entry.item.id)||freshById.get(entry.item.id).kind!==entry.item.kind))fail('context_changed');
+        if(preview!==null){
+          if(fresh.result.items.length!==preview.items.length||fresh.result.items.some(
+            (item,i)=>item.id!==preview.items[i].id||item.kind!==preview.items[i].kind))fail('context_changed');
+          return Object.freeze({current_result:preview});
+        }
         currentResult=fresh.result;contextState=resultContextState(currentResult);
         const nextSource=bindStoryResult(t,source.thread_id,source.request_id,source.revision,currentResult);
         if(nextSource){storySelection=savedSelection.map(entry=>({...entry,source:nextSource}));storySelectionNonce++;rememberStorySelection();}
         clearResultPage();publish();return Object.freeze({current_result:currentResult});
       }catch(error){
-        if(ticket===readGeneration&&storyResultSource===source){invalidateStorySelection();currentResult=null;contextState='requires_search';clearResultPage();publish();}
+        if(ticket===readGeneration&&storyResultSource===source){
+          // A short follow-up would lose its original filters if submitted
+          // again after this failed check. Leave its text for the user.
+          if(activeThread)failedResultReturns.add(activeThread);
+          invalidateStorySelection();currentResult=null;contextState='requires_search';clearResultPage();publish();
+        }
         throw safeFailure(error);
       }finally{if(ticket===readGeneration&&resultPageLoading){resultPageLoading=false;publish();}}
     }
@@ -1002,6 +1071,10 @@
         }catch(e){const safe=safeFailure(e);if(safe.status===409||safe.status===404){
           assertCurrent(t.base,t.token);if(ticket!==readGeneration)fail('scope_changed');
           latest=null;currentResult=null;contextState='requires_search';
+          // Only the current detail's failed result read carries this
+          // notice. A conflict submitting a turn still needs recovery.
+          if(safe.status===409&&!reloadBase)
+            historyDetail=Object.freeze({...historyDetail,result_changed:true});
         }else throw safe;}}
       if(reloadBase&&!reopenedTurn){const confirm=validateThreadDetail(await call(`${threadPath(id)}?${new URLSearchParams({library_id:t.base.library})}`,'GET',undefined,t.base,t.token,detailHeaders),t.base.library,id,sceneProjection,true);assertCurrent(t.base,t.token);if(ticket!==readGeneration)fail('scope_changed');if(confirm.thread.revision!==reloadBase.revision||confirm.latest_request_id!==detail.latest_request_id||confirm.pending_turn||canonical(confirm.scene_reword??null)!==canonical(detail.scene_reword??null)||activeThread?.thread_id!==reloadBase.threadId||revision!==reloadBase.revision){currentResult=null;contextState='requires_search';publish();fail('conflict');}}
       assertCurrent(t.base,t.token);if(ticket!==readGeneration)fail('scope_changed');activeThread=latest?.status==='completed'?Object.freeze({...detail.thread,revision:latest.revision}):detail.thread;revision=latest?.status==='completed'?latest.revision:detail.thread.revision;if(reloadBase){currentResult=guardedResult;if(guardedResult)contextState=resultContextState(guardedResult);}
@@ -1056,7 +1129,7 @@
         activeThread=Object.freeze({...activeThread,revision:env.revision});revision=env.revision;
         if(submitted.mode==='scene'||env.result.version===4){
           if(sceneDraft===sentText)sceneDraft='';
-        }else if(submitted.mode!=='reopened'&&draft===sentText)draft='';
+        }else if(submitted.mode!=='reopened'&&!submitted.preserveDraft&&draft===sentText)draft='';
         currentResult=env.result;contextState=resultContextState(env.result);
         sceneRequestId=env.result.version===4?rid:null;
         bindStoryResult(t,id,rid,env.revision,env.result);
@@ -1155,8 +1228,23 @@
     }
     async function getRequest(id,rid,{_ticket,hydrate=true,searchVersion=negotiatedSearchVersion()}={}){const t=_ticket||begin();const path=`${threadPath(id)}/requests/${encodeURIComponent(rid)}?${new URLSearchParams({library_id:t.base.library})}`;const options=searchVersion>=2?{extraHeaders:{'X-PhotoHouse-Search-Version':String(searchVersion)}}:{};const env=validateEnvelope(await call(path,'GET',undefined,t.base,t.token,options),id,rid,t.base.library,'GET',false,false,searchVersion);
       if(env.status==='completed'&&hydrate){const hydrated=await hydrateResult(env.result,t,{readTicket:t.readTicket,threadId:id,revision:env.revision});return Object.freeze({...env,result:hydrated});}return env;}
+    function handleFullThread(error,ticket,sent){
+      if(error.code!=='assistant_thread_full'||error.status!==429)return;
+      assertCurrent(ticket.base,ticket.token);
+      if(pendingTurn?.request_id===sent.request_id&&activeThread?.thread_id===sent.thread_id&&
+         revision===sent.expected_revision){
+        // Admission refused before a receipt could exist. Keep the current
+        // result and composer available until an explicit conversation change.
+        fullThreads.add(activeThread);
+        pendingTurn=null;
+        publish();
+      }
+      throw error;
+    }
     async function sendScene(text=sceneDraft){
-      const t=begin();if(scenePageActive||resultPageActive||!sceneReady()||!validSceneQuery(text))fail('invalid_input');storyDirectionInput=null;writeStoryResume(null);invalidateStorySelection();clearResultPage();sceneRewordRequired=false;clearScenePage();sceneRankingDigest=null;
+      const t=begin();if(fullThreads.has(activeThread))throw new PrivateAssistantError('assistant_thread_full',429);
+      if(failedResultReturns.has(activeThread))fail('context_changed');
+      if(scenePageActive||resultPageActive||!sceneReady()||!validSceneQuery(text))fail('invalid_input');storyDirectionInput=null;writeStoryResume(null);invalidateStorySelection();clearResultPage();sceneRewordRequired=false;clearScenePage();sceneRankingDigest=null;
       const rid=typeof newUUID==='function'?newUUID():null;if(!uuid(rid))fail('invalid_input');
       clearSpeechSource();savedMemoryReaderSource=null;openingMemoryCard=false;readGeneration++;abortHydrations();invalidateHistory();
       const scopeAtSend=currentResult.version===4?currentResult.context.scene.scope:currentResult.context;
@@ -1166,22 +1254,37 @@
         if(v.status==='completed'){if(v.revision!==sent.expected_revision+1||v.result.context.scene.query!==text||canonical(v.result.context.scene.scope)!==canonical(scopeAtSend))fail('invalid_response');const result=await hydrateResult(v.result,t,{threadId:sent.thread_id,revision:v.revision});assertCurrent(t.base,t.token);activeThread=Object.freeze({...activeThread,revision:v.revision});revision=v.revision;pendingTurn=null;currentResult=result;sceneRequestId=rid;contextState=resultContextState(result);bindStoryResult(t,sent.thread_id,rid,v.revision,result);storyDirectionInput={text,account:t.base.account,library:t.base.library,generation:t.base.generation,thread_id:sent.thread_id,request_id:rid,revision:v.revision};if(sceneDraft===text)sceneDraft='';publish();return Object.freeze({...v,result});}
         if(v.status==='failed'||v.status==='interrupted'){if(v.status==='failed'&&v.error==='scene_query_unsupported'&&v.revision!==sent.expected_revision)fail('invalid_response');pendingTurn=null;currentResult=null;contextState='requires_search';sceneRewordRequired=v.status==='failed'&&v.error==='scene_query_unsupported';publish();return v;}
         pendingTurn={...sent,status:'uncertain'};publish();return v;
-      }catch(error){const safe=safeFailure(error);if(safe.code==='scope_changed'||safe.code==='closed'||safe.status===401||safe.status===403)throw safe;if(safe.status===400||safe.status===409){pendingTurn=null;currentResult=null;contextState='requires_search';invalidateStorySelection();if(safe.code==='search_version_unsupported'){sceneProbeNonce++;sceneAvailable=false;}invalidateHistory();publish();throw safe;}pendingTurn={...sent,status:'uncertain'};currentResult=null;contextState='requires_search';invalidateStorySelection();publish();throw safe;}
+      }catch(error){const safe=safeFailure(error);if(safe.code==='scope_changed'||safe.code==='closed'||safe.status===401||safe.status===403)throw safe;
+        handleFullThread(safe,t,sent);
+        if(safe.status===400||safe.status===409){pendingTurn=null;currentResult=null;contextState='requires_search';invalidateStorySelection();if(safe.code==='search_version_unsupported'){sceneProbeNonce++;sceneAvailable=false;}invalidateHistory();publish();throw safe;}pendingTurn={...sent,status:'uncertain'};currentResult=null;contextState='requires_search';invalidateStorySelection();publish();throw safe;}
     }
-    async function send(text=draft,options={}){const optionKeys=isObject(options)?Reflect.ownKeys(options):[];if(!isObject(options)||optionKeys.some(key=>key!=='agent'&&key!=='parentRequestId')||Object.hasOwn(options,'agent')&&typeof options.agent!=='boolean')fail('invalid_input');const agentRequested=Object.hasOwn(options,'agent')&&options.agent===true,parentRequestId=Object.hasOwn(options,'parentRequestId')?options.parentRequestId:null;if(parentRequestId!==null&&!uuid(parentRequestId))fail('invalid_input');const t=begin();if(agentRequested&&(!agentAvailable||capabilities?.available!==true||capabilities?.server_owned_turns!==true))fail('unavailable');if(scenePageActive||resultPageActive||resultPageLoading)fail('conflict');if(!activeThread||activeThread.library_id!==t.base.library)fail('invalid_input');if(typeof text!=='string'||!text.trim()||byteLength(text)>1024)fail('invalid_input');if(pendingTurn)fail('conflict');sceneRewordRequired=false;const rid=typeof newUUID==='function'?newUUID():null;if(!uuid(rid)||rid===parentRequestId)fail('invalid_input');const searchVersion=agentRequested?2:negotiatedSearchVersion();const memoryOptIn=!agentRequested&&savedMemoryAvailable===true&&capabilities?.available===true&&capabilities?.server_owned_turns===true,memoryProbeNonce=savedMemoryProbeNonce,memorySpeechProbeNonce=savedMemorySpeechProbeNonce,memorySpeechAllowedAtSend=memoryOptIn&&savedMemorySpeechAvailable&&capabilities?.reply_speech===true;
+    async function send(text=draft,options={}){
+      const optionKeys=isObject(options)?Reflect.ownKeys(options):[];
+      if(!isObject(options)||optionKeys.some(key=>!['agent','parentRequestId','preserveDraft'].includes(key))||
+         ['agent','preserveDraft'].some(key=>Object.hasOwn(options,key)&&typeof options[key]!=='boolean'))fail('invalid_input');
+      const agentRequested=Object.hasOwn(options,'agent')&&options.agent===true;
+      const parentRequestId=Object.hasOwn(options,'parentRequestId')?options.parentRequestId:null;
+      if(parentRequestId!==null&&!uuid(parentRequestId))fail('invalid_input');
+      // Local UI ownership only. A spoken turn can equal the typed draft
+      // verbatim, so comparing text alone cannot decide who may clear it.
+      const preserveDraft=Object.hasOwn(options,'preserveDraft')&&options.preserveDraft;
+      const t=begin();if(fullThreads.has(activeThread))throw new PrivateAssistantError('assistant_thread_full',429);
+      if(failedResultReturns.has(activeThread))fail('context_changed');
+      if(agentRequested&&(!agentAvailable||capabilities?.available!==true||capabilities?.server_owned_turns!==true))fail('unavailable');if(scenePageActive||resultPageActive||resultPageLoading)fail('conflict');if(!activeThread||activeThread.library_id!==t.base.library)fail('invalid_input');if(typeof text!=='string'||!text.trim()||byteLength(text)>1024)fail('invalid_input');if(pendingTurn)fail('conflict');sceneRewordRequired=false;const rid=typeof newUUID==='function'?newUUID():null;if(!uuid(rid)||rid===parentRequestId)fail('invalid_input');const searchVersion=agentRequested?2:negotiatedSearchVersion();const memoryOptIn=!agentRequested&&savedMemoryAvailable===true&&capabilities?.available===true&&capabilities?.server_owned_turns===true,memoryProbeNonce=savedMemoryProbeNonce,memorySpeechProbeNonce=savedMemorySpeechProbeNonce,memorySpeechAllowedAtSend=memoryOptIn&&savedMemorySpeechAvailable&&capabilities?.reply_speech===true;
       // Capture the current fresh display cohort before the send clears the result
       // and reader source. This anchor is independent of reply speech and survives
       // the voice End action until an explicit new turn or history/scope change.
       const source=savedMemoryReaderSource,memoryParentReady=stateValue().savedMemoryFollowupReady||stateValue().savedMemoryActionReady;
       const memoryParent=memoryParentReady&&memoryOptIn&&(savedMemoryFollowupAvailable||savedMemoryActionsAvailable)&&source&&source.result===currentResult&&source.thread_id===activeThread.thread_id&&activeThread.revision===revision&&source.revision===revision&&source.account===t.base.account&&source.library===t.base.library&&source.generation===t.base.generation&&CANONICAL_MEMORY_UUID.test(source.request_id)&&safeInt(source.revision)?{request_id:source.request_id,revision:source.revision}:null;
-      // Preserve picks for the numbered questions drafted by the match button
+      // Preserve picks for a question about a match or the count
       // only if the completed turn confirms the same authorized result.
       const beforeExplanation=!agentRequested&&[2,3].includes(searchVersion)&&currentResult?.version===searchVersion&&
-        NUMBERED_MATCH_QUESTION.test(text.trim())&&storySelection.length>0&&storySelectionEligible(t.base)
+        (NUMBERED_MATCH_QUESTION.test(text.trim())||isResultCountQuestion(text))&&
+        storySelection.length>0&&storySelectionEligible(t.base)
         ?{result:currentResult,picks:storySelection.slice(),direction:storyDirectionCandidate()?.text??null}:null;
       storyDirectionInput=null;writeStoryResume(null);invalidateStorySelection();sceneRequestId=null;sceneRankingDigest=null;clearScenePage();clearResultPage();clearSpeechSource();savedMemoryReaderSource=null;openingMemoryCard=false;readGeneration++;abortHydrations();invalidateHistory();
       const selectionNonceAtSend=storySelectionNonce;
-      const sent={thread_id:activeThread.thread_id,request_id:rid,expected_revision:revision,text,search_version:searchVersion,...(agentRequested?{agent:true}:{})};
+      const sent={thread_id:activeThread.thread_id,request_id:rid,expected_revision:revision,text,search_version:searchVersion,...(agentRequested?{agent:true}:{}),...(preserveDraft?{preserveDraft:true}:{})};
       pendingTurn={...sent,status:'sending'};publish();
       const memoryActionsOptIn=memoryOptIn&&savedMemoryActionsAvailable===true,memoryActionsProbeNonce=savedMemoryActionsProbeNonce;
       try{const body={library_id:t.base.library,request_id:rid,expected_revision:sent.expected_revision,text};if(agentRequested)body.accepts=['agent_media_search_v1'];else if(memoryOptIn)body.accepts=memoryActionsOptIn?['saved_memory_cards_v1','saved_memory_actions_v1']:['saved_memory_cards_v1'];if(memoryParent&&memoryOptIn&&(savedMemoryFollowupAvailable||savedMemoryActionsAvailable))body.memory_parent=memoryParent;
@@ -1211,7 +1314,7 @@
           }
           storyDirectionInput=direction===null?null:{text:direction,account:t.base.account,library:t.base.library,
             generation:t.base.generation,thread_id:sent.thread_id,request_id:rid,revision:v.revision};
-          if(draft===text)draft='';
+          if(!preserveDraft&&draft===text)draft='';
           if(!v.recovered&&memoryResult)savedMemoryReaderSource={thread_id:sent.thread_id,request_id:rid,revision:v.revision,account:t.base.account,library:t.base.library,generation:t.base.generation,result};
           if(!v.recovered&&memoryResult&&memorySpeechAllowedAtSend&&memorySpeechProbeNonce===savedMemorySpeechProbeNonce&&savedMemoryAvailable&&savedMemorySpeechAvailable&&capabilities?.reply_speech===true)speechSource={thread_id:sent.thread_id,request_id:rid,revision:v.revision,account:t.base.account,library:t.base.library,generation:t.base.generation,replyBytes:byteLength(result.reply),kind:result.kind,savedMemory:true,search_version:1};
           else if(!v.recovered&&!memoryResult)speechSource={thread_id:sent.thread_id,request_id:rid,revision:v.revision,account:t.base.account,library:t.base.library,generation:t.base.generation,replyBytes:byteLength(result.reply),kind:result.kind,search_version:result.version>=2?result.version:1};
@@ -1219,7 +1322,9 @@
         }
         if(v.status==='failed'||v.status==='interrupted'){if(!draft)draft=text;pendingTurn=null;contextState='requires_search';invalidateStorySelection();publish();return v;}
         pendingTurn={...sent,status:'uncertain'};publish();return v;
-      }catch(e){const safe=safeFailure(e);if(safe.code==='scope_changed'||safe.code==='closed'||safe.status===401||safe.status===403)throw safe;if(safe.status===409){pendingTurn={...sent,status:'uncertain'};currentResult=null;contextState='requires_search';invalidateStorySelection();invalidateHistory();publish();throw safe;}pendingTurn={...sent,status:'uncertain'};invalidateStorySelection();publish();throw safe;}}
+      }catch(e){const safe=safeFailure(e);if(safe.code==='scope_changed'||safe.code==='closed'||safe.status===401||safe.status===403)throw safe;
+        handleFullThread(safe,t,sent);
+        if(safe.status===409){pendingTurn={...sent,status:'uncertain'};currentResult=null;contextState='requires_search';invalidateStorySelection();invalidateHistory();publish();throw safe;}pendingTurn={...sent,status:'uncertain'};invalidateStorySelection();publish();throw safe;}}
     async function openMemoryCard(ordinal,validateReader){
       const t=begin(),source=savedMemoryReaderSource,ready=stateValue();
       if(!Number.isSafeInteger(ordinal)||ordinal<0||typeof validateReader!=='function'||openingMemoryCard||!ready.savedMemoryReaderReady||!source||source.result!==currentResult||!Array.isArray(source.result.memory_cards)||ordinal>=source.result.memory_cards.length)fail('invalid_input');
@@ -1350,5 +1455,5 @@
     function close(){if(closed)return;closed=true;resetThreadPages();invalidateStorySelection();sceneProbeNonce++;scenePageProbeNonce++;resultPageProbeNonce++;sceneAvailable=false;scenePageAvailable=false;resultPageAvailable=false;agentProbeNonce++;agentAvailable=false;sceneRequestId=null;sceneRankingDigest=null;clearScenePage();clearResultPage();sceneDraft='';sceneRewordRequired=false;instance++;for(const c of controllers)c.abort();controllers.clear();abortHydrations();readGeneration++;savedMemoryProbeNonce++;savedMemorySpeechProbeNonce++;savedMemoryReaderProbeNonce++;savedMemoryFollowupProbeNonce++;savedMemoryReadingProbeNonce++;savedMemorySegmentReadingProbeNonce++;savedMemoryActionsProbeNonce++;savedMemoryAvailable=false;savedMemorySpeechAvailable=false;savedMemoryReaderAvailable=false;savedMemoryFollowupAvailable=false;savedMemoryReadingAvailable=false;savedMemorySegmentReadingAvailable=false;savedMemoryActionsAvailable=false;savedMemoryReaderSource=null;openingMemoryCard=false;openingMemorySpeechOrdinal=null;openingMemorySpeechEntry=null;resetMemorySegmentSpeech();clearHistory();clearSpeechSource();capabilities=null;threads=[];activeThread=null;draft='';pendingTurn=null;pendingCreation=null;preferences=null;revision=0;currentResult=null;contextState='unavailable';storyDirectionInput=null;publish();}
     return Object.freeze({state,setDraft,setSceneDraft,sendScene,sceneCapabilities:sceneCapabilitiesRead,scenePageCapabilities:scenePageCapabilitiesRead,scenePage:scenePageRead,returnSceneResults,resultPageCapabilities:resultPageCapabilitiesRead,resultPage:resultPageRead,returnResults,capabilities:capabilitiesRead,agentCapabilities:agentCapabilitiesRead,savedMemoryCapabilities:savedMemoryCapabilitiesRead,savedMemoryActionsCapabilities:savedMemoryActionsCapabilitiesRead,savedMemorySpeechCapabilities:savedMemorySpeechCapabilitiesRead,savedMemoryReaderCapabilities:savedMemoryReaderCapabilitiesRead,savedMemoryFollowupCapabilities:savedMemoryFollowupCapabilitiesRead,savedMemoryReadingCapabilities:savedMemoryReadingCapabilitiesRead,savedMemorySegmentReadingCapabilities:savedMemorySegmentReadingCapabilitiesRead,toggleStoryItem,moveStoryItem,clearStorySelection,prepareStorySelection,storyDirectionCandidate,openMemoryCard,list,create,reconcileCreation,read,older,send,speakReply,speakMemoryOpening,speakMemorySegment,discardSpeechSource,recover,discardPendingReply,abandonPending,delete:deleteThread,readPreferences,updatePreferences,resetPreferences,close});
   }
-  return Object.freeze({createController,PrivateAssistantError,validateThread,validateExchange,validateCapabilities,validateSavedMemoryFollowupCapabilities,validateSavedMemoryActionCapabilities,validateHistoryPage,validatePrefs,validateEnvelope,validateResult,validateSceneCapabilities,safeJson,uuid,validUtc});
+  return Object.freeze({createController,PrivateAssistantError,validateThread,validateExchange,validateCapabilities,validateSavedMemoryFollowupCapabilities,validateSavedMemoryActionCapabilities,validateHistoryPage,validatePrefs,validateEnvelope,validateResult,validateSceneCapabilities,safeJson,uuid,validUtc,isResultCountQuestion});
 });

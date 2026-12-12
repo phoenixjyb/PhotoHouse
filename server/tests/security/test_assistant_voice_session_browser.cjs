@@ -9,7 +9,7 @@ const root=path.resolve(__dirname,'../..');
 const artifacts=process.env.PH_BROWSER_ARTIFACTS||fs.mkdtempSync(path.join(os.tmpdir(),'photohouse-assistant-voice-'));
 fs.mkdirSync(artifacts,{recursive:true,mode:0o700});fs.chmodSync(artifacts,0o700);console.log('ARTIFACTS_DIR '+artifacts);
 const bridge=spawn(process.env.PH_BROWSER_PYTHON||path.join(root,'.venv/bin/python'),[path.join(__dirname,'assistant_pending_recovery_browser_bridge.py'),'--private-workspace'],{cwd:root,stdio:['pipe','pipe','pipe']});
-let latestLegacyResult=null,pagedFixture=null;
+let latestLegacyResult=null,pagedFixture=null,pageReturnGate=null,pageForwardGate=null,pagedTotal=21,createResponseGate=null;
 let serial=0,readyResolve,readyReject,nextTurn=0,turnMode=null,privateReplyMode='results',privateSpeechGate=null,playbackTrackingEnabled=false,asrErrorCode=null,loggedPhone=null,restoreSessionGate=null,nextAsrGate=null,nextAsrText=null;const pendingRpc=new Map(),requests=[],transcriptionRequests=[],privateSpeechRequests=[],playbackRequests=[],privateTurnVersions=[],errors=[],origins=[],gates=new Set(),receiptReplies=new Map();
 const ready=new Promise((resolve,reject)=>{readyResolve=resolve;readyReject=reject;});bridge.stderr.on('data',chunk=>process.stderr.write(chunk));
 createInterface({input:bridge.stdout}).on('line',line=>{const value=JSON.parse(line);if(value.ready){readyResolve();return;}const call=pendingRpc.get(value.id);if(call){pendingRpc.delete(value.id);call.resolve(value);}});
@@ -22,17 +22,7 @@ let browser,context,page;
 (async()=>{
   await ready;browser=await chromium.launch({headless:true,...(process.env.PH_BROWSER_EXECUTABLE?{executablePath:process.env.PH_BROWSER_EXECUTABLE}:{}) ,args:['--disable-background-networking','--disable-component-update','--no-first-run','--host-resolver-rules=MAP * ~NOTFOUND']});
   context=await browser.newContext({viewport:{width:1280,height:900},serviceWorkers:'block'});
-  await context.addInitScript(()=>{
-    window.__phHoldMicrophone=false;window.__phResolveMicrophone=null;window.__phGetUserMediaCalls=0;window.__phTracksStopped=0;window.__phAudioProcessors=[];window.__phVoicePlayers=[];
-    const media=navigator.mediaDevices||{};try{Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:media});}catch{}
-    Object.defineProperty(media,'getUserMedia',{configurable:true,value:async()=>{window.__phGetUserMediaCalls++;if(window.__phHoldMicrophone)await new Promise(resolve=>{window.__phResolveMicrophone=resolve;});return {getTracks:()=>[{stop(){window.__phTracksStopped++;}}]};}});
-    class SyntheticAudioContext{constructor(){this.sampleRate=16000;this.destination={};this.processor=null;}createMediaStreamSource(){return {connect(){},disconnect(){}};}createScriptProcessor(){const processor={onaudioprocess:null,connect(){},disconnect(){}};this.processor=processor;window.__phAudioProcessors.push(processor);return processor;}async resume(){}async close(){}}
-    Object.defineProperty(window,'AudioContext',{configurable:true,value:SyntheticAudioContext});
-    window.__phPlayFails=false;Object.defineProperty(HTMLMediaElement.prototype,'play',{configurable:true,value:function(){if(window.__phPlayFails){window.__phPlayFails=false;return Promise.reject(new Error('Synthetic autoplay blocked'));}this.__playing=true;return Promise.resolve();}});
-    Object.defineProperty(HTMLMediaElement.prototype,'paused',{configurable:true,get(){return !this.__playing;}});
-    const OriginalAudio=window.Audio;window.Audio=function(...args){const player=new OriginalAudio(...args);window.__phVoicePlayers.push(player);return player;};
-    window.__phFeed=(value,count)=>{const processor=window.__phAudioProcessors.at(-1);if(!processor?.onaudioprocess)return false;const data=new Float32Array(count);data.fill(value);processor.onaudioprocess({inputBuffer:{getChannelData:()=>data}});return true;};
-  });
+  await context.addInitScript(require('./assistant_voice_device.cjs'));
   await context.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url());if(url.origin!=='https://photohouse.test'){origins.push(url.origin);await route.abort();return;}
     const entry={method:request.method(),path:url.pathname+url.search,headers:await request.allHeaders(),body:request.postData()||''};requests.push(entry);
@@ -66,10 +56,32 @@ let browser,context,page;
       const fields=url.pathname.split('/'),body=JSON.parse(entry.body);
       assert.equal(fields[5],thread_id);
       assert.equal(fields[7],request_id);
-      assert.deepEqual(body,{version:1,library_id,expected_revision:revision,page:2});
-      await route.fulfill({status:200,json:{version:1,thread_id,request_id,revision,library_id,
-        search_version:1,binding,fingerprint,page:2,page_size:20,total:21,has_more:false,items:[item]}});
+      const pageNumber=body.page,total=pagedFixture.envelope.result.total;
+      assert(pageNumber===2||pageNumber===3&&total===42);
+      assert.deepEqual(body,{version:1,library_id,expected_revision:revision,page:pageNumber});
+      const items=total===21?[item]:Array.from({length:pageNumber===2?20:2},(_,index)=>{
+        const id=String(10000+(pageNumber-1)*20+index);
+        return {...item,id,thumbnail_url:`/assets/${id}/thumbnail?${new URLSearchParams({library:library_id})}`};
+      });
+      const held=pageForwardGate;pageForwardGate=null;
+      if(held){held.arrive();await held.released;}
+      try{await route.fulfill({status:200,json:{version:1,thread_id,request_id,revision,library_id,
+        search_version:1,binding,fingerprint,page:pageNumber,page_size:20,total,has_more:pageNumber*20<total,items}});}
+      finally{held?.finish();}
       return;
+    }
+    if(entry.method==='GET'&&url.pathname.endsWith('/current-result')&&pagedFixture){
+      const {envelope,thread_id,request_id,revision,library_id}=pagedFixture;
+      if(url.pathname===`/assistant/workspace/v1/threads/${thread_id}/requests/${request_id}/current-result`){
+        assert.equal(url.searchParams.get('library_id'),library_id);
+        assert.equal(url.searchParams.get('expected_revision'),String(revision));
+        const held=pageReturnGate;
+        pageReturnGate=null;
+        if(held){held.arrive();await held.released;}
+        try{await route.fulfill({status:200,json:{...envelope,recovered:true}});}
+        finally{held?.finish();gates.delete(held);}
+        return;
+      }
     }
     if(entry.method==='POST'&&/^\/assistant\/workspace\/v1\/threads\/[^/]+\/turns$/.test(url.pathname)){
       const body=JSON.parse(entry.body),requestId=entry.headers['x-photohouse-request-id'],mode=privateReplyMode;
@@ -78,14 +90,14 @@ let browser,context,page;
       const assetId=body.library_id==='family-b'?'201':'101';
       const paged=mode==='paged-results';
       const visibleIds=paged?Array.from({length:20},(_,index)=>String(10000+index)):[assetId];
-      const total=paged?21:1;
+      const total=paged?pagedTotal:1;
       const context=['results','clarification','unsupported','paged-results'].includes(mode)?{library_id:body.library_id,binding:'e'.repeat(64),fingerprint:'f'.repeat(64),filters:{},visible_ids:visibleIds,total}:null;
       const photo=id=>({id,kind:'image',width:640,height:480,duration_sec:null,taken_at:null,
         thumbnail_url:`/assets/${id}/thumbnail?${new URLSearchParams({library:body.library_id})}`});
       const items=context?visibleIds.map(photo):[];
       const result={version:1,kind,reply,context,filters:context?.filters??null,items,total:context?total:0,has_more:paged,effect:null};
       const envelope={version:1,thread_id:url.pathname.split('/')[5],request_id:requestId,status:'completed',revision:body.expected_revision+1,recovered:mode==='recovered',error:null,result};
-      if(paged)pagedFixture={thread_id:envelope.thread_id,request_id:requestId,revision:envelope.revision,
+      if(paged)pagedFixture={envelope,thread_id:envelope.thread_id,request_id:requestId,revision:envelope.revision,
         library_id:body.library_id,binding:context.binding,fingerprint:context.fingerprint,item:photo(assetId)};
       privateTurnVersions.push({version:result.version,searchHeader:entry.headers['x-photohouse-search-version']||null});
       try{await route.fulfill({status:200,contentType:'application/json',headers:{'cache-control':'no-store',...tracking(requestId)},body:JSON.stringify(envelope)});}catch(error){if(!/closed|handled|cancel|abort|Invalid InterceptionId/i.test(error.message))throw error;}return;
@@ -108,6 +120,9 @@ let browser,context,page;
     if(entry.method==='POST'&&url.pathname.endsWith('/outcome')){await route.fulfill({status:204,headers:{'cache-control':'no-store'},body:''});return;}
     const headers={...entry.headers};delete headers['content-length'];if(!headers['sec-fetch-site'])headers['sec-fetch-site']='same-origin';const result=await rpc({method:entry.method,path:entry.path,headers,body:(request.postDataBuffer()||Buffer.alloc(0)).toString('base64')});
     let response={...result};
+    if(createResponseGate&&entry.method==='POST'&&url.pathname==='/assistant/workspace/v1/threads'){
+      const held=createResponseGate;createResponseGate=null;held.arrive();await held.released;
+    }
     if(entry.method==='GET'&&url.pathname==='/assistant/workspace/v1/capabilities'&&response.status===200){const caps=JSON.parse(Buffer.from(response.body,'base64').toString());if(loggedPhone==='+12025550100'){caps.available=false;caps.threads=false;caps.server_owned_turns=false;caps.reply_speech=false;}else{caps.reply_speech=true;}response.body=Buffer.from(JSON.stringify(caps)).toString('base64');}
     const outputHeaders={...response.headers};delete outputHeaders['content-length'];delete outputHeaders['content-encoding'];try{await route.fulfill({status:response.status,headers:outputHeaders,body:Buffer.from(response.body,'base64')});}catch(error){if(!/closed|handled|cancel|Invalid InterceptionId/.test(error.message))throw error;}
   });
@@ -138,18 +153,74 @@ let browser,context,page;
   const spokenControlsZhCapture=path.join(artifacts,'assistant-spoken-controls-zh-phone-text150.png');await page.screenshot({path:spokenControlsZhCapture,fullPage:false});fs.chmodSync(spokenControlsZhCapture,0o600);
 
   assert.equal(await page.locator('#assistant-voice-pause').isVisible(),true);assert.equal(await page.locator('#assistant-mic').isVisible(),false,'one-shot dictation is hidden during continuous session');
+  assert.equal(await page.locator('#assistant-voice-draft').isVisible(),true,'the hidden composer advertises an unsent draft without repeating it');
+  assert.equal(await page.locator('#assistant-text').isVisible(),false,'the locked composer leaves browsing space');
+  assert.equal(await page.locator('#assistant-stop').textContent(),'说完了');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'assistant-voice-pause');
+  async function checkDock(){
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    const pinned=await page.evaluate(()=>{
+      const session=document.querySelector('#assistant-voice-session');
+      const controls=['pause','end'].map(name=>document.querySelector('#assistant-voice-'+name));
+      const tappable=controls.every(node=>{
+        const r=node.getBoundingClientRect();
+        return r.y>=0&&r.bottom<=innerHeight+1&&r.width>=44&&r.height>=44&&
+          document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===node;
+      });
+      const [pause,end]=controls.map(node=>node.getBoundingClientRect());
+      return {tappable,aligned:Math.abs(pause.y-end.y)<1,overflow:session.scrollWidth>session.clientWidth+1,
+        isBottom:Math.abs(session.getBoundingClientRect().bottom-innerHeight)<1};
+    });
+    assert.deepEqual(pinned,{tappable:true,aligned:true,overflow:false,isBottom:true});
+  }
+  await checkDock();
+  await page.evaluate(()=>window.scrollTo({top:document.body.scrollHeight,behavior:'instant'}));
+  await checkDock();
+  await page.setViewportSize({width:670,height:320});
+  await checkDock();
+  await page.screenshot({path:path.join(artifacts,'assistant-voice-dock-landscape.png')});
+  await page.setViewportSize({width:390,height:844});
+  await checkDock();
   const heldAsr=gate();let asrGate=heldAsr;await context.route('**/assistant/v1/transcribe',async route=>{const headers=route.request().headers(),id=headers['x-photohouse-request-id'],requestGate=nextAsrGate||asrGate,requestText=nextAsrText||'找最近的照片';nextAsrGate=null;nextAsrText=null;transcriptionRequests.push({id,headers});requestGate.arrive();await requestGate.released;const code=asrErrorCode;asrErrorCode=null;const statuses={speech_no_input:422,speech_busy:503,speech_timeout:504,speech_invalid_response:502,speech_unavailable:503};try{await route.fulfill(code?{status:statuses[code],contentType:'application/json',headers:{'cache-control':'no-store'},body:JSON.stringify({error:code,detail:'safe fixture detail'})}:{status:200,contentType:'application/json',headers:{'cache-control':'no-store',...tracking(id)},body:JSON.stringify({version:1,text:requestText,language:'zh'})});}catch{}requestGate.finish();gates.delete(requestGate);});
   await makeUtterance();await heldAsr.arrived;assert.equal(await calls(),1,'the session does not open a second mic during ASR');assert.equal(await page.locator('#assistant-voice-session').getAttribute('data-phase'),'transcribing');assert.equal(await page.locator('#assistant-voice-mic-state').textContent(),'麦克风关闭');
   await page.locator('#assistant-voice-pause').click();assert.equal(await page.locator('#assistant-voice-resume').isVisible(),true);heldAsr.release();await heldAsr.finished;await page.waitForTimeout(80);
   assert.equal(requests.filter(item=>item.method==='POST'&&item.path==='/assistant/v1/turns').length,0,'pause invalidates the delayed ASR result');assert.equal(await calls(),1,'paused stale ASR cannot reopen the microphone');
   await page.locator('#assistant-voice-resume').click();await waitFor(()=>window.__phGetUserMediaCalls===2,'resume reopens microphone in same scope');const pendingTurnGate=gate();turnMode={gate:pendingTurnGate};await makeUtterance();await pendingTurnGate.arrived;
   const pendingVoiceEntry=page.locator('.assistant-turn-trail-entry--pending');
+  const stripJump=page.locator('#assistant-show-thumbnails');
+  assert.equal(await stripJump.isHidden(),true,'there is no previous strip to reveal during a pending turn');
+  async function revealCurrentStrip(label){
+    await stripJump.waitFor({state:'visible',timeout:4000});
+    assert.equal(await stripJump.textContent(),label);
+    const before={mic:await calls(),posts:requests.filter(entry=>entry.method==='POST'&&entry.path.endsWith('/turns')).length};
+    await stripJump.focus();
+    await page.keyboard.press('Enter');
+    const result=await page.evaluate(()=>{
+      const strip=document.querySelector('#assistant-results');
+      const thumb=strip.querySelector('.assistant-thumbnail-open').getBoundingClientRect();
+      const navigation=document.querySelector('#memory-navigation').getBoundingClientRect();
+      const dock=document.querySelector('#assistant-voice-session').getBoundingClientRect();
+      return {focused:document.activeElement===strip,within:thumb.top>=navigation.bottom-1&&thumb.bottom<=dock.top+1,
+        unique:document.querySelectorAll('#assistant-results').length===1,phase:document.querySelector('#assistant-voice-session').dataset.phase};
+    });
+    assert.deepEqual(result,{focused:true,within:true,unique:true,phase:'speaking'});
+    assert.deepEqual({mic:await calls(),posts:requests.filter(entry=>entry.method==='POST'&&entry.path.endsWith('/turns')).length},before);
+  }
   await pendingVoiceEntry.waitFor({state:'visible'});assert.equal(await pendingVoiceEntry.locator('.assistant-turn-trail-text').first().textContent(),'找最近的照片','recognized speech is visible before the assistant response returns');
   assert.match(await pendingVoiceEntry.locator('.assistant-turn-trail-pending').textContent(),/正在当前相册库中查找/);assert.equal(await page.locator('#assistant-voice-session').getAttribute('data-phase'),'requesting');assert.equal(await page.locator('#assistant-voice-mic-state').textContent(),'麦克风关闭');
   assert.equal(requests.filter(item=>item.method==='POST'&&item.path==='/assistant/v1/turns').length,1,'one protected turn is in flight for the recognized request');pendingTurnGate.release();
   await page.waitForFunction(()=>document.querySelector('#assistant-reply').textContent==='Voice reply 1',undefined,{timeout:8000}).catch(async error=>{throw new Error(`turn1 timeout status=${await page.locator('#assistant-status').textContent()} session=${await page.locator('#assistant-voice-session-status').textContent()} transcribing=${await page.locator('#assistant-transcribing').count().catch(()=>-1)} requests=${JSON.stringify(requests.map(item=>item.path))}: ${error.message}`);});assert.equal(await page.locator('.assistant-turn-trail-entry--pending').count(),0,'the pending voice bubble is replaced by the completed exchange');await page.locator('#assistant-turn-trail').getByText('找最近的照片',{exact:true}).waitFor();await page.locator('#assistant-turn-trail').getByText('Voice reply 1',{exact:true}).waitFor();await page.waitForFunction(()=>document.querySelector('#assistant-voice-session-status').textContent==='正在播报结果…',undefined,{timeout:8000}).catch(async error=>{throw new Error(`speech state=${await page.locator('#assistant-voice-session-status').textContent()} speech visible=${await page.locator('#assistant-speech').isVisible()} audio=${await page.locator('#assistant-speech-audio').evaluate(node=>({paused:node.paused,src:node.src}))} req=${JSON.stringify(requests.map(item=>item.path))}: ${error.message}`);});
   assert.equal(await page.locator('#assistant-text').inputValue(),'Typed text stays in the composer','a voice request does not overwrite text that was already typed');assert.equal(await calls(),2,'no new capture begins while count speech is playing');assert.equal(await page.locator('#assistant-text').isDisabled(),true,'text editing is locked while the voice session owns speech');assert.equal(await page.locator('#assistant-send').isDisabled(),true,'manual submission is locked during automatic speech');assert.equal(await page.locator('#assistant-play').isDisabled(),true,'manual TTS cannot overlap automatic reply speech');assert.equal(requests.filter(item=>item.method==='POST'&&item.path==='/assistant/v1/turns').length,1);assert.equal(requests.find(item=>item.method==='POST'&&item.path==='/assistant/v1/turns').headers['x-photohouse-parent-request-id'],transcriptionRequests[1].id,'tracked voice ASR is linked as the protected turn parent');
+  await waitFor(()=>document.querySelector('#assistant-voice-session').dataset.phase==='speaking','current reply is speaking');
+  await revealCurrentStrip('看结果');
+  const unavailable=page.locator('#assistant-results .assistant-thumbnail-unavailable').first();
+  await unavailable.waitFor({state:'visible',timeout:4000});
+  assert.equal(await unavailable.textContent(),'预览暂不可用');
+  assert.equal(await page.locator('#assistant-results .assistant-thumbnail-open').first().getAttribute('aria-describedby'),
+    'assistant-thumbnail-number-0 assistant-thumbnail-unavailable-0','an unavailable thumbnail keeps the correct number and open action');
+  await page.screenshot({path:path.join(artifacts,'assistant-dock-results-zh.png')});
   await page.locator('#memory-assistant-link').click();await page.locator('#assistant-workspace-dialog[open]').waitFor();assert.equal(await page.locator('#assistant-reply').textContent(),'Voice reply 1','workspace shows the successful current reply');assert.equal(await page.locator('#assistant-results > .assistant-result').count(),1,'workspace shows its real result card');assert.match(await page.locator('#assistant-receipt-status').textContent(),/已完成/,'synthetic success screenshot carries a successful receipt');assert.equal(await page.locator('#assistant-workspace-footer').isHidden(),true,'manual composer collapses while voice speaks');const successfulTurnCount=requests.filter(item=>item.method==='POST'&&item.path==='/assistant/v1/turns').length;await page.setViewportSize({width:1280,height:900});const successWorkspaceDesktopCapture=path.join(artifacts,'assistant-workspace-success-desktop.png');await page.screenshot({path:successWorkspaceDesktopCapture,fullPage:false});fs.chmodSync(successWorkspaceDesktopCapture,0o600);await page.setViewportSize({width:390,height:844});const successWorkspacePhoneCapture=path.join(artifacts,'assistant-workspace-success-phone-text150.png');await page.screenshot({path:successWorkspacePhoneCapture,fullPage:false});fs.chmodSync(successWorkspacePhoneCapture,0o600);assert.equal(requests.filter(item=>item.method==='POST'&&item.path==='/assistant/v1/turns').length,successfulTurnCount,'opening and rendering the voice workspace never auto-submits a turn');
+  assert.equal(await stripJump.isHidden(),true,'workspace results already live inside the reply');
   const endSpeech=async()=>{const target=await calls()+1;await page.evaluate(()=>window.__phVoicePlayers.at(-1).dispatchEvent(new Event('ended')));await page.waitForFunction(expected=>window.__phGetUserMediaCalls===expected,target,{timeout:8000});};
   assert.equal(await page.evaluate(()=>window.__phVoicePlayers.at(-1).playbackRate),1,'normal reply playback is the default');
   const noHeaderPlaybackReports=playbackRequests.length;await endSpeech();assert.equal(playbackRequests.length,noHeaderPlaybackReports,'speech without the opt-in header skips playback reporting');await makeUtterance();await page.waitForFunction(()=>document.querySelector('#assistant-reply').textContent==='Voice reply 2',undefined,{timeout:8000});await page.waitForFunction(()=>document.querySelector('#assistant-voice-session-status').textContent==='正在播报结果…',undefined,{timeout:8000});
@@ -157,10 +228,15 @@ let browser,context,page;
   await page.locator('#assistant-voice-pause').click();assert.equal(await page.locator('#assistant-text').isDisabled(),true,'manual text editing remains locked while voice is paused');assert.equal(await page.locator('#assistant-send').isDisabled(),true,'manual send remains locked while voice is paused');assert.equal(await page.locator('#assistant-workspace-footer').isHidden(),true,'manual composer remains collapsed while voice is paused');await page.evaluate(()=>window.__phVoicePlayers.at(-1).dispatchEvent(new Event('ended')));assert.equal(await calls(),3,'late audio-ended event cannot restart a paused session');await page.locator('#assistant-voice-resume').click();await waitFor(()=>window.__phGetUserMediaCalls===4,'resume after stale audio event');await page.locator('#assistant-voice-end').click();assert.equal(await page.locator('#assistant-text').isDisabled(),false,'ending the session restores text editing');assert.equal(await page.locator('#assistant-workspace-footer').isHidden(),false,'ending restores the manual composer');
   await page.locator('#assistant-voice-start').click();await waitFor(()=>window.__phGetUserMediaCalls===5,'new session after prior TTS');await page.evaluate(()=>window.__phVoicePlayers[1].dispatchEvent(new Event('ended')));assert.equal(await calls(),5,'audio-ended event from the prior session cannot advance the new session');playbackTrackingEnabled=true;await page.evaluate(()=>{window.__phPlayFails=true;});await makeUtterance();await page.waitForFunction(()=>document.querySelector('#assistant-reply').textContent==='Voice reply 3',undefined,{timeout:8000});await page.waitForFunction(()=>document.querySelector('#assistant-voice-session-status').textContent==='语音查找已暂停。请阅读提示，准备好后再继续。',undefined,{timeout:8000});await waitForNode(()=>playbackRequests.some(entry=>JSON.parse(entry.body).outcome==='failed'),'play rejection posts failed playback outcome');assert.equal(await page.locator('#assistant-voice-timing').isHidden(),true,'failed playback cannot publish a timing summary');assert.equal(await page.locator('#assistant-voice-timing-values dd').count(),0,'failed playback exposes no partial durations');assert.equal(await calls(),5,'playback failure pauses and never starts another capture');assert.equal(await page.locator('#assistant-reply').textContent(),'Voice reply 3','a private speech-state update preserves the legacy reply after playback fails');assert.equal(await page.locator('#assistant-results > .assistant-result').count(),1,'playback failure retains the result card for review and selection');assert.equal(await page.locator('#assistant-workspace-footer').isHidden(),true,'paused errors leave more space for reading results');await page.locator('#assistant-voice-end').click();const manualReportsBefore=playbackRequests.length,manualSpeechCount=requests.filter(entry=>entry.path==='/assistant/v1/speech').length,manualPlayerStart=await page.evaluate(()=>window.__phVoicePlayers.length);await page.locator('#assistant-play').click();await waitForNode(()=>requests.filter(entry=>entry.path==='/assistant/v1/speech').length===manualSpeechCount+1,'manual legacy speech A request');await page.waitForFunction(index=>window.__phVoicePlayers[index]?.__playing===true,manualPlayerStart);assert.equal(await page.locator('#assistant-voice-session').getAttribute('data-phase'),'speaking','manual playback uses the same truthful presence');assert.equal(await page.locator('#assistant-voice-mic-state').textContent(),'麦克风关闭');const manualSpeechA=requests.filter(entry=>entry.path==='/assistant/v1/speech').at(-1);await page.locator('#assistant-speech-stop').click();assert.equal(await page.locator('#assistant-voice-session').getAttribute('data-phase'),'idle','manual stop restores waiting status');await waitForNode(()=>playbackRequests.length===manualReportsBefore+1,'manual player A stop reports cancellation');assert.equal(JSON.parse(playbackRequests.at(-1).body).outcome,'cancelled');const reportsAfterManualStop=playbackRequests.length,manualPlayerBIndex=await page.evaluate(()=>window.__phVoicePlayers.length);await page.locator('#assistant-play').click();await waitForNode(()=>requests.filter(entry=>entry.path==='/assistant/v1/speech').length===manualSpeechCount+2,'manual legacy speech B request');await page.waitForFunction(index=>window.__phVoicePlayers[index]?.__playing===true,manualPlayerBIndex);const manualSpeechB=requests.filter(entry=>entry.path==='/assistant/v1/speech').at(-1);assert.notEqual(manualSpeechA.headers['x-photohouse-request-id'],manualSpeechB.headers['x-photohouse-request-id'],'each manual attempt owns a fresh synthesis receipt');await page.evaluate(index=>{window.__phVoicePlayers[index].dispatchEvent(new Event('ended'));window.__phVoicePlayers[index].dispatchEvent(new Event('error'));},manualPlayerStart);await page.waitForTimeout(80);assert.equal(playbackRequests.length,reportsAfterManualStop,'late ended and error from stopped player A cannot report for active player B');await page.evaluate(index=>window.__phVoicePlayers[index].dispatchEvent(new Event('ended')),manualPlayerBIndex);await waitForNode(()=>playbackRequests.length===reportsAfterManualStop+1,'manual player B reports after ended');assert.equal(playbackRequests.at(-1).path,'/assistant/v1/receipts/'+manualSpeechB.headers['x-photohouse-request-id']+'/playback');assert.equal(JSON.parse(playbackRequests.at(-1).body).outcome,'completed');assert.equal(await page.locator('#assistant-receipt-status').textContent(),'服务器已完成此请求。','playback completion leaves synthesis receipt status unchanged');await page.locator('#assistant-workspace-close').click();
   assert((await page.locator('#assistant-results > *').count())>0,'workspace reuses real assistant result cards');
-  await page.locator('#memory-assistant-link').click();await page.locator('#assistant-workspace-dialog[open]').waitFor();const workspaceOpenScroll=await page.evaluate(()=>scrollY);
+  // Opening moves the panel into a modal, shortening the gallery. Snapshot
+  // the actual click position before that move can clamp the gallery scroll.
+  await page.locator('#memory-assistant-link').evaluate(link=>link.addEventListener('click',()=>{window.__phOpenScroll=scrollY;},{once:true,capture:true}));
+  await page.locator('#memory-assistant-link').click();
+  await page.locator('#assistant-workspace-dialog[open]').waitFor();
+  const workspaceOpenScroll=await page.evaluate(()=>window.__phOpenScroll);
   assert.equal(await page.locator('#assistant-workspace-title').textContent(),'小贾 · 拾光助手','navigation opens the named Jude workspace');assert((await page.locator('#assistant-workspace-library').textContent()).trim().length>0,'workspace shows the current library context');
   await page.locator('#assistant-text').fill('Draft kept when I return');await page.locator('#assistant-workspace-close').click();
-  assert.equal(await page.locator('#assistant-text').inputValue(),'Draft kept when I return','closing preserves the existing draft');assert.equal(await page.evaluate(()=>document.activeElement.id),'memory-assistant-link','closing returns keyboard focus to the navigation trigger');await page.waitForFunction(expected=>scrollY===expected,workspaceOpenScroll);assert.equal(await page.locator('#assistant-panel').evaluate(node=>node.parentElement.id),'library','closing restores the inline panel location');
+  assert.equal(await page.locator('#assistant-text').inputValue(),'Draft kept when I return','closing preserves the existing draft');assert.equal(await page.evaluate(()=>document.activeElement.id),'memory-assistant-link','closing returns keyboard focus to the navigation trigger');await waitFor(expected=>scrollY===expected,'restores the exact pre-dialog scroll',workspaceOpenScroll);assert.equal(await page.locator('#assistant-panel').evaluate(node=>node.parentElement.id),'library','closing restores the inline panel location');
   await page.locator('#memory-assistant').click();await page.locator('#assistant-workspace-dialog[open]').waitFor();assert.equal(await page.evaluate(()=>{const content=document.querySelector('#assistant-workspace-content'),footer=document.querySelector('#assistant-workspace-footer'),form=document.querySelector('#assistant-form');return content.contains(document.querySelector('#assistant-turn-trail'))&&content.contains(document.querySelector('#assistant-results'))&&footer.contains(form)&&(content.compareDocumentPosition(footer)&Node.DOCUMENT_POSITION_FOLLOWING)!==0;}),true,'the thread/results scroll in the middle while the existing composer follows in the footer');const footerLayout=await page.evaluate(()=>{const footer=document.querySelector('#assistant-workspace-footer').getBoundingClientRect(),form=document.querySelector('#assistant-form').getBoundingClientRect(),text=document.querySelector('#assistant-text').getBoundingClientRect();return {footer:{left:footer.left,right:footer.right,top:footer.top,bottom:footer.bottom},form:{left:form.left,right:form.right},text:{top:text.top,bottom:text.bottom},width:innerWidth,height:innerHeight};});assert(footerLayout.form.right-footerLayout.form.left>=320&&footerLayout.text.bottom<=footerLayout.height,'idle composer spans the phone footer and remains in the viewport');
   await page.locator('.assistant-story-pick').first().check();await page.locator('#assistant-shape-story').click();await page.locator('#story-workspace[open]').waitFor();assert.equal(await page.locator('#assistant-workspace-dialog').evaluate(node=>node.open),false,'the existing story handoff opens above a closed assistant workspace');assert.equal(await page.locator('#assistant-turn-trail-list > li').count(),3,'story handoff preserves the assistant thread');await page.locator('#story-workspace-close').click();await page.locator('#memory-assistant').click();await page.locator('#assistant-workspace-dialog[open]').waitFor();assert.equal(await page.locator('#assistant-turn-trail-list > li').count(),3,'returning to the assistant restores its conversation');assert.equal(await page.locator('#assistant-text').inputValue(),'Draft kept when I return','returning to the assistant restores its draft');
   await page.setViewportSize({width:1280,height:900});await page.locator('#assistant-workspace-content').evaluate(node=>{node.scrollTop=0;});const workspaceDesktopCapture=path.join(artifacts,'assistant-workspace-desktop.png');await page.screenshot({path:workspaceDesktopCapture,fullPage:false});fs.chmodSync(workspaceDesktopCapture,0o600);await page.setViewportSize({width:390,height:844});
@@ -176,6 +252,37 @@ let browser,context,page;
   await page.locator('#assistant-voice-start').click();await waitFor(()=>window.__phGetUserMediaCalls===7,'fresh start after playback failure');await feed(.9,160);await feed(0,128000);await page.waitForFunction(()=>document.querySelector('#assistant-voice-session-status').textContent==='这段语音太短，语音查找已暂停。',undefined,{timeout:8000});assert.equal(await calls(),7,'a short click never becomes a submitted utterance');await page.locator('#assistant-voice-end').click();
   await page.locator('#assistant-voice-start').click();await waitFor(()=>window.__phGetUserMediaCalls===8,'start after no-speech pause');await feed(0,128000);await page.waitForFunction(()=>document.querySelector('#assistant-voice-session-status').textContent==='没有检测到语音，语音查找已暂停。',undefined,{timeout:8000});assert.equal(await calls(),8,'eight seconds of silence pauses without ASR');await page.locator('#assistant-voice-end').click();
   const asrCases=[['speech_no_input','没有识别到内容，语音查找已暂停；已输入的文字未更改。准备好后可以重新录音。'],['speech_busy','语音识别正忙，语音查找已暂停；已输入的文字未更改。请稍后重新录音。'],['speech_timeout','语音识别超时，语音查找已暂停；已输入的文字未更改。准备好后可以重新录音。'],['speech_invalid_response','语音识别返回了无法读取的结果，语音查找已暂停；已输入的文字未更改。请重新录音。'],['speech_unavailable','语音识别暂时不可用，语音查找已暂停；已输入的文字未更改。请稍后重试。']];for(const [index,[code,message]] of asrCases.entries()){const before=await calls(),turnsBefore=requests.filter(item=>item.method==='POST'&&item.path==='/assistant/v1/turns').length;asrErrorCode=code;await page.locator('#assistant-voice-start').click();await waitFor(expected=>window.__phGetUserMediaCalls===expected,`start for ${code}`,before+1);await makeUtterance();await page.waitForFunction(expected=>document.querySelector('#assistant-voice-session-status').textContent===expected,message,{timeout:8000});if(index===0){const phoneStatusLayout=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,text:getComputedStyle(document.querySelector('#assistant-voice-session-status')).fontSize}));assert(phoneStatusLayout.scrollWidth<=phoneStatusLayout.width,'localized ASR pause fits a phone viewport at enlarged text');const phoneStatusCapture=path.join(artifacts,'assistant-asr-no-input-phone-text150.png');await page.screenshot({path:phoneStatusCapture,fullPage:false});fs.chmodSync(phoneStatusCapture,0o600);await page.setViewportSize({width:1280,height:900});const desktopStatusCapture=path.join(artifacts,'assistant-asr-no-input-desktop.png');await page.screenshot({path:desktopStatusCapture,fullPage:false});fs.chmodSync(desktopStatusCapture,0o600);await page.setViewportSize({width:390,height:844});}assert.equal(requests.filter(item=>item.method==='POST'&&item.path==='/assistant/v1/turns').length,turnsBefore,`${code} does not auto-submit an empty transcript`);await page.locator('#assistant-voice-end').click();}
+  // The gallery can be collapsed or covered by another dialog. Neither may
+  // leave a hot microphone behind or accept late permission as a fresh start.
+  const collapseBase={requests:transcriptionRequests.length,mics:await calls()};
+  const summary=page.locator('#assistant-panel > summary');
+  for(const mode of ['active','permission','covered']){
+    const tracksBefore=await page.evaluate(()=>window.__phTracksStopped);
+    const count=await calls();
+    if(mode==='permission')await page.evaluate(()=>{window.__phHoldMicrophone=true;});
+    await page.locator('#assistant-voice-start').focus();
+    await page.keyboard.press('Enter');
+    await waitFor(expected=>window.__phGetUserMediaCalls===expected,'one opted-in capture',count+1);
+    if(mode==='permission')await waitFor(()=>document.querySelector('#assistant-voice-session').dataset.phase==='opening','waiting for permission');
+    else await waitFor(()=>document.querySelector('#assistant-voice-session').dataset.phase==='listening','active microphone');
+    if(mode==='covered')await page.locator('#viewer').evaluate(dialog=>dialog.showModal());
+    else await summary.click();
+    await waitFor(()=>!document.querySelector('#assistant-form').hasAttribute('data-voice-dock'),'losing access to controls ends the session');
+    if(mode==='permission')await page.evaluate(()=>{window.__phHoldMicrophone=false;window.__phResolveMicrophone();});
+    await waitFor(before=>window.__phTracksStopped>before,'lost or delayed microphone stream released',tracksBefore);
+    if(mode==='covered')await page.locator('#viewer').evaluate(dialog=>dialog.close());
+    else await summary.click();
+    await page.locator('#assistant-voice-start').waitFor({state:'visible'});
+    assert.equal(await page.locator('#assistant-text').inputValue(),'Draft kept when I return');
+    assert.equal(await page.locator('#assistant-voice-draft').isVisible(),false);
+    assert.equal(await page.locator('#assistant-text').isEnabled(),true);
+    assert.equal(await page.locator('#assistant-mic').getAttribute('aria-pressed'),'false');
+    assert.equal(await page.evaluate(()=>document.documentElement.style.getPropertyValue('--jude-dock-space')),'');
+    assert.equal(await calls(),count+1,'reopening never starts a new capture');
+  }
+  assert.equal(transcriptionRequests.length,collapseBase.requests,'no abandoned recording is submitted');
+  assert.equal(await calls(),collapseBase.mics+3);
+  console.log('PASS dock controls at 390 and landscape, click-position restoration, panel collapse, covering dialog, and delayed microphone permission');
   const turnsBeforeReceipt=requests.filter(item=>item.method==='POST'&&item.path==='/assistant/v1/turns').length,voiceReceiptMic=await calls(),voiceReceiptGate=gate();nextAsrGate=voiceReceiptGate;nextAsrText='abandoned voice transcript';
   await page.locator('#assistant-voice-start').click();await waitFor(expected=>window.__phGetUserMediaCalls===expected,'start voice receipt recovery case',voiceReceiptMic+1);await makeUtterance();await voiceReceiptGate.arrived;
   const abandonedId=transcriptionRequests.at(-1).id;receiptReplies.set(abandonedId,{version:1,request_id:abandonedId,operation:'transcribe',status:'succeeded',recognized_text:'abandoned voice transcript'});
@@ -325,6 +432,7 @@ let browser,context,page;
   await page.locator('#assistant-voice-end').click();const beforeSpeechFence=await calls();await page.locator('#assistant-voice-start').click();await waitFor(expected=>window.__phGetUserMediaCalls===expected,'private voice starts for pause fence',beforeSpeechFence+1);
   privateReplyMode='results';const delayedSpeechGate=gate();privateSpeechGate=delayedSpeechGate;const playersBeforeFence=await page.evaluate(()=>window.__phVoicePlayers.length);await makeUtterance();await delayedSpeechGate.arrived;
   assert.equal(await page.locator('#assistant-voice-session').getAttribute('data-phase'),'preparing','TTS download never claims playback started');
+  assert.equal(await page.locator('#assistant-voice-skip').isVisible(),true,'users may skip a reply while its owned audio is preparing');
   assert.equal(await page.locator('#assistant-voice-title').textContent(),'正在准备语音');
   assert.equal(await page.locator('#assistant-voice-mic-state').textContent(),'麦克风关闭');
   assert.equal(await page.locator('#assistant-voice-timing').isHidden(),true,'delayed playback preparation never publishes timings');assert.equal(await page.locator('#assistant-voice-timing-values dd').count(),0);
@@ -395,6 +503,9 @@ let browser,context,page;
   const ordinaryControlTurn=requests.filter(entry=>entry.method==='POST'&&/^\/assistant\/workspace\/v1\/threads\/[^/]+\/turns$/.test(entry.path)).at(-1);
   assert.equal(JSON.parse(ordinaryControlTurn.body).text,controlText);
   await page.locator('#assistant-voice-end').click();
+  assert.equal(await page.locator('#assistant-text').inputValue(),'Keep this unsent draft',
+    'a successful private voice request preserves an unrelated composer draft');
+  assert(!ordinaryControlTurn.body.includes('Keep this unsent draft'),'unsubmitted text stays out of the voice request');
   // Outside the opted-in session, the same words remain editable dictation.
   controlText='暂停';
   await page.locator('#assistant-mic').evaluate(button=>button.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true})));
@@ -405,17 +516,71 @@ let browser,context,page;
   assert.equal(turnCount(),beforeControls.turns+1,'manual control words do not auto-submit');
   assert.equal(await page.locator('#assistant-voice-start').isVisible(),true);
   await page.locator('#assistant-discard-transcript').click();
+  const skip=page.locator('#assistant-voice-skip');
+  const skipBase={mic:await calls(),turns:turnCount(),speech:privateSpeechRequests.length};
+  assert.equal(await skip.isHidden(),true,'the idle session cannot skip or start the microphone');
+  privateReplyMode='results';controlText='Find the September photos';
+  await page.locator('#assistant-voice-start').click();
+  await makeUtterance();
+  await waitFor(()=>document.querySelector('#assistant-voice-session').dataset.phase==='speaking','first reply audio actually starts');
+  await skip.waitFor({state:'visible'});
+  assert.equal(await skip.textContent(),'Skip reply and speak');
+  assert.equal(await calls(),skipBase.mic+1,'the microphone is off while the reply plays');
+  assert.equal(await page.locator('#assistant-stop').isHidden(),true,'automatic capture completion clears the recording controls while Jude replies');
+  const firstSkipTurn=requests.filter(entry=>entry.method==='POST'&&/^\/assistant\/workspace\/v1\/threads\/[^/]+\/turns$/.test(entry.path)).at(-1);
+  await revealCurrentStrip('Results');
+  await waitFor(()=>document.querySelector('#assistant-results .assistant-thumbnail-open img')?.naturalWidth===8,'private thumbnail is decoded');
+  assert.equal(await page.locator('#assistant-results .assistant-thumbnail-unavailable').count(),0);
+  await skip.scrollIntoViewIfNeeded();
+  const skipBounds=await skip.boundingBox();
+  assert(skipBounds&&skipBounds.x>=0&&skipBounds.x+skipBounds.width<=391,'the skip control fits the phone viewport');
+  await page.screenshot({path:path.join(artifacts,'assistant-skip-reply-en-phone.png')});
+  await skip.click();
+  await waitFor(expected=>window.__phGetUserMediaCalls===expected,'skip opens the next capture exactly once',skipBase.mic+2);
+  assert.equal(await page.evaluate(()=>window.__phVoicePlayers.at(-1).paused),true,'skip stops the exact audio before recording');
+  assert.equal(await skip.isHidden(),true);
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'assistant-voice-pause');
+  assert.equal(turnCount(),skipBase.turns+1,'skip does not submit another turn');
+  assert.equal(privateSpeechRequests.length,skipBase.speech+1,'skip does not request another synthesis');
+  await page.evaluate(()=>window.__phVoicePlayers.at(-1).dispatchEvent(new Event('ended')));
+  assert.equal(await calls(),skipBase.mic+2,'stale ended cannot reopen a second microphone');
+  const skipPreparingGate=gate();
+  privateSpeechGate=skipPreparingGate;
+  controlText='Same dates, just videos';
+  await makeUtterance();
+  await skipPreparingGate.arrived;
+  await waitForNode(()=>turnCount()===skipBase.turns+2,'the new utterance submits a follow-up');
+  const secondSkipTurn=requests.filter(entry=>entry.method==='POST'&&/^\/assistant\/workspace\/v1\/threads\/[^/]+\/turns$/.test(entry.path)).at(-1);
+  assert.equal(secondSkipTurn.path,firstSkipTurn.path,'follow-up stays in the same protected conversation');
+  assert.equal(JSON.parse(secondSkipTurn.body).text,controlText);
+  assert.equal(await page.locator('#assistant-voice-session').getAttribute('data-phase'),'preparing');
+  await skip.waitFor({state:'visible'});
+  await skip.click();
+  await waitFor(expected=>window.__phGetUserMediaCalls===expected,'skip while preparing begins the next capture',skipBase.mic+3);
+  skipPreparingGate.release();
+  await skipPreparingGate.finished;
+  assert.equal(await page.evaluate(()=>window.__phVoicePlayers.at(-1).paused),true,'the delayed audio never starts');
+  assert.equal(await calls(),skipBase.mic+3,'the delayed audio cannot start a duplicate capture');
+  await page.locator('#assistant-voice-end').click();
+  console.log('PASS skip cancels owned reply playback or preparation, relistens once and keeps the next turn in the same conversation');
   privateReplyMode='paged-results';
   await page.locator('#assistant-text').fill('Find the paged photo fixture');
   await page.locator('#assistant-send').click();
   await waitFor(()=>!document.querySelector('#assistant-result-page-next').disabled,'result pagination is available');
   await page.locator('#assistant-result-page-next').click();
   await waitFor(()=>document.querySelector('.assistant-thumbnail-number')?.textContent==='21','page two shows its global item number');
+  await page.locator('#assistant-turn-trail #assistant-show-thumbnails').click({timeout:4000});
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'assistant-results');
+  assert.equal(await page.locator('#assistant-results .assistant-thumbnail-number').first().textContent(),'21','jumping keeps the later page');
   const detailsForPagedItem=()=>requests.filter(entry=>entry.path.startsWith('/assets/detail/'+pagedFixture.item.id+'?')).length;
   const pageBase={turns:turnCount(),speech:privateSpeechRequests.length,details:detailsForPagedItem()};
   await page.locator('#assistant-voice-start').click();
   await waitFor(()=>document.querySelector('#assistant-voice-session').dataset.phase==='listening','page two voice starts explicitly');
   assert.match(await page.locator('#assistant-voice-session-status').textContent(),/open item 21/);
+  await page.locator('#assistant-voice-session #assistant-show-thumbnails').click({timeout:4000});
+  assert.equal(await page.locator('#assistant-results .assistant-thumbnail-number').first().textContent(),'21');
+  assert.equal(turnCount(),pageBase.turns,'jumping never creates a new turn');
+  assert.equal(detailsForPagedItem(),pageBase.details,'jumping never opens a photo');
   assert.equal(await page.locator('#assistant-prompts').isHidden(),true,'generic first-page prompts are hidden on later pages');
   for(const width of [390,1280]){
     await page.setViewportSize({width,height:844});
@@ -448,6 +613,124 @@ let browser,context,page;
   assert.equal(detailsForPagedItem(),pageBase.details+1,'only the current valid number opened a result');
   assert.equal(await page.locator('#assistant-voice-session').getAttribute('data-phase'),'idle');
   console.log('PASS numbered voice opens the authorized page-two photo, rejects wrong-page numbers and ignores paused recognition');
+  await page.locator('#close-viewer').click();
+  assert.equal(await page.locator('#assistant-workspace-dialog').isVisible(),false,'an inline result stays inline');
+  await page.locator('#memory-assistant').click();
+  await page.locator('#assistant-workspace-dialog[open]').waitFor();
+  await page.locator('#assistant-voice-start').click();
+  await waitFor(()=>document.querySelector('#assistant-voice-session').dataset.phase==='listening','voice in the dialog');
+  controlText='Open item 21';
+  await makeUtterance();
+  await page.locator('#viewer[open]').waitFor();
+  const viewerMic=await calls();
+  await page.locator('#close-viewer').click();
+  assert.equal(await page.locator('#assistant-workspace-dialog').isVisible(),true);
+  assert.equal(await page.locator('#assistant-results .assistant-thumbnail-number').first().textContent(),'21');
+  assert.equal(await page.locator('#assistant-voice-session').getAttribute('data-phase'),'idle',
+    'closing the viewer returns to the reply without restarting the microphone');
+  assert.equal(await calls(),viewerMic);
+  assert.equal(detailsForPagedItem(),pageBase.details+2);
+  await page.locator('#assistant-workspace-close').click();
+  await page.locator('#assistant-voice-start').click();
+  await waitFor(()=>document.querySelector('#assistant-voice-session').dataset.phase==='listening','start voice again on page two');
+  const returnMic=await calls();
+  controlText='Continue search!';
+  await makeUtterance();
+  await waitFor(expected=>window.__phGetUserMediaCalls===expected,'the spoken return listens once in the same session',returnMic+1);
+  await waitFor(()=>document.querySelector('.assistant-thumbnail-number')?.textContent==='1','the first page was revalidated and rendered');
+  assert.equal(turnCount(),pageBase.turns,'returning to the conversation is not a new search');
+  assert.equal(privateSpeechRequests.length,pageBase.speech,'returning needs no reply synthesis');
+  privateReplyMode='results';
+  controlText='Same dates, just videos';
+  await makeUtterance();
+  await waitForNode(()=>turnCount()===pageBase.turns+1,'the next spoken follow-up goes through the normal turn');
+  const followup=requests.filter(entry=>entry.method==='POST'&&entry.path.endsWith('/turns')).at(-1);
+  assert.ok(followup.path.includes(`/threads/${pagedFixture.thread_id}/turns`));
+  assert.equal(JSON.parse(followup.body).expected_revision,pagedFixture.revision);
+  assert.equal(JSON.parse(followup.body).text,controlText);
+  await waitFor(()=>document.querySelector('#assistant-voice-session').dataset.phase==='speaking','the same chat speaks the follow-up');
+  await page.locator('#assistant-voice-end').click();
+  privateReplyMode='paged-results';
+  await page.locator('#assistant-text').fill('Find the paged photo fixture again');
+  await page.locator('#assistant-send').click();
+  await waitFor(()=>!document.querySelector('#assistant-result-page-next').disabled,'pagination is available again');
+  await page.locator('#assistant-result-page-next').click();
+  await waitFor(()=>document.querySelector('.assistant-thumbnail-number')?.textContent==='21','start from page two again');
+  await page.locator('#assistant-voice-start').click();
+  const pausedReturn=gate(),pausedReturnMic=await calls();
+  pageReturnGate=pausedReturn;
+  controlText='继续查找。';
+  await makeUtterance();await pausedReturn.arrived;
+  await page.locator('#assistant-voice-pause').click();
+  pausedReturn.release();await pausedReturn.finished;
+  await waitFor(()=>document.querySelector('.assistant-thumbnail-number')?.textContent==='1','the authorized read can finish after Pause');
+  assert.equal(await page.locator('#assistant-voice-session').getAttribute('data-phase'),'paused');
+  assert.equal(await calls(),pausedReturnMic,'the delayed result cannot reopen the microphone after Pause');
+  await page.locator('#assistant-voice-end').click();
+  console.log('PASS both paged-voice return commands preserve the conversation and Pause fences the delayed read');
+  pagedTotal=42;
+  await page.locator('#assistant-text').fill('Find the three page fixture');
+  await page.locator('#assistant-send').click();
+  await waitFor(()=>!document.querySelector('#assistant-result-page-next').disabled,'three pages available');
+  const readCount=()=>requests.filter(entry=>entry.path.endsWith('/result-pages')).length;
+  const pagingBase={reads:readCount(),turns:turnCount(),speech:privateSpeechRequests.length};
+  const voicePhase=async phase=>waitFor(value=>document.querySelector('#assistant-voice-session').dataset.phase===value,'expected voice phase '+phase,phase);
+  await page.locator('#assistant-voice-start').click();
+  await voicePhase('listening');
+  assert.match(await page.locator('#assistant-voice-session-status').textContent(),/next page/);
+  for(const [phrase,first] of [['下一页。','21'],['Next page!','41'],['上一页','21'],['previous page','1']]){
+    const priorMic=await calls();
+    controlText=phrase;await makeUtterance();
+    await waitFor(expected=>document.querySelector('.assistant-thumbnail-number')?.textContent===expected,'numbered results after '+phrase,first);
+    await voicePhase('listening');
+    assert.equal(await calls(),priorMic+1,'one new capture follows the protected page read');
+    if(first==='41'){
+      const count=readCount();
+      controlText='next page';await makeUtterance();await voicePhase('paused');
+      assert.match(await page.locator('#assistant-voice-session-status').textContent(),/no page/);
+      assert.equal(readCount(),count,'no request beyond the last page');
+      await page.locator('#assistant-voice-resume').click();await voicePhase('listening');
+    }
+  }
+  assert.equal(readCount(),pagingBase.reads+3,'two forward reads and one backward read, then the authorized first-page return');
+  controlText='previous page';await makeUtterance();await voicePhase('paused');
+  assert.equal(readCount(),pagingBase.reads+3);
+  await page.locator('#assistant-voice-resume').click();await voicePhase('listening');
+  const heldForward=gate(),duringPageMic=await calls();
+  pageForwardGate=heldForward;controlText='Next page';
+  await makeUtterance();await heldForward.arrived;
+  await page.locator('#assistant-voice-pause').click();
+  heldForward.release();await heldForward.finished;
+  await waitFor(()=>document.querySelector('.assistant-thumbnail-number')?.textContent==='21','paused page receipt');
+  await voicePhase('paused');
+  assert.equal(await calls(),duringPageMic,'a late page reply cannot start a microphone');
+  assert.equal(await page.locator('#assistant-voice-resume').isDisabled(),true,'stale voice sessions cannot resume on different results');
+  assert.match(await page.locator('#assistant-voice-session-status').textContent(),/restart voice/);
+  assert.equal(turnCount(),pagingBase.turns);
+  assert.equal(privateSpeechRequests.length,pagingBase.speech);
+  await page.locator('#assistant-voice-end').click();
+  console.log('PASS spoken paging across three pages, both boundaries, late receipt fencing and no conversational writes');
+
+  // A fresh tab has no current conversation. Pause while the server's
+  // creation acknowledgement is in flight. No turn may follow it implicitly.
+  await page.reload();
+  await page.locator('#grid .asset').first().waitFor({timeout:6000});
+  await page.locator('#memory-assistant').click();
+  await waitFor(()=>document.querySelector('#assistant-private-welcome')?.hidden===false,'fresh tab awaits private selection');
+  await page.locator('#assistant-text').fill('My separate draft');
+  const heldCreation=gate(),beforeCreation=turnCount();
+  createResponseGate=heldCreation;
+  controlText='Show me photos from September';
+  await page.locator('#assistant-voice-start').click({timeout:5000});
+  await makeUtterance();
+  await waitForNode(()=>!createResponseGate,'fresh voice creates a thread');
+  await page.locator('#assistant-voice-pause').click();
+  heldCreation.release();
+  await waitFor(()=>!document.querySelector('#assistant-voice-resume').disabled,'create response delivered without sending the voice request');
+  assert.equal(turnCount(),beforeCreation,'pause during thread creation prevents the subsequent protected turn');
+  assert.equal(await page.locator('#assistant-text').inputValue(),'My separate draft');
+  await page.locator('#assistant-voice-end').click();
+  console.log('PASS voice preserves typed drafts and a delayed thread creation cannot submit after Pause');
   console.log('PASS receipt readback review and explicit single-send recovery; first private voice ASR creates and searches a fresh protected conversation');
   console.log('PASS spoken Pause/End, explicit resume, stale ASR fence, negation, manual dictation, no control turn/TTS/recapture, preserved draft');
   assert.deepEqual(origins,[],'no external origins were contacted');assert.deepEqual(errors,[],'browser session has no uncaught errors');

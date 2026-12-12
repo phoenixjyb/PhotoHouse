@@ -12,6 +12,46 @@ from app.access.assistant_speech import LocalAssistantTts
 
 
 class OverviewFormattingTests(unittest.TestCase):
+    def test_auto_summarizes_only_adjacent_cards_of_the_same_kind_and_recorded_day(self):
+        photo = dict(kind='image', taken_at='2024-09-29', path='private', caption='hidden')
+        video = dict(kind='video', taken_at='2024-09-29')
+        first = dict(kind='image', taken_at='2024-09-30')
+        result = dict(total=186, items=[first, photo, photo, video])
+        auto = assistant._result_overview(result, 'zh', reply_length=None)
+        self.assertIn('186', auto)
+        self.assertIn('第1项是照片', auto)
+        self.assertIn('第2、3项是照片', auto)
+        self.assertEqual(auto.count('9月29日'), 1)
+        self.assertLess(auto.index('9月30日'), auto.index('9月29日'))
+        self.assertNotIn('视频', auto)
+        self.assertNotIn('private', auto)
+        self.assertNotIn('hidden', auto)
+        explicit = assistant._result_overview(result, 'zh', reply_length='standard')
+        self.assertEqual(explicit.count('9月29日'), 2)
+        self.assertLess(len(auto), len(explicit))
+        same = assistant._result_overview(dict(total=4, items=[photo]*3+[video]), 'en', reply_length=None)
+        self.assertIn('first 3', same)
+        self.assertEqual(same.count('September 29, 2024'), 1)
+        self.assertIn('open the first result', same)
+        for items in ([photo, video, photo], [photo, first, photo], [dict(kind='image')]*3):
+            value = dict(total=3, items=items)
+            self.assertEqual(assistant._result_overview(value, 'en', reply_length=None),
+                             assistant._result_overview(value, 'en', reply_length='standard'))
+
+    def test_brief_counts_do_not_extrapolate_item_kinds_or_drop_people_scope(self):
+        result = dict(total=186, items=[dict(kind='image', taken_at='2024-09-29')]*20)
+        for lang, count, notice in [('zh', '186 项', '已确认的标注'), ('en', '186 results', 'confirmed assignments')]:
+            value = assistant._result_overview(result, lang, reply_length='brief',
+                filters={'people': {'ids': ['1234'], 'match': 'any'}})
+            self.assertIn(count, value)
+            self.assertIn(notice, value)
+            self.assertNotIn('1234', value)
+            self.assertNotIn('2024', value)
+        for language, media, expected in [('zh', 'image', '找到 186 张照片。'), ('en', 'video', 'Found 186 videos.')]:
+            value = dict(total=186, items=[dict(kind=media)]*20)
+            self.assertEqual(assistant._result_overview(value, language, filters={'media': [media]},
+                                                        reply_length='brief'), expected)
+
     def test_people_scope_reserves_room_without_truncating_a_metadata_clause(self):
         filters = {'people': {'ids': ['PRIVATE ONE', 'PRIVATE TWO'], 'match': 'all'}}
         result = dict(total=100000, items=[dict(kind='video', taken_at='2032-09-30')] * 3)
@@ -90,6 +130,27 @@ class ContextualOverviewTests(unittest.TestCase):
             self.assertLessEqual(len(result['reply'].encode('utf-8')), 600)
         opened = self.turn('打开第二个', first['context']).json()
         self.assertEqual(opened['effect']['asset_id'], first['items'][1]['id'])
+
+    def test_open_displayed_item_numbers_requires_an_exact_visible_position(self):
+        first = self.turn('找示例儿童的照片').json()
+        self.assertEqual(len(first['items']), 2)
+        for words in ('Open item 2', 'open result number two.', 'Open the second item',
+                      'open the 2nd result!', '打开第２项。', '打开第二张。'):
+            with self.subTest(words=words):
+                result = self.turn(words, first['context']).json()
+                self.assertEqual(result['effect'], {'type': 'open_asset', 'asset_id': first['items'][1]['id']})
+                self.assertEqual(result['context'], first['context'])
+        for words in ('Open item 0', 'open item 02', 'open item 3', 'open the 2st result',
+                      'do not open item 1', 'open item 2 and save', 'open item 1 or 2',
+                      '打开第2项然后搜索', '打开第 2 0 项', '“打开第1项”', '不要打开第二项'):
+            with self.subTest(words=words):
+                self.assertIsNone(self.turn(words, first['context']).json()['effect'])
+        for words in ('open item 1', '打开第二项。'):
+            self.assertIsNone(self.turn(words).json()['effect'])
+        for words in ('Open item twenty', 'open the twentieth result', 'open the 20th item',
+                      '打开第20项', '打开第二十张。'):
+            self.assertEqual(assistant._ordinal(words), 20)
+        self.assertIsNone(assistant._ordinal('打开第 1 0 项'))
 
     def test_no_context_and_compound_actions_do_not_start_a_search_or_open(self):
         missing = self.turn('介绍这些结果').json()

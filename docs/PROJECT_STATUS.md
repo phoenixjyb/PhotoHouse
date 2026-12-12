@@ -1,5 +1,39 @@
 # Current project status
 
+## December 13 review
+
+**Windows.** The last verified API and Web release was
+[`dd5d2b24`](https://github.com/phoenixjyb/PhotoHouse/pull/160) on December 12.
+It includes PR #159’s Chinese and English search refinements and PR #160’s
+mobile reader controls and Jude reply positioning. The served UI, styles and
+roadmap data matched the release. A signed-out session was refused. A scheduled
+grouping refresh completed and Family intake ran with no new items. These are
+observations from that release.
+
+**Local development.** The [Jude guide](JUDE_ASSISTANT.md) shows how to
+change a date or media filter, page by voice or text and recover an unsent
+question. A generated browser exercise saved and reopened 48 ordered items
+across 12 chapters. The current source verifier checks 2,050 files. The
+earlier ledger issue described in the November record has been resolved.
+
+**Local performance comparison.** We compared the December 12 source with
+`9f813707` using generated data, a 390-pixel Edge viewport and an added 90 ms
+per request. Across nine paired sessions the median time from sign-in to
+the first decoded image fell from 1,166 ms to 814 ms. Jude showed its first
+photo 797 ms after submission, down from 1,057 ms. The first image
+on the next page took 613 ms, down from 859 ms. With no added delay, the
+new conversation control took 98 ms longer to become usable after opening
+Jude in this same viewport. The first Jude image still appeared sooner.
+
+**Next checks.** Measure cold and warm loads in signed-in Windows Edge.
+Use a real microphone to change a filter and open a later result. Verify the
+Chapter 12 chooser with a family account and test the Android reader on an
+installed device. Two isolated Windows WeMM trials used generated examples.
+Household relevance and index coverage remain open. Production Search kept
+its existing models. GitHub Actions remains paused.
+
+The records below describe their respective dates.
+
 ## November 28 source and Windows delivery
 
 | Layer | Recorded revision |

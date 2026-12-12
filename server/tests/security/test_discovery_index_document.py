@@ -67,6 +67,37 @@ class DiscoveryIndexDocumentTests(unittest.TestCase):
                 d.validate(index, 'family-a', 100000)
                 self.assertEqual(d.packed(d._index_document(index)), d.packed(asdict(index)))
 
+    def test_id_validation_requires_canonical_ascii_and_strict_numeric_order(self):
+        class LooksLikeId(str):
+            pass
+
+        maximum = str(2**63 - 1)
+        valid = ('1', '2', '9', '10', '90', '100', '1000000000000000000', maximum)
+        self.assertEqual(d.ids(valid, len(valid), ordered=True), set(valid))
+        self.assertEqual(d.ids(valid[::-1], len(valid)), set(valid))
+        for value in ('', '0', '01', '-1', '+1', '1 ', '1\n', '１', '1٢', '1²',
+                      '9' * 20, str(2**63), '9' * 19, LooksLikeId('1'), 1, True, None):
+            with self.subTest(value=repr(value)), self.assertRaises(d.DiscoveryInvalid):
+                d.identifier(value)
+        for values in (('9', '10', '10'), ('10', '9'), ('3', '11', '10')):
+            with self.subTest(values=values), self.assertRaises(d.DiscoveryInvalid):
+                d.ids(values, 3, ordered=True)
+        with self.assertRaises(d.DiscoveryInvalid):
+            d.ids(('2', '1', '2'), 3)
+        with self.assertRaises(d.DiscoveryInvalid):
+            d.ids(valid, len(valid) - 1, ordered=True)
+
+    def test_equal_but_distinct_id_lists_are_both_validated(self):
+        class NonCanonical(str):
+            pass
+
+        ids = ('9', '10')
+        example = ReviewedIndex('family-a', '1', ids, ids, 'a' * 64)
+        self.assertEqual(d.validate(example, 'family-a', 2), ({}, {}))
+        for values in ((NonCanonical('9'), '10'), ('9', '11'), ('10', '9')):
+            with self.subTest(values=values), self.assertRaises(d.DiscoveryInvalid):
+                d.validate(replace(example, indexed_ids=values), 'family-a', 2)
+
     def test_large_index_admission_keeps_exact_byte_threshold_and_validation(self):
         index = next(self.indexes())
         scope = tuple(str(value) for value in range(101, 28115))
