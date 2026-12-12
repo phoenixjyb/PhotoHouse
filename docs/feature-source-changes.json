@@ -41607,6 +41607,31 @@
       "runtime_changed": false,
       "authorization_changed": false,
       "notes": "Extend the optional generated 48-frame test through schema expansion on a disposable fixture, separate contributor and reviewer identities, metadata-only selection, one saved link and an explicit original read after reopening."
+    },
+    {
+      "feature": "assistant_page_resume_scoped_facts",
+      "source_commit": "81bdc74149dc024682fe60debdf14ab9b992f1ea",
+      "base_commit": "b3b3df260e77a0310983b800a25d8f3562748311",
+      "files": [
+        {
+          "path": "server/backend/app/access/assistant_search.py",
+          "before_sha256": "e30807557c77dd21af8472bac33bc8aadd50d84b0a521eac04c9c2a04dbaa36f",
+          "sha256": "7665594367eccc039a0d22f2e53941be8a16bf1cc62d2db8e07cc58feab3cdb9"
+        },
+        {
+          "path": "server/backend/app/access/assistant_workspace_transport.py",
+          "before_sha256": "a0c5d08bdde13bb82f9581d6d9964bead1aabf8ae3f1d3fbb4a12050a25851ed",
+          "sha256": "5d0ed0efcd703349613e3738615c77fd1eb450cb9f2c7752e203a6664023e805"
+        },
+        {
+          "path": "server/tests/security/test_assistant_current_result.py",
+          "before_sha256": "27e9cfdc902dbc9370dc50d7049b0f39fb8e28749cca2cb6d81df9cd4ca20f92",
+          "sha256": "cd0efc0ac3a8b71d6f3e1eae3016c19728af5ae05b60aaf84c38f30f54aae1c3"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Sequential search and postflight reads still authorize and hash the fresh sources twice. Reuse only derived facts within one request for an identical binding. Cover v2 and v3 repeated pages and restoration."
     }
   ]
 }
