@@ -35,11 +35,20 @@ _MONTH_PATTERN = '|'.join(sorted(_MONTHS, key=len, reverse=True))
 _ZH_MONTHS = {'一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6,
               '七': 7, '八': 8, '九': 9, '十': 10, '十一': 11, '十二': 12}
 _ZH_DIGITS = '〇一二三四五六七八九'
+# A dictation engine may insert a space before a unit or after it. Match
+# that space in place so quoted text and reviewed labels keep their offsets.
+_ZH_MONTH_NAME = r'十一|十二|十|[一二三四五六七八九]'
+_ZH_MONTH_VALUE = r'\d{1,2}|' + _ZH_MONTH_NAME
+_ZH_RELATIVE_MONTH = r'1[0-2]|0?[1-9]|' + _ZH_MONTH_NAME
 _ZH_EXACT_DAY = (
-    r'(?:(?:(?P<year>(?:19|20)\d{2})年|(?P<relative_year>去年|今年))\s*)?'
-    r'(?P<month>\d{1,2}|十一|十二|十|[一二三四五六七八九])月(?:份)?\s*'
-    r'(?P<day>\d{1,2}|[二三]?十[一二三四五六七八九]?|[一二三四五六七八九])[日号號]'
+    r'(?:(?:(?P<year>(?:19|20)\d{2})[ \t]*年|(?P<relative_year>去年|今年))\s*)?'
+    rf'(?P<month>{_ZH_MONTH_VALUE})[ \t]*月(?:份)?\s*'
+    r'(?P<day>\d{1,2}|[二三]?十[一二三四五六七八九]?|[一二三四五六七八九])[ \t]*[日号號]'
 )
+_ZH_RANGE_START = r'(?:从\s*)?(?<!\d)(?P<y1>(?:19|20)\d{2})[ \t]*年[ \t]*(?P<m1>\d{1,2})[ \t]*月'
+_ZH_RANGE_END_YEAR = r'(?P<y2>(?:19|20)\d{2})[ \t]*年[ \t]*'
+_ZH_RANGE_END_MONTH = r'(?P<m2>\d{1,2})[ \t]*月'
+_ZH_RANGE_JOIN = r'\s*(?:到|至)\s*'
 # Scope English word boundaries to ASCII: Python's Unicode word boundary
 # treats Han and Latin letters as one word ("videos的", "找September").
 # Only boundary assertions use ASCII mode; the surrounding query, labels and
@@ -114,11 +123,10 @@ _DATE_ONLY_WORD = re.compile(
     r'this\s+month|last\s+month|'
     r'this\s+year|last\s+year|今天|昨天|本周|这周|上周|本月|这个月|這個月|上个月|上個月|今年|去年)$', re.I)
 _DATE_ONLY_SHAPE = re.compile(
-    rf'^(?:(?:19|20)\d{{2}}(?:年?|[-/.](?:\d{{1,2}}(?:[-/.]\d{{1,2}})?))'
+    rf'^(?:(?:19|20)\d{{2}}(?:(?:[ \t]*年)?|[-/.](?:\d{{1,2}}(?:[-/.]\d{{1,2}})?))'
     rf'|(?:19|20)\d{{2}}年\d{{1,2}}(?:月(?:份)?)?(?:\d{{1,2}}日?)?'
-    rf'|(?:19|20)\d{{2}}年(?:十一|十二|十|[一二三四五六七八九])月(?:份)?'
-    rf'|(?:去年|今年)(?:(?:1[0-2]|0?[1-9]|十一|十二|十|[一二三四五六七八九])月(?:份)?|(?:{_MONTH_PATTERN}))'
-    rf'|(?:\d{{1,2}}|十一|十二|十|[一二三四五六七八九])月(?:份)?'
+    rf'|(?:(?:19|20)\d{{2}}[ \t]*年[ \t]*)?(?:{_ZH_MONTH_VALUE})[ \t]*月(?:份)?'
+    rf'|(?:去年|今年)[ \t]*(?:(?:{_ZH_RELATIVE_MONTH})[ \t]*月(?:份)?|(?:{_MONTH_PATTERN}))'
     rf'|{_ZH_EXACT_DAY}'
     rf'|(?:{_MONTH_PATTERN})(?:\s+\d{{1,2}}(?:st|nd|rd|th)?(?:[,]?\s+(?:19|20)\d{{2}})?|\s+(?:19|20)\d{{2}})?'
     rf'|\d{{1,2}}(?:st|nd|rd|th)?\s+(?:{_MONTH_PATTERN})(?:[,]?\s+(?:19|20)\d{{2}})?)$', re.I)
@@ -247,9 +255,12 @@ def _extract_dates(text, today, *, month_year=None):
         (re.compile(r'(?a:\b)from\s+(?P<m1>' + _MONTH_PATTERN + r')\s+to\s+(?P<m2>' + _MONTH_PATTERN + r')\s+(?P<y2>(?:19|20)\d{2})(?a:\b)', re.I), 'english_shared'),
         (re.compile(r'(?a:\b)from\s+(?P<m1>' + _MONTH_PATTERN + r')\s+(?P<y1>(?:19|20)\d{2})\s+to\s+(?P<m2>' + _MONTH_PATTERN + r')\s+(?P<y2>(?:19|20)\d{2})(?a:\b)', re.I), 'english'),
         (re.compile(r'(?a:\b)between\s+(?P<m1>' + _MONTH_PATTERN + r')\s+(?P<y1>(?:19|20)\d{2})\s+and\s+(?P<m2>' + _MONTH_PATTERN + r')\s+(?P<y2>(?:19|20)\d{2})(?a:\b)', re.I), 'english'),
-        (re.compile(r'(?:从\s*)?(?<!\d)(?P<y1>(?:19|20)\d{2})年(?P<m1>\d{1,2})月(?P<d1>\d{1,2})日?\s*(?:到|至)\s*(?P<y2>(?:19|20)\d{2})年(?P<m2>\d{1,2})月(?P<d2>\d{1,2})日?(?!\d)'), 'numeric_days'),
-        (re.compile(r'(?:从\s*)?(?<!\d)(?P<y1>(?:19|20)\d{2})年(?P<m1>\d{1,2})月\s*(?:到|至)\s*(?P<y2>(?:19|20)\d{2})年(?P<m2>\d{1,2})月(?!\d)'), 'numeric_months'),
-        (re.compile(r'(?:从\s*)?(?<!\d)(?P<y1>(?:19|20)\d{2})年(?P<m1>\d{1,2})月\s*(?:到|至)\s*(?P<m2>\d{1,2})月(?!\d)'), 'numeric_shared'),
+        (re.compile(_ZH_RANGE_START + r'[ \t]*(?P<d1>\d{1,2})(?:[ \t]*日)?' + _ZH_RANGE_JOIN
+                    + _ZH_RANGE_END_YEAR + _ZH_RANGE_END_MONTH
+                    + r'[ \t]*(?P<d2>\d{1,2})(?:[ \t]*日)?(?!\d)'), 'numeric_days'),
+        (re.compile(_ZH_RANGE_START + _ZH_RANGE_JOIN + _ZH_RANGE_END_YEAR
+                    + _ZH_RANGE_END_MONTH + r'(?!\d)'), 'numeric_months'),
+        (re.compile(_ZH_RANGE_START + _ZH_RANGE_JOIN + _ZH_RANGE_END_MONTH + r'(?!\d)'), 'numeric_shared'),
         # Whole-year endpoints form one inclusive interval. Keep them after
         # the more precise ranges and refuse a partial month/day endpoint.
         (re.compile(r'(?a:\b)from\s+(?P<y1>(?:19|20)\d{2})年?\s+(?:to|through)\s+(?P<y2>(?:19|20)\d{2})年?(?![0-9a-z_]|[./-]\d|年|月|日)', re.I), 'years'),
@@ -315,8 +326,13 @@ def _extract_dates(text, today, *, month_year=None):
     # ISO and Chinese numeric year/month/day forms. A date-shaped but invalid
     # calendar value is an error, never a partially consumed year/month.
     numeric = re.compile(
-        r'(?<!\d)((?:19|20)\d{2})(?:[-/.](\d{1,2})(?:[-/.](\d{1,2}))?|年(\d{1,2})(?:月(?:份)?)?(?:(\d{1,2})日?)?)(?!\d)')
-    for match in numeric.finditer(text):
+        r'(?<!\d)((?:19|20)\d{2})(?:[-/.](\d{1,2})(?:[-/.](\d{1,2}))?'
+        r'|[ \t]*年[ \t]*(\d{1,2})(?:[ \t]*月(?:份)?)?(?:(\d{1,2})日?)?)(?!\d)')
+    # Keep a dictated “1 张照片” out of optional numeric month/day slots.
+    # Only probe the mask here. The residue still carries the original words
+    # through the reviewed-label, negation and photo-article checks below.
+    numeric_surface = _ZH_SINGLE_PHOTO_ARTICLE.sub(lambda m: ' ' * len(m.group()), text)
+    for match in numeric.finditer(numeric_surface):
         if overlaps(match):
             continue
         year = int(match.group(1))
@@ -335,14 +351,14 @@ def _extract_dates(text, today, *, month_year=None):
 
     # Preserve the prior parser's Chinese year-only and Chinese numeral
     # year/month forms as complete spans (including forms such as 2032年九月).
-    chinese_year_month = re.compile(r'(?<!\d)((?:19|20)\d{2})年(十一|十二|十|[一二三四五六七八九])月(?:份)?')
+    chinese_year_month = re.compile(rf'(?<!\d)((?:19|20)\d{{2}})[ \t]*年[ \t]*({_ZH_MONTH_NAME})[ \t]*月(?:份)?')
     for match in chinese_year_month.finditer(text):
         if overlaps(match):
             continue
         year, month = int(match.group(1)), _ZH_MONTHS[match.group(2)]
         add(match, *_month_bounds(year, month))
-    year_only = re.compile(r'(?<!\d)((?:19|20)\d{2})年(?!\d)')
-    for match in year_only.finditer(text):
+    year_only = re.compile(r'(?<!\d)((?:19|20)\d{2})[ \t]*年(?!\d)')
+    for match in year_only.finditer(numeric_surface):
         if overlaps(match):
             continue
         year = int(match.group(1))
@@ -396,7 +412,7 @@ def _extract_dates(text, today, *, month_year=None):
         rf'(?:(?P<year_zh>去年|今年)[ \t]*|'
         rf'(?P<year_en>(?a:\b(?:last|this)[ \t]+year\b))[ \t]*|'
         rf'(?a:\blast\b)[ \t]+)'
-        rf'(?:(?P<month_num>1[0-2]|0?[1-9]|十一|十二|十|[一二三四五六七八九])月(?:份)?|'
+        rf'(?:(?P<month_num>{_ZH_RELATIVE_MONTH})[ \t]*月(?:份)?|'
         rf'(?P<month_name>(?:{_MONTH_PATTERN}))(?a:\b))', re.I)
     for match in relative_month.finditer(text):
         if overlaps(match):
@@ -421,12 +437,12 @@ def _extract_dates(text, today, *, month_year=None):
         start, end = _month_bounds(month_year, month)
         add(match, start, end)
 
-    chinese_month = re.compile(r'(?<!\d)(十一|十二|十|[一二三四五六七八九])月(?:份)?')
+    chinese_month = re.compile(rf'(?<!\d)({_ZH_MONTH_NAME})[ \t]*月(?:份)?')
     for match in chinese_month.finditer(text):
         if overlaps(match):
             continue
         # 同一月份 refers to the selected month. Its suffix isn't January.
-        if match.group(0) == '一月份' and match.start() and text[match.start() - 1] == '同':
+        if match.group(1) == '一' and match.group(0).endswith('月份') and match.start() and text[match.start() - 1] == '同':
             continue
         if not month_year:
             return [], text, 'conflicting_dates'
@@ -434,7 +450,7 @@ def _extract_dates(text, today, *, month_year=None):
 
     # Preserve numeric month-only forms (for example, "9月") and reject an
     # invalid month as a date condition instead of consuming only its suffix.
-    numeric_month = re.compile(r'(?<!\d)(\d{1,2})月(?:份)?')
+    numeric_month = re.compile(r'(?<!\d)(\d{1,2})[ \t]*月(?:份)?')
     for match in numeric_month.finditer(text):
         if overlaps(match):
             continue

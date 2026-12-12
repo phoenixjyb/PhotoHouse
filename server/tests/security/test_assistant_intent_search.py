@@ -96,6 +96,20 @@ class AssistantIntentSearchTests(unittest.TestCase):
                 self.assertIn('interpretation', body)
                 self.assertEqual(calls, ['entities', 'search'])
 
+    def test_a_spaced_chinese_month_is_one_filter_including_bare_replies(self):
+        for ask in (self.turn, self.intent):
+            first = ask('找 2032 年 9 月的照片').json()
+            self.assertEqual(first['kind'], 'results', first)
+            self.assertEqual(first['filters'], {'date': {'from': '2032-09-01', 'to': '2032-09-30'}, 'media': ['image']})
+            videos = ask('只看视频', context=first['context']).json()
+            self.assertEqual(videos['filters'], {**first['filters'], 'media': ['video']})
+            for words in ('2024 年 10 月', '2024年 十 月份', '２０２４　年　１０　月'):
+                with self.subTest(version=first['version'], words=words):
+                    changed = ask(words, context=videos['context']).json()
+                    self.assertEqual(changed['filters'], {'date': {'from': '2024-10-01', 'to': '2024-10-31'}, 'media': ['video']})
+                    self.assertEqual(changed['kind'], 'results', changed)
+        self.assertEqual(self.planner.calls, [])
+
     def test_spoken_year_clears_old_month_and_video_followup_keeps_new_year(self):
         previous = self.intent('find photos in September 2032').json()
         self.assertGreater(len(previous['items']), 0)

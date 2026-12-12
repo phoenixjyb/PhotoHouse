@@ -1,40 +1,91 @@
 # Using Jude / 小贾
 
-Jude is the private assistant inside the PhotoHouse Web workspace. It works in
-the signed-in account's current library. The [October 29 delivery](RELEASE_2026-10-29.md)
-includes the new Web UI and a real server speech → Search → reply-audio result;
-physical microphone/speaker and native phone/TV acceptance remain separate.
+Jude is PhotoHouse's private Web assistant. Sign in and choose the family library
+you want to use. Jude can help you find photos and videos in that library.
 
-## Find photos
+小贾是 PhotoHouse 网页里的私密助手。登录后，先选择要使用的家庭相册库，
+就可以请小贾帮你查找其中的照片和视频。
 
-1. Sign in and select the intended library. Open the assistant workspace.
-2. Type a request, or explicitly start foreground voice interaction. Review the
-   interpreted conditions and returned cards; unsupported conditions can require
-   clarification rather than silently widening the search.
-3. Continue within the visible conversation. Opening a result is a distinct user
-   action. Membership, library, conversation and revision checks still apply.
+**Availability / 可用情况**
+
+The last verified Windows API and Web release was `dd5d2b24` on December 12,
+2026. The new draft, voice and date controls described here have passed local
+checks with generated data. Windows delivery and a real microphone test are
+still pending for those changes.
+
+Windows 上次确认部署的 API 和网页版本为 2026 年 12 月 12 日的 `dd5d2b24`。
+这里介绍的新草稿、语音和日期操作已用模拟数据在本地验证，仍待部署到 Windows
+并用真实设备的麦克风试用。
+
+## Find photos and videos / 查找照片和视频
+
+### English
+
+1. Ask “Find photos in September 2024” and choose **Find**. Check **Filters**
+   to see which conditions Jude used. Choose **Back to results** to browse.
+2. Say or type “only videos”. The September filter stays in place. Tap a
+   thumbnail to open it. On a later page, **Return to first results and
+   continue asking** keeps any text you have typed.
+3. Ask “the following month” to move from September to October 2024.
+   “The same month the previous year” then selects October 2023. “Same month
+   last year” uses the calendar year before today.
+4. When a full month has no matches, Jude can offer the last matching month
+   from the preceding reply. Selecting a suggestion fills an empty message
+   box. Edit it if needed and choose **Find**. You decide when to send.
+
+### 中文
+
+1. 输入“找 2024 年 9 月的照片”，点击 **查找**。点 **条件** 查看小贾实际使用的
+   筛选条件，再点 **返回结果** 浏览。
+2. 继续说或输入“只看视频”，小贾会保留 9 月这个条件。点缩略图即可打开。
+   在后续页点 **返回首批结果并继续提问**，已输入的文字会保留。
+3. 说“那下一个月呢”，就会从 2024 年 9 月切换到 10 月。接着说“上一年的同月”，
+   就是 2023 年 10 月。“去年同期”则以今天为准，查找去年相同的日期范围。
+4. 如果选中的整月没有结果，小贾可以建议试试上一条回复中有结果的月份。
+   点选建议只会填入空白输入框。你可以先修改，再点 **查找** 发送。
+
+### Resume an unsent question / 继续编辑未发送的问题
+
+If you switch apps, this tab can hold an unsent question in memory for up to
+15 minutes. Choose **Continue draft** when you return. Jude checks access and
+the conversation revision before restoring the text. Reloading or closing the
+tab clears it. A conversation can hold up to 200 requests. When it fills up,
+start a new conversation. The old one remains readable during its retention period.
+
+切换应用后，原标签页可在内存中暂存未发送的问题，最长 15 分钟。回来后点
+**继续编辑草稿**，小贾会确认你仍有权限且原对话未改变，再恢复文字。刷新或
+关闭标签页会清除暂存。每个对话最多可提交 200 次请求，达到上限时请新建对话。
+原对话在保留期内仍可查看。
 
 The model-backed `agent_media_search_v1` lane has three typed read-only tools.
 It cannot run shell commands, write SQL, change permissions or automatically save
 or publish a story. Existing story reading, draft editing and playback actions
-have their own contracts; they are not generic agent powers.
+each have their own access checks.
 
-## Voice interaction
+## Voice interaction / 语音交流
 
-- **Start / 开始** grants the visible foreground session permission to alternate
-  listening, requesting a read-only result and playing its reply.
-- **Pause / 暂停** and **End / 结束** remain available. The microphone is off while
-  reply audio plays. The next capture depends on actual playback completion and
-  a still-valid foreground session.
-- Account/library changes, hidden pages, interruption and uncertain request state
-  fence late results and pause the flow. Resume explicitly when requested.
-- Outside that opted-in session, recording, inserting a transcript and sending
-  the request are separate actions. Typed requests remain an alternative when
-  microphone permissions or local speech services are unavailable.
+Choose **Start voice** and keep Jude visible. Say “next page”, then use a
+number shown on that page to open a result. Say “continue search” to ask a
+follow-up. **Skip reply and speak** stops playback so you can take the next
+turn. The microphone stays off during playback.
 
-This is half-duplex local speech interaction, not unrestricted background
-listening or a cloud Realtime connection. The measured server demonstration took
-28.688 seconds; that is one result, not a latency guarantee for every device/query.
+点 **开始语音**，让小贾保持在前台。可以说“下一页”，再按页面上显示的编号
+打开结果。说“继续查找”即可继续提问。播报时麦克风关闭。想先说话，可以点
+**跳过播报，继续说**。
+
+Use **Pause** or **End** at any time. Switching apps, changing accounts or
+libraries, or losing confirmation of a request can interrupt the session.
+Check the on-screen guidance before resuming. Outside a voice session,
+recording, inserting the transcript and sending are separate actions. You
+can type whenever the microphone or local speech service is unavailable.
+
+可以随时点 **暂停** 或 **结束**。切换应用、账号或相册库，以及请求结果尚未
+确认时，语音会话可能中断。请根据屏幕提示继续。语音会话以外，录音、插入
+识别文字和发送是分开的操作。麦克风或本地语音服务不可用时可以用文字提问。
+
+The [October 29 delivery](RELEASE_2026-10-29.md) recorded one server-side
+speech search and audio reply. Latency and microphone behavior on a family
+device still need a separate test.
 
 ## Recover a completed recognition request
 
@@ -65,52 +116,30 @@ The focused client CJS and syntax checks and synthetic ASGI/Chromium case passed
 with screenshot review. This is local source-preview evidence, not Windows
 installation or family/device acceptance.
 
-## Search conversation context and current qualification
+## Search conversation context and qualification history
 
-The October 30 compact chat layout and bounded conversation projection were
-deployed from `daa7e14`. That dated rollout does not establish acceptance for
-the current Search follow-up contract.
+The October 30 release `daa7e14` introduced compact chat and a limited
+conversation history. The later R10 native trial made two model calls.
+The second turn asked for clarification and failed its required refinement.
+The configuration, provider and cleanup checks passed. The trial missed its
+rollout window. A later local parser fix handled “Refine the last search to
+videos only”, which had previously returned `unsupported_negation`. The
+original R10 outcome remains recorded as a failure.
 
-The later R10 native attempt made two real model inferences. The first Search
-reached the model; the natural-language follow-up in turn two returned a
-clarification instead of fulfilling the requested refinement. The attempt was
-refused, so it is not a two-turn native pass or a new live acceptance. The
-profile, configuration and provider checks passed, as did native cleanup. This
-result is limited to that follow-up path; it does not mean all incumbent Search
-behavior failed, and existing basic Search evidence remains separate. The
-latest permitted start for a 2,700-second live rollout was 22:45 UTC. That time
-expired before qualification, so no live rollout was admitted; no full live
-check or operation ran.
+In the current source, a date correction keeps the selected year when it is
+unambiguous. An explicit year takes precedence. An ambiguous or unsupported
+condition calls for clarification. Empty results keep the requested filters.
 
-The intended follow-up behavior retains supported conditions. For example,
-“找去年九月份的照片” selects the previous calendar year's September and images;
-“只看视频” changes only media type. For “改成十月份”, the intended behavior
-retains the prior year only when it is unambiguous; an ambiguous year requires
-clarification. Explicit dates override that context. Unsupported conditions
-still need clarification. Empty results must not cause the service to silently
-discard a requested condition. The ordinary same-session follow-up path remains
-unqualified after the R10 refusal.
-
-Search result context and its protected continuation/recovery receipts are bound
-to the authenticated login-token/session identity. Token rotation deliberately
-invalidates the prior context: reuse with the new token returns HTTP 409 and
-requires a fresh search. Result context is not carried between login sessions.
-The 20 focused source tests exercise qualification-helper session-rotation
-timing; they do not test application authentication behavior or establish live
-token-rotation behavior. See [Search v2](ASSISTANT_JOINT_SEARCH_V2.md#contract-and-compatibility)
+Search results and their recovery receipts are bound to the signed-in session.
+Rotating the login token invalidates the previous result context. Reusing it
+returns HTTP 409 and requires a fresh search. The 20 qualification-helper
+checks cover session-rotation timing. Live authentication behavior requires
+a separate test. See [Search v2](ASSISTANT_JOINT_SEARCH_V2.md#contract-and-compatibility)
 for the context binding and source checks.
 
-A local reproduction confirmed that `Refine the last search to videos only`
-returns clarification marked `unsupported_negation`, while `only videos` and
-`只看视频` are accepted. The isolated parser fix is now implemented in source;
-67 focused tests covering 169 subtests passed. This is source-only evidence and
-does not establish deployment or native acceptance: the R10 follow-up was
-refused, so there is no two-turn native pass or new live rollout. The
-reproduction establishes the phrase discrepancy, not a broader cause.
-The deployed assistant carries recent exchanges in the signed-in library's
-server conversation and rechecks ownership and revision for each request.
-Continuity comes from app-managed, authorized retained history; the model does
-not have self-memory or an unconstrained agent loop.
+The app stores the authorized history for each private library conversation.
+It rechecks ownership and revision on each request and passes recent exchanges
+to Jude. This limits the context to the current account and library.
 
 When optional automatic story refinement is deployed and enabled, a saved story
 can queue a proposal bound to that exact revision. An existing story can also be

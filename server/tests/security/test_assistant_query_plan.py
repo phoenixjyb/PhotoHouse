@@ -329,6 +329,35 @@ class AssistantQueryPlanTests(unittest.TestCase):
             with self.subTest(words=words):
                 self.assert_ready(words, expected)
 
+    def test_spaced_capture_dates_keep_precise_units_and_unrelated_conditions(self):
+        for words, start, end in (
+                ('找 2024 年 9 月的照片', '2024-09-01', '2024-09-30'),
+                ('帮我查一下 2024 年 1 张照片', '2024-01-01', '2024-12-31'),
+                ('找2024年1张照片', '2024-01-01', '2024-12-31'),
+                ('找2024年9月1张照片', '2024-09-01', '2024-09-30'),
+                ('找 2024 年 1 月 1 日的 1 张照片', '2024-01-01', '2024-01-01'),
+                ('找 2024年 9月份 的照片', '2024-09-01', '2024-09-30'),
+                ('找 ２０２４　年 九 月的照片', '2024-09-01', '2024-09-30'),
+                ('找 2024 年 2 月 29 号的照片', '2024-02-29', '2024-02-29'),
+                ('找 2024 年 二 月 二十九 日的照片', '2024-02-29', '2024-02-29'),
+                ('找去年 9 月的照片', '2031-09-01', '2031-09-30'),
+                ('找从 2030 年 9 月到 11 月的照片', '2030-09-01', '2030-11-30'),
+                ('找从 2030 年 9 月到 2031 年 2 月的照片', '2030-09-01', '2031-02-28'),
+                ('找从 2030 年 9 月 5 日至 2030 年 9 月 7 日的照片', '2030-09-05', '2030-09-07')):
+            with self.subTest(words=words):
+                self.assert_ready(words, {'media': ['image'], 'date': {'from': start, 'to': end}})
+        for words in ('找 2023 年 2 月 29 日的照片', '找 2030 年 13 月的照片',
+                      '找 20 24 年 9 月的照片', '找 2032 年 9 月和 10 月的照片',
+                      '找 2024 年 11 张照片', '找 2030 年 9 月的第 1 张照片',
+                      '找 2032 年 9 月 31 日到 2032 年 10 月 1 日的照片'):
+            with self.subTest(words=words):
+                self.assertEqual(plan(words).status, 'clarification')
+        words = '找 2024 年 9 月的照片'
+        entities = {**resolved_entities(words), 'labels': ['9 月'],
+                    'groups': {'people': ['301'], 'locations': [], 'tags': []}}
+        self.assertEqual(plan(words, entities=entities).reason, 'ambiguous_date_entity')
+        self.assert_ready('找包含“2024 年 9 月”的照片', {'media': ['image'], 'text': '2024 年 9 月'})
+
     def test_chinese_month_suffix_is_consumed_as_part_of_the_month(self):
         now = datetime(2026, 10, 30, 12, 0)
         cases = {
@@ -344,7 +373,7 @@ class AssistantQueryPlanTests(unittest.TestCase):
                 self.assertEqual((result.status, result.filters), ('ready', expected), result)
                 self.assertEqual(query_mode(words.removeprefix('找').removesuffix('的照片')),
                                  'refine')
-        for words in ('去年13月份', '2025年13月份'):
+        for words in ('去年13月份', '去年 13 月份', '2025年13月份', '2025 年 13 月份'):
             with self.subTest(words=words):
                 self.assertEqual(query_mode(words),
                                  'refine' if words.startswith('2025') else None)
