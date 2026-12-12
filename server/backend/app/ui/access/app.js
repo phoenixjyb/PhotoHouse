@@ -749,7 +749,7 @@
   const photoState={
     image:null,surface:null,mode:'fit',scale:1,presentation:null,pointers:new Map()
   };
-  const sequenceState={items:[],index:0,origin:'single',playing:false,timer:null,busy:false,frameSearch:null,relatedPreview:null};
+  const sequenceState={items:[],index:0,origin:'single',playing:false,timer:null,busy:false,frameSearch:null,relatedPreview:null,assistantReturn:null};
   const transferState={selected:new Map(),source:null,destinations:[],review:null,busy:false,load:0,canMove:null};
   Object.assign(words.en,{viewPrevious:'Previous photo',viewNext:'Next photo',viewPlay:'Play slideshow',viewPause:'Pause slideshow',viewInterval:'Each preview',viewPage:'This page',viewAlbum:'This album',viewSequenceHelp:'Slideshow uses these previews only; videos are shown as still previews.'});
   Object.assign(words.zh,{viewPrevious:'上一张',viewNext:'下一张',viewPlay:'播放幻灯片',viewPause:'暂停幻灯片',viewInterval:'每张预览',viewPage:'当前页',viewAlbum:'当前相册',viewSequenceHelp:'幻灯片仅播放此组预览，视频显示为静态预览。'});
@@ -822,7 +822,7 @@
   }
   function closeViewerFromUI(){
     const context=sequenceState.frameSearch,returnToSearch=assistantFrameSearchItemCurrent(context,storyState.asset);
-    const related=sequenceState.relatedPreview;
+    const related=sequenceState.relatedPreview,returnToJude=sequenceState.assistantReturn;
     if(!canLeaveViewer())return;
     closeViewer();
     if(returnToSearch&&assistantStoryAddTargetCurrent(context.entry)){
@@ -831,6 +831,7 @@
       if(context.returnFocus?.isConnected)context.returnFocus.focus({preventScroll:true});
     }else if(context&&assistantStoryTarget===context.entry)closeAssistantWorkspace({restoreFocus:false,restoreScroll:false});
     else if(related?.isCurrent()&&related.trigger.isConnected)related.trigger.focus({preventScroll:true});
+    else if(returnToJude)returnToJude();
   }
   function resetStoryEditor(){
     storyState.editing=null;storyState.dirty=false;storyState.pending=null;
@@ -916,7 +917,7 @@
     clearTimeout(sequenceState.timer);sequenceState.timer=null;sequenceState.playing=false;
     if(!keepFrame){
       sequenceState.items=[];sequenceState.index=0;sequenceState.busy=false;
-      sequenceState.frameSearch=null;sequenceState.relatedPreview=null;updateSequence();
+      sequenceState.frameSearch=null;sequenceState.relatedPreview=null;sequenceState.assistantReturn=null;updateSequence();
     }
     resetPhotoView(keepFrame);
     faceState.load++;faceState.page=1;$('face-list').replaceChildren();$('face-panel').hidden=true;$('face-panel').open=false;$('face-status').textContent='';$('face-pages').hidden=true;
@@ -1269,10 +1270,12 @@
     send.disabled=restart||blocked||resumeOnly||sessionOwnsVoice||paging?.disabled||!$('assistant-text').value.trim();
     $('assistant-resume-question').hidden=!resumeOnly;
     $('assistant-resume-question').disabled=blocked||sessionOwnsVoice||!resultPageActionAllowed(privateSnapshot);
+    const pageExample=voicePage&&!$('assistant-text').value.trim();
     const hint=$('assistant-send-shortcut'),hintKey=threadFull?'assistantThreadFull':changed?'assistantSearchAgain':
-      paging?paging.hint:resumeOnly?'assistantResumeHint':mediaFilter?'assistantPageSendHint':'assistantSendShortcut';
-    if(hint.dataset.i18n!==hintKey){
-      hint.dataset.i18n=hintKey;hint.textContent=t(hintKey);
+      paging?paging.hint:pageExample?'assistantPageNumber':resumeOnly?'assistantResumeHint':mediaFilter?'assistantPageSendHint':'assistantSendShortcut';
+    const hintText=voicePage?t(hintKey).replace('{number}',String((voicePage.page-1)*voicePage.page_size+1)):t(hintKey);
+    if(hint.dataset.i18n!==hintKey||hint.textContent!==hintText){
+      hint.dataset.i18n=hintKey;hint.textContent=hintText;
       if(resumeOnly||restart||paging?.disabled)$('assistant-text').removeAttribute('aria-keyshortcuts');
       else $('assistant-text').setAttribute('aria-keyshortcuts','Control+Enter Meta+Enter');
     }
@@ -1428,13 +1431,29 @@
     return [2,3].includes(snapshot?.currentResult?.version)&&snapshot.capabilities?.server_owned_turns===true&&
       [2,3].includes(snapshot.capabilities.search?.version);
   }
+  function assistantPageThumbnail(page,number){
+    if(!Number.isSafeInteger(number))return null;
+    const index=number-((page.page-1)*page.page_size+1);
+    const item=page.items[index],card=$('assistant-results').children[index];
+    const button=card?.querySelector('.assistant-thumbnail-open');
+    return item&&card?.dataset.assetId===item.id&&!card.hidden&&button?.isConnected&&
+      !button.hidden&&!button.disabled?button:null;
+  }
   function typedAssistantPageAction(snapshot){
     // Only a complete typed command can reuse the visible page buttons.
     // Keep recorded submissions bound to their transcript receipts.
     const text=$('assistant-text').value;
     if(!text||text!==snapshot?.draft||assistantState.transcriptRequestId)return null;
     const action=window.PhotoHouseVoiceSessionControl?.(text);
-    if(action!=='next_page'&&action!=='previous_page')return null;
+    if(action!=='next_page'&&action!=='previous_page'){
+      const page=boundAssistantResultPage(snapshot);
+      if(!page)return null;
+      const number=window.PhotoHouseVoiceResultNumber?.(text);
+      if(number==null)return null;
+      const thumbnail=assistantPageThumbnail(page,number);
+      return {thumbnail,disabled:!thumbnail,label:'assistantOpenNumber',
+        hint:thumbnail?'assistantOpenInPlace':'assistantPageNumber'};
+    }
     const page=boundAssistantResultPage(snapshot,{inPicker:true});
     if(!page&&!boundAssistantFirstPage(snapshot,{inPicker:true}))return null;
     const forward=action==='next_page',disabled=forward?!(page||snapshot.currentResult).has_more:!page;
@@ -1443,8 +1462,7 @@
   }
   function canSendPageFilter(snapshot){
     const text=$('assistant-text').value;
-    // Opening an item, a mixed request or a draft with picks needs the
-    // explicit return. Only a whole media filter is unambiguous here.
+    // Only a whole media filter may change the result set from a later page.
     return canRefineResultPage(snapshot)&&snapshot.storySelection.length===0&&
       !assistantState.transcriptRequestId&&text===snapshot.draft&&window.PhotoHouseVoiceMediaFilter?.(text)===true;
   }
@@ -1870,10 +1888,8 @@
             pauseAssistantVoice('assistantVoicePageChanged');return;
           }
           const number=window.PhotoHouseVoiceResultNumber?.(text);
-          const index=number==null?-1:number-((resultPage.page-1)*resultPage.page_size+1);
-          const item=resultPage.items[index],card=$('assistant-results').children[index];
-          const button=card?.querySelector('.assistant-thumbnail-open');
-          if(!item||!button||card.dataset.assetId!==item.id||button.disabled){
+          const button=assistantPageThumbnail(resultPage,number);
+          if(!button){
             pauseAssistantVoice('assistantVoicePageInvalid');return;
           }
           // Use the identical protected open path as a tap on this thumbnail.
@@ -2500,11 +2516,17 @@
   words.zh.assistantPageSendHint='点“查找”只切换照片或视频，保留其他条件。';
   words.en.assistantPageSendHint='Find changes only the media type and keeps your other filters.';
   Object.assign(words.en,{
+    assistantPageNumber:'Use the numbers on this page. Try “Open item {number}”.',
+    assistantOpenNumber:'Open',
+    assistantOpenInPlace:'Open this item and keep your place in the results.',
     assistantPagingHint:'Change pages and keep your picks. This won’t send a new question.',
     assistantPagingFirst:'You’re on the first page. Your picks are unchanged.',
     assistantPagingLast:'You’re on the last page. Your picks are unchanged.'
   });
   Object.assign(words.zh,{
+    assistantPageNumber:'请用本页的编号，例如“打开第{number}项”。',
+    assistantOpenNumber:'打开',
+    assistantOpenInPlace:'打开这项，返回时继续浏览当前页。',
     assistantPagingHint:'翻页会保留已选画面，不会发送新问题。',
     assistantPagingFirst:'已是第一页，已选画面不变。',
     assistantPagingLast:'已是最后一页，已选画面不变。'
@@ -2814,6 +2836,28 @@
   });
   function assistantStoryAddTargetCurrent(entry=assistantStoryTarget){
     return !!entry&&entry===assistantStoryTarget&&assistantBindingCurrent(entry.owner)&&entry.target.isCurrent();
+  }
+  function assistantThumbnailReturn(turn,button){
+    if(assistantStoryTarget||!$('assistant-workspace-dialog').open)return null;
+    const root=$('assistant-results'),workspace=privateAssistant,binding=assistantState.binding;
+    const current=()=>workspace===privateAssistant&&assistantBindingCurrent(binding)&&
+      root.__assistantRenderedTurn===turn&&root.__assistantRenderedOwner==='private'&&
+      root.contains(button)&&!button.disabled&&assistantStripExchange(workspace?.state());
+    const exchange=current();
+    if(!exchange)return null;
+    const trigger=assistantWorkspaceReturnFocus,setHash=location.hash==='#assistant-panel';
+    const top=$('assistant-workspace-content').scrollTop,left=root.scrollLeft;
+    // Only a user closing this viewer can return to this exact reply.
+    // Authorization changes clear the sequence and invalidate the binding.
+    return ()=>{
+      if(document.hidden||assistantStoryTarget||current()!==exchange)return;
+      openAssistantWorkspace(trigger,{setHash});
+      if(!$('assistant-workspace-dialog').open||current()!==exchange)return;
+      $('assistant-workspace-content').scrollTop=top;
+      root.scrollLeft=left;
+      button.focus({preventScroll:true});
+      button.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+    };
   }
   function assistantFrameSearchContext(turn,epoch,items,returnFocus){
     const entry=assistantStoryTarget,root=$('assistant-results');
@@ -3194,7 +3238,8 @@
         const frameSearch=assistantStoryTarget?assistantFrameSearchContext(turn,epoch,assistantState.items,button):null;
         if(assistantStoryTarget&&!assistantFrameSearchItemCurrent(frameSearch,item))return;
         reportAssistantOutcome(assistantState.turnReceipt,'open_requested');
-        void openAsset(item,{sequence:frameSearch?.items||assistantState.items,origin:'assistant',frameSearch});
+        void openAsset(item,{sequence:frameSearch?.items||assistantState.items,origin:'assistant',frameSearch,
+          assistantReturn:assistantThumbnailReturn(turn,button)});
       });
       const actions=document.createElement('div');actions.className='assistant-actions assistant-result-actions';if(!useStrip)actions.append(button);
       if(owner==='private'&&turn.kind==='results'&&[2,3].includes(turn.version)&&
@@ -3259,6 +3304,11 @@
       if(paging){
         const send=$('assistant-send');
         if(paging.disabled||event.submitter!==send||send.disabled||send.hidden||document.hidden)return;
+        if(paging.thumbnail){
+          if(!resultPageActionAllowed(pageState))return;
+          privateAssistant.setDraft('');$('assistant-text').value='';syncAssistantControls();
+          paging.thumbnail.click();return;
+        }
         return moveAssistantResultPage(event,paging.step);
       }
       if(pageState?.resultPageActive)return submitPageFilter(event,pageState);
@@ -4270,11 +4320,12 @@
     const {items,origin}=s;
     await openAsset(items[next],{sequence:items,origin,advance:true,play:automatic&&s.playing,frameSearch:s.frameSearch,relatedPreview:s.relatedPreview});
   }
-  async function openAsset(item,{sequence=[item],origin='single',advance=false,play=false,frameSearch=null,relatedPreview=null,moment=null}={}) {
+  async function openAsset(item,{sequence=[item],origin='single',advance=false,play=false,frameSearch=null,relatedPreview=null,moment=null,assistantReturn=null}={}) {
     if(state.locked||relatedPreview&&!relatedPreview.isCurrent())return;
     closeAssistantWorkspace({restoreFocus:false,restoreScroll:false,preserveFrameSearch:!!frameSearch});
     const epoch=state.generation;
     closeViewer({keepFrame:advance});storyState.asset=item;storyState.page=1;
+    if(!advance)sequenceState.assistantReturn=assistantReturn;
     sequenceState.items=sequence.slice();sequenceState.index=Math.max(0,sequence.findIndex(asset=>asset.id===item.id));sequenceState.origin=origin;sequenceState.busy=true;sequenceState.playing=play;sequenceState.frameSearch=frameSearch;sequenceState.relatedPreview=relatedPreview;updateSequence();
     const viewerGeneration=state.viewerGeneration;if(!$('viewer').open)$('viewer').showModal();$('viewer-title').textContent=assetLabel(item);syncViewerStoryChoice();
     $('photo-viewer').hidden=false;setViewQuality('loading',true);
