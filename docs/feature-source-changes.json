@@ -41562,6 +41562,31 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Offer an explicit Continue asking action on later pages and prepare editable filter drafts only after checking the same conversation. Protect edits made before or during that read. No automatic text submission."
+    },
+    {
+      "feature": "jude-reveal-page-preview-dec13",
+      "source_commit": "1f1483567f1c686182710154d79d8ff218877d3c",
+      "base_commit": "6a53b9fa7e28704cce95f0259b936ea11886e1c3",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "7b354b92ccc6841eae61ece73a0551d64c73923fd9808bda2b241a3037cf4cc1",
+          "sha256": "92f079706cee653551562399d01e9fb55220e120f3f02bfa56cd396567df2207"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "5eaa6aaa6569406e4db802f7f78761748ac5fd926414e52ec394f5d06471a023",
+          "sha256": "b1ee2707202b5f94eb43df6675fcdc38e1aa42ffb23f5e906861b04021ed2b90"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "36d034b7c03187fdd1332003d0e17bd94201c7ab245712e5468739fce8b53edf",
+          "sha256": "6f364da23b86dfe53fede1a10e35a384096516ce1c5384bc2137b6e6896869e5"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Bring the first authorized thumbnail into view after explicit navigation, restore keyboard access to the strip and give a single match more space. Check desktop, phone and enlarged text layouts."
     }
   ]
 }
