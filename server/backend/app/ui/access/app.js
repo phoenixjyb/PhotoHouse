@@ -4846,16 +4846,28 @@
           catch(fallbackError){if(stale(epoch)||![400,404].includes(fallbackError.status))throw fallbackError;result=await request(libraryPath('/assets',{page:String(state.page),page_size:'24'}),{epoch});}
         }
       }
-      if(stale(epoch)||ticket!==galleryLoad||discoveryState.active||library!==String(state.library))return false;
-      state.total=result.total;renderGalleryItems(result.items,()=>!stale(epoch)&&ticket===galleryLoad&&!discoveryState.active&&library===String(state.library),normalGallery?'page':'search',stacks);
+      const current=()=>!stale(epoch)&&ticket===galleryLoad&&!discoveryState.active&&library===String(state.library);
+      if(!current())return false;
+      state.total=result.total;renderGalleryItems(result.items,current,normalGallery?'page':'search',stacks);
       $('empty').hidden=result.items.length>0;$('empty').textContent=t(storyState.search?'noMatches':'noPhotos');$('gallery-filter-summary').hidden=true;
       updateTransferUI();void loadTransferAvailability(epoch);
       const pageSize=photoStackState.scope==='library'?12:24;photoStackState.pageSize=pageSize;const pages=Math.max(1,Math.ceil(result.total/pageSize));$('pagination').hidden=result.total===0;$('previous').disabled=state.page===1;$('next').disabled=state.page>=pages;
       $('page-input').max=String(pages);$('page-input').value=String(state.page);$('page-label').textContent=`${t('page')} ${state.page} ${t('of')} ${pages} · ${result.total} ${t('photos')}`;status('');
       if(!$('members-panel').hidden&&$('members-panel').open)void loadMembers();if(!$('uploads-panel').hidden&&$('uploads-panel').open)void loadUploads();if(!$('tag-review-panel').hidden&&$('tag-review-panel').open)void loadProposedTags();
       if($('directory-panel').open)void loadDirectory();if($('tags-panel').open)void loadTags();if($('duplicates-panel').open)void loadDuplicates();if($('family-tags-panel').open)void loadFamilyTags();
-      // Probe once per library; only an opted-in deployment exposes structured discovery.
-      if(!discoveryState.binding)void openDiscovery();if(!$('people-panel').hidden&&$('people-panel').open)void loadPeople();
+      // Let the browser queue visible thumbnails before the library-wide
+      // filter read. A deliberate open or a newer page wins the race.
+      if(!discoveryState.binding){
+        if($('discovery-panel').open)void openDiscovery();
+        else{
+          const initialRead=discoveryState.facetLoad;
+          afterGalleryPaint(()=>{
+            if(current()&&!state.locked&&!discoveryState.binding&&initialRead===discoveryState.facetLoad)
+              void openDiscovery();
+          });
+        }
+      }
+      if(!$('people-panel').hidden&&$('people-panel').open)void loadPeople();
       $('album-create').hidden=state.profile?.memberships.find(m=>m.library_id===state.library&&m.available)?.role!=='owner';if($('albums-panel').open)void loadAlbums();
       if(albumState.draft){if(albumState.draft.library===state.library&&albumState.draft.account===state.profile?.account_id&&!$('album-create').hidden)editAlbum(null,albumState.draft);else albumState.draft=null;}
       return true;

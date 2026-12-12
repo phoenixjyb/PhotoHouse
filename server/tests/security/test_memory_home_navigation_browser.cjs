@@ -21,8 +21,19 @@ let browser,ctx,assistantTextFixture=false;
   const result=await rpc({method:req.method(),path:url.pathname+url.search,headers,body:(req.postDataBuffer()||Buffer.alloc(0)).toString('base64')});const output={...result.headers};delete output['content-length'];delete output['content-encoding'];await route.fulfill({status:result.status,headers:output,body:Buffer.from(result.body,'base64')});
  });
  const page=await ctx.newPage();page.on('pageerror',error=>errors.push(error.message));
+ await page.addInitScript(()=>{
+   requestAnimationFrame(function galleryFrame(){
+     if(document.querySelector('#grid .asset img'))window.firstGalleryFrame=performance.now();
+     else requestAnimationFrame(galleryFrame);
+   });
+ });
  await page.goto('https://photohouse.test/ui');await page.locator('#auth').waitFor({state:'visible'});await page.locator('#phone').fill('+12025550100');await page.locator('#password').fill('Synthetic family passphrase!');await page.locator('#auth-submit').click();await page.locator('#grid .asset').first().waitFor();
  await page.waitForFunction(()=>document.querySelector('#saved-memory-status').textContent.includes('还没有'));
+ await page.waitForFunction(()=>window.firstGalleryFrame&&performance.getEntriesByType('resource')
+   .some(entry=>new URL(entry.name).pathname.endsWith('/discovery/v1/facets')));
+ const filtersAfterGallery=await page.evaluate(()=>performance.getEntriesByType('resource')
+   .find(entry=>new URL(entry.name).pathname.endsWith('/discovery/v1/facets')).startTime>=window.firstGalleryFrame);
+ assert.equal(filtersAfterGallery,true,'the closed filter panel yields a frame to gallery thumbnails');
  assert.equal(await page.locator('#memory-books-link').isVisible(),false,'unsupported memoir entry stays absent');
  assert.deepEqual(await page.locator('#memory-navigation a:not([hidden])').evaluateAll(nodes=>nodes.map(node=>node.textContent)),['首页','照片','家庭','故事','相册','小贾']);
  await page.locator('#memory-navigation a[href="#library-home-heading"]').focus();await page.keyboard.press('Enter');await page.waitForFunction(()=>document.activeElement?.id==='library-home-heading');
