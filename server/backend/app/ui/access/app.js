@@ -1332,6 +1332,17 @@
     cancel.hidden=!assistantState.busy;
     renderAssistantSceneControls(privateAssistant?.state());
     if(assistantState.pendingTurn)renderAssistantPending();
+    // The idle voice prompt can wrap onto a second line. Finish positioning
+    // only the newly rendered strip, once the controls have their final size.
+    const results=$('assistant-results');
+    if(!privateAssistantBusy&&results?.__assistantRevealPending){
+      results.__assistantRevealPending=false;
+      const first=results.querySelector('.assistant-thumbnail-open');
+      if(first&&$('assistant-workspace-dialog').open&&!assistantState.turnTrailHasNewer&&
+          $('assistant-turn-trail-list').contains(first)&&assistantStripExchange(privateSnapshot)){
+        revealAssistantPreview($('assistant-workspace-content'),first);
+      }
+    }
   }
   Object.assign(words.zh,{assistantMemoryVoiceContinue:'语音继续',assistantMemoryVoiceOptInHelp:'语音继续会开启麦克风。说“继续朗读”可听下一段；每段读完后再次聆听。',assistantMemoryVoiceHelp:'说“继续朗读”可听下一段，也可说“暂停”或“结束语音”。播报时麦克风关闭。',assistantVoiceReadingListening:'正在聆听。说“继续朗读”可听当前回忆的下一段；也可说“暂停”或“结束语音”。',assistantPreparingVoiceMemorySegment:'正在准备第 {segment}/{count} 段；麦克风关闭。',assistantVoiceReadingNeedsSelection:'请先分段朗读一段回忆，再选择“语音继续”。麦克风已关闭。',assistantVoiceReadingUnavailable:'朗读已暂停，麦克风已关闭。请重新选择当前回忆的分段朗读。',assistantVoiceReadingFinished:'本章或序言已读完，麦克风已关闭。后续章节请打开故事；继续可回到语音查找。'});
   Object.assign(words.en,{assistantMemoryVoiceContinue:'Continue by voice',assistantMemoryVoiceOptInHelp:'Continue by voice turns on the microphone. Say “continue reading” for one next segment; listening resumes after it finishes.',assistantMemoryVoiceHelp:'Say “continue reading”, “pause” or “stop listening”. The microphone is off during playback.',assistantVoiceReadingListening:'Listening. Say “continue reading” for the next segment of this memory, “pause” or “stop listening”.',assistantPreparingVoiceMemorySegment:'Preparing segment {segment}/{count}. Microphone off.',assistantVoiceReadingNeedsSelection:'Read a memory segment first, then choose Continue by voice. Microphone off.',assistantVoiceReadingUnavailable:'Reading paused. Microphone off. Select the current memory’s section reading again.',assistantVoiceReadingFinished:'Section finished. Microphone off. Open the story for later chapters; Resume returns to voice search.'});
@@ -3314,7 +3325,10 @@
       }
     }
     renderAssistantStoryControls(privateAssistant?.state());
-    placeAssistantResults(privateSelection,{revealThumbnails:useStrip&&!turn.result_page});
+    const reveal=useStrip&&!turn.result_page;
+    root.__assistantRevealPending=reveal&&owner==='private'&&privateAssistantBusy&&
+      $('assistant-workspace-dialog').open&&!$('assistant-voice-session').hidden;
+    placeAssistantResults(privateSelection,{revealThumbnails:reveal&&!root.__assistantRevealPending});
     // Measure the completed row after its results have moved into the modal.
     if(completion?.followLatest&&!stale(epoch)&&assistantBindingCurrent(assistantState.binding)&&
       assistantState.turnTrail.at(-1)?.id===completion.id){

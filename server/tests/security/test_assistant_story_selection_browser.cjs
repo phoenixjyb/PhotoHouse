@@ -357,6 +357,33 @@ let browser,context,page;
     assert.equal(await composer.inputValue(),'A separate unsent question');
     assert.equal(await page.evaluate(()=>window.__phTracksStopped===window.__phGetUserMediaCalls),true);
     pass('Changed results refuse the follow-up without a broader search');
+    await page.locator('#assistant-voice-end').click();
+    const threadId=await page.locator('#assistant-private-select').inputValue();
+    await page.setViewportSize({width:390,height:844});
+    await page.reload();await page.locator('#grid .asset').first().waitFor();
+    if(!await page.locator('#assistant-workspace-dialog').isVisible()){
+      await page.locator('[href="#assistant-panel"]').first().click();
+    }
+    const selector=page.locator('#assistant-private-select');
+    if(!await selector.isVisible())await page.locator('#assistant-private-management-toggle').click();
+    await selector.selectOption(threadId);
+    await page.waitForFunction(()=>!document.querySelector('#assistant-private-new').disabled&&
+      document.querySelector('#assistant-turn-trail-list>li:last-child #assistant-results .assistant-thumbnail-open'));
+    await waitPhase('idle');
+    assert.equal(turnPosts().length,6);
+    assert.equal(speech().length,6);
+    assert.deepEqual(await pickIds(),previewIds);
+    const restoredPreview=await page.evaluate(()=>{
+      const tile=document.querySelector('#assistant-results .assistant-thumbnail-open');
+      const rect=tile.getBoundingClientRect();
+      const pane=document.querySelector('#assistant-workspace-content').getBoundingClientRect();
+      return {
+        fits:rect.top>=pane.top&&rect.bottom<=pane.bottom,
+        reachable:tile.contains(document.elementFromPoint(rect.left+12,rect.bottom-8))
+      };
+    });
+    assert.deepEqual(restoredPreview,{fits:true,reachable:true},'the restored thumbnail and its open button fit above the composer');
+    pass('Reopening a voice search keeps its first thumbnail reachable above the composer without replay');
     assert.deepEqual(blocked,[]);assert.deepEqual(errors,[]);
     const summary={checks,turns:turnPosts().length,transcripts:transcripts().length,
       fresh_reads:freshReads().length,replies:speech().length,requests:requests.length,blockedOrigins:blocked,pageErrors:errors};
