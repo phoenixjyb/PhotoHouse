@@ -1192,7 +1192,7 @@
       session.querySelector('.assistant-voice-presence').append($('assistant-show-thumbnails'));
       $('assistant-voice-timing').before(stop);
     }else{
-      $('assistant-turn-trail-list').after($('assistant-show-thumbnails'));
+      $('assistant-turn-trail-title').after($('assistant-show-thumbnails'));
       $('assistant-mic').after(stop);
     }
     stop.textContent=t(inline?'assistantVoiceFinishTurn':'assistantStop');
@@ -1225,7 +1225,7 @@
     const blockedForVoice=threadFull||blocked||(paged&&!voicePage)||(sessionOwnsVoice&&session.resultPage!==voicePage);
     syncAssistantVoiceDock(sessionOwnsVoice);
     syncAssistantStripJump(privateSnapshot);
-    $('assistant-prompts').hidden=paged||sessionOwnsVoice;
+    syncAssistantPrompts(privateSnapshot,blocked||paged||sessionOwnsVoice||threadFull);
     $('assistant-text').disabled=sessionOwnsVoice;
     $('assistant-form').toggleAttribute('data-thread-full',threadFull);
     $('assistant-send').hidden=paged||threadFull;
@@ -2404,6 +2404,13 @@
   words.en.assistantResumeQuestion='Continue asking';
   words.zh.assistantResumeHint='回到首批结果，保留已输入的文字。确认后再发送。';
   words.en.assistantResumeHint='Return to the first results with your draft. Review it before sending.';
+  function assistantSuggestionText(key){
+    if(state.language==='en'){
+      if(key==='assistantRefinePhotos')return 'only photos';
+      if(key==='assistantRefineVideos')return 'only videos';
+    }
+    return t(key);
+  }
   function fillAssistantSearchDraft(text,readyKey='assistantRefineReady'){
     const composer=$('assistant-text');
     if(composer.value.trim()||privateAssistant?.state().draft?.trim()){
@@ -2427,8 +2434,7 @@
       $('assistant-results').__assistantRenderedTurn===turn&&(!privateAssistant||(!privateAssistant.state().pendingTurn&&!privateAssistant.state().pendingCreation));
     const fill=text=>{if(current())fillAssistantSearchDraft(text);};
     const button=(key,action)=>{const b=document.createElement('button');b.type='button';b.className='quiet';b.dataset.i18n=key;b.textContent=t(key);b.addEventListener('click',action);actions.append(b);return b;};
-    button('assistantRefinePhotos',()=>fill(state.language==='zh'?'只看照片':'only photos'));
-    button('assistantRefineVideos',()=>fill(state.language==='zh'?'只看视频':'only videos'));
+    for(const key of ['assistantRefinePhotos','assistantRefineVideos'])button(key,()=>fill(assistantSuggestionText(key)));
     if(turn.filters?.media?.length)button('assistantRefineAnyMedia',()=>fill(state.language==='zh'?'不限类型':'any media type'));
     const monthRow=document.createElement('div');monthRow.className='assistant-actions';monthRow.hidden=true;
     monthRow.id='assistant-refine-month-picker';
@@ -6215,7 +6221,35 @@
   },true);
   Object.assign(words.zh,{assistantTitle:'小贾 · 拾光助手',assistantWorkspaceKicker:'PHOTOHOUSE · 私密助手',assistantPrivateLibrary:'当前私密相册库',assistantWorkspaceClose:'返回',assistantFindPhotos:'找照片',assistantFindVideos:'找视频',assistantOpenFirst:'打开第一个',storyWorkspaceAlbum:'用这些画面编排故事',storyWorkspaceResults:'把这些结果编排成故事'});
   Object.assign(words.en,{assistantTitle:'Jude · PhotoHouse Assistant',assistantWorkspaceKicker:'PHOTOHOUSE · PRIVATE ASSISTANT',assistantPrivateLibrary:'Current private library',assistantWorkspaceClose:'Return',assistantFindPhotos:'Find photos',assistantFindVideos:'Find videos',assistantOpenFirst:'Open the first result',storyWorkspaceAlbum:'Shape a story from these frames',storyWorkspaceResults:'Shape a story from these results'});
-  const focusAssistant=()=>{$('assistant-panel').open=true;$('assistant-panel').scrollIntoView({behavior:'smooth',block:'start'});$('assistant-text').focus();};
+  words.zh.assistantPromptHint='点选填入，确认后再发送。';
+  words.en.assistantPromptHint='Choose a suggestion, then edit or send it.';
+  function syncAssistantPrompts(snapshot,blocked){
+    const box=$('assistant-prompts');
+    const busy=blocked||document.hidden||snapshot?.locked||suspendedQuestion||localeAssistantResumeOwner||
+      assistantState.voicePendingText!==null||$('assistant-text').value||snapshot?.draft;
+    const latest=!busy&&assistantStripExchange(snapshot);
+    const initial=!busy&&!assistantState.turnTrail.length&&!snapshot?.activeThread?.revision&&!snapshot?.currentResult;
+    const results=$('assistant-results'),turn=latest&&results.__assistantRenderedTurn;
+    const first=turn?.items?.[0];
+    const card=first&&results.querySelector('.assistant-result');
+    const openable=card&&!card.hidden&&card.dataset.assetId===String(first.id)&&
+      !!card.querySelector('.assistant-thumbnail-open:enabled:not([hidden])');
+    const refine=first&&[2,3].includes(turn.version)&&turn.context;
+    const selected=turn?.filters?.media?.length===1?turn.filters.media[0]:null;
+    const labels={
+      photos:initial?'assistantFindPhotos':refine&&selected!=='image'&&'assistantRefinePhotos',
+      videos:initial?'assistantFindVideos':refine&&selected!=='video'&&'assistantRefineVideos',
+      open:openable&&'assistantOpenFirst',
+    };
+    box.hidden=!Object.values(labels).some(Boolean);
+    for(const button of box.querySelectorAll('button')){
+      const key=labels[button.dataset.assistantPrompt];
+      button.hidden=!key;
+      if(key&&button.dataset.i18n!==key){
+        button.dataset.i18n=key;button.textContent=t(key);
+      }
+    }
+  }
   let assistantWorkspaceReturnFocus=null,assistantWorkspaceReturnScroll=null,assistantWorkspaceReturnUrl=null,assistantWorkspaceReturnHistory=null;
   function focusAssistantWorkspace(){
     const snapshot=privateAssistant?.state(),needsConversation=snapshot?.capabilities?.available===true&&snapshot?.capabilities?.threads===true&&!snapshot.activeThread;
@@ -6413,7 +6447,14 @@
   });
   $('anniversary-previous').addEventListener('click',()=>void loadAnniversaries(anniversaries.page-1));
   $('anniversary-next').addEventListener('click',()=>void loadAnniversaries(anniversaries.page+1));
-  $('assistant-prompts').addEventListener('click',event=>{const kind=event.target.dataset.assistantPrompt;if(!kind||state.locked||assistantState.busy)return;$('assistant-text').value=t({photos:'assistantFindPhotos',videos:'assistantFindVideos',open:'assistantOpenFirst'}[kind]);focusAssistant();});
+  $('assistant-prompts').addEventListener('click',event=>{
+    const button=event.target.closest('button[data-assistant-prompt]');
+    if(!button||button.hidden||event.currentTarget.hidden)return;
+    const key=button.dataset.i18n;
+    syncAssistantControls();
+    if(button.hidden||event.currentTarget.hidden||key!==button.dataset.i18n)return;
+    fillAssistantSearchDraft(assistantSuggestionText(key),'assistantFollowupDraftReady');
+  });
   Object.assign(words.zh,{memoryNavigation:'回忆导航',memoryNavHome:'首页',memoryNavPhotos:'照片',memoryNavFamily:'家庭',memoryFamilyHeading:'家庭相册库',memoryNavStories:'故事',memoryNavMemoirs:'回忆集',memoryNavJude:'小贾',memoryMediaRegion:'照片与视频'});
   Object.assign(words.en,{memoryNavigation:'Memory navigation',memoryNavHome:'Home',memoryNavPhotos:'Photos',memoryNavFamily:'Family',memoryFamilyHeading:'Family library',memoryNavStories:'Stories',memoryNavMemoirs:'Memoirs',memoryNavJude:'Jude',memoryMediaRegion:'Photos and videos'});
   const memoryNavigation=$('memory-navigation'),memoryLinks=[...memoryNavigation.querySelectorAll('a')];

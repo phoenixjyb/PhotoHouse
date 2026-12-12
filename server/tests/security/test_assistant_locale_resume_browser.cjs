@@ -103,6 +103,7 @@ let browser,context,page;
   assert.equal(detailGets(threadId).length,priorGets,'no automatic private history read');
   assert.match(await resume.innerText(),/草稿|draft/i);
   assert.match(await page.locator('#assistant-private-welcome p').innerText(),/15/);
+  assert.equal(await page.locator('#assistant-prompts').isVisible(),false,'generic suggestions stay hidden during resume');
   await resume.click();
   await page.waitForFunction(value=>document.getElementById('assistant-text').value===value,temporary);
   assert.equal(await page.locator('#assistant-private-select').inputValue(),threadId);

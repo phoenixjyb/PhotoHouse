@@ -316,6 +316,7 @@ async function openPrivateWorkspace(){
 
   const chineseClarification=await send('再看更多时刻');
   assert.equal(chineseClarification.response.result.kind,'clarification');
+  assert.equal(await page.locator('#assistant-prompts').isVisible(),false,'a date question takes priority over generic search suggestions');
   assert.deepEqual(chineseClarification.response.result.filters,descriptionAnswer.filters);
   assert.match(chineseClarification.response.result.reply,/只回复一条带引号/);
   assert.equal(await plannerCalls(),descriptionCallsBefore+3);
@@ -381,6 +382,7 @@ async function openPrivateWorkspace(){
   const v2Question=await send(v2Query);
   assert.equal(v2Question.headers['x-photohouse-search-version'],'2');
   assert.equal(v2Question.response.result.version,2);assert.equal(v2Question.response.result.kind,'clarification');
+  assert.equal(await page.locator('#assistant-prompts').isVisible(),false);
   assert.equal(await plannerCalls(),callsBeforeV2Pending);
   const v2Thread=await page.locator('#assistant-private-select').inputValue();
   if(!await page.locator('#assistant-private-management').evaluate(element=>element.open))await page.locator('#assistant-private-management-toggle').click();

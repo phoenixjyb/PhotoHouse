@@ -130,7 +130,19 @@ async function installSyntheticTransport(targetContext){
   await managementToggle.click();assert.equal(await management.evaluate(el=>el.open),false);await page.waitForFunction(()=>document.getElementById('assistant-private-management-toggle').textContent==='管理对话');
   let threadId=await page.locator('#assistant-private-select').inputValue();
   assert.match(threadId,/^[0-9a-f-]{36}$/i);
-  await page.locator('#assistant-text').fill('找照片');
+  const prompts=page.locator('#assistant-prompts');
+  const askPhotos=prompts.locator('[data-assistant-prompt="photos"]');
+  const askVideos=prompts.locator('[data-assistant-prompt="videos"]');
+  const askOpen=prompts.locator('[data-assistant-prompt="open"]');
+  assert.equal(await askOpen.isVisible(),false,'an empty conversation cannot open the first result');
+  await askPhotos.focus();await page.keyboard.press('Enter');
+  assert.equal(await page.locator('#assistant-text').inputValue(),'找照片');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'assistant-text');
+  assert.equal(await page.locator('#assistant-send').isEnabled(),true);
+  assert.equal(await prompts.isVisible(),false);
+  await askVideos.evaluate(element=>element.click());
+  assert.equal(await page.locator('#assistant-text').inputValue(),'找照片','a delayed click cannot replace a draft');
+  assert.equal(turns().length,0,'selecting a suggestion waits for explicit Send');
   await page.locator('#assistant-send').click({timeout:5000});
   await page.waitForFunction(()=>/找到|照片|项/.test(document.getElementById('assistant-reply').innerText));
   await page.waitForFunction(()=>document.querySelector('#assistant-private-status').textContent.length>0);
@@ -139,6 +151,14 @@ async function installSyntheticTransport(targetContext){
   assert.equal(await page.locator('#assistant-reply').isVisible(),true);
   assert.match(await page.locator('#assistant-reply').innerText(),/找到|照片|项/);
   const firstReply=await page.locator('#assistant-reply').innerText();
+  await askOpen.waitFor({state:'visible'});
+  assert.equal(await askPhotos.isVisible(),false);
+  assert.equal(await askVideos.innerText(),'只看视频');
+  await askVideos.click();
+  assert.equal(await page.locator('#assistant-text').inputValue(),'只看视频');
+  assert.equal(turns().length,1);
+  await page.locator('#assistant-text').fill('');
+  checkpoint('Suggestions fill without sending, use the current result and cannot replace a draft');
   assert(await page.locator('#assistant-private-status').innerText().then(t=>t.length>0));
   checkpoint('A private thread is created by keyboard and the first query returns a grounded reply');
 

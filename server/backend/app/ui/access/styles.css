@@ -453,6 +453,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .library-shell .album-card{border-radius:16px;padding:1.25rem;background:#f6f1e8;min-width:0}
 .library-shell .album-card h3{font:400 1.4rem Georgia,"Songti SC",serif}
 .assistant-prompts{display:flex;flex-wrap:wrap;gap:.5rem;margin:1rem 0}
+.assistant-prompts .fine{flex-basis:100%}
 .assistant-prompts button{border-radius:999px;margin:0;font-size:.85rem}
 .assistant-story-action{grid-column:1/-1;justify-self:start;border-radius:999px;margin-top:1rem}
 .assistant-story-selection{margin:.8rem 0;padding:1rem;border:1px solid var(--line);border-radius:12px;background:#f7f5ed}
@@ -1244,7 +1245,10 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain}
 .assistant-workspace-dialog .assistant-prompts button{min-block-size:44px;padding:.55rem .95rem;border-radius:999px;border-color:#d9e5dd;background:#f7faf8;color:#345440;font-size:.875rem}
 .assistant-workspace-dialog:has(#assistant-voice-session:is([data-phase=listening],[data-phase=transcribing],[data-phase=requesting],[data-phase=speaking])) .assistant-prompts{display:none}
 .assistant-workspace-dialog .assistant-turn-trail{max-inline-size:none;max-width:none;gap:.5rem;padding:0;margin:.75rem 0 1.2rem;border:0;border-radius:0;background:none}
-.assistant-workspace-dialog .assistant-turn-trail>h3{margin:0;color:var(--jude-muted);font-size:.75rem;font-weight:500;letter-spacing:0}
+.assistant-trail-heading{display:flex;justify-content:space-between;align-items:center;gap:.5rem;min-block-size:max(44px,2.75rem);overflow-wrap:anywhere}
+.assistant-trail-heading button{flex:none;max-inline-size:50%}
+.assistant-workspace-dialog .assistant-trail-heading{min-block-size:0}
+.assistant-workspace-dialog .assistant-trail-heading h3{margin:0;color:var(--jude-muted);font-size:.75rem;font-weight:500;letter-spacing:0}
 .assistant-workspace-dialog .assistant-turn-trail-list{max-block-size:none;max-height:none;gap:1.2rem;scrollbar-gutter:auto}
 .assistant-workspace-dialog .assistant-turn-trail-entry{display:flex;flex-direction:column;gap:.4rem;padding:.25rem 0;border:0;background:none}
 .assistant-workspace-dialog .assistant-turn-trail-role{color:var(--jude-muted);font-size:.75rem;font-weight:500}
