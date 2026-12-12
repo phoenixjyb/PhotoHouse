@@ -23,6 +23,8 @@ function body(response){return JSON.parse(Buffer.from(response.body,'base64').to
 let browser,context,phoneContext,page;
 let releaseInitialThreads;
 const initialThreads=new Promise(resolve=>{releaseInitialThreads=resolve;});
+let releaseInitialScenePages;
+const initialScenePages=new Promise(resolve=>{releaseInitialScenePages=resolve;});
 async function installSyntheticTransport(targetContext){
   await targetContext.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url());
@@ -40,6 +42,7 @@ async function installSyntheticTransport(targetContext){
     entry.status=response.status;
     try{entry.response=body(response);}catch{}
     if(entry.method==='GET'&&url.pathname==='/assistant/workspace/v1/threads')await initialThreads;
+    if(entry.method==='GET'&&url.pathname==='/assistant/workspace/v1/scene-page-capabilities')await initialScenePages;
     if(entry.method==='POST'&&/^\/assistant\/workspace\/v1\/threads\/[0-9a-f-]+\/turns$/.test(url.pathname)&&holdNextTurn){
       const gate=holdNextTurn;holdNextTurn=null;gate.arrive();await gate.released;
     }
@@ -76,11 +79,16 @@ async function installSyntheticTransport(targetContext){
     await composer.fill('保留这段文字');
     assert.equal(await page.locator('#assistant-send').isDisabled(),true,'a pending restore cannot send an early turn');
     assert.equal(browserRequests.filter(entry=>entry.method==='POST'&&entry.path.startsWith(workspace+'/')).length,0);
-  }finally{releaseInitialThreads();}
+    const probes=['scene-page-capabilities','result-page-capabilities'].map(name=>
+      page.waitForRequest(request=>new URL(request.url()).pathname===workspace+'/'+name,{timeout:5000}));
+    releaseInitialThreads();
+    await Promise.all(probes);
+    assert.equal(await page.locator('#assistant-send').isDisabled(),true,'both paging modes must settle before sending');
+  }finally{releaseInitialThreads();releaseInitialScenePages();}
   await page.waitForFunction(()=>!document.getElementById('assistant-send').disabled);
   assert.equal(await page.locator('#assistant-text').inputValue(),'保留这段文字');
   await page.locator('#assistant-text').fill('');
-  checkpoint('Private history, preferences and scene availability overlap while the draft waits safely for restoration');
+  checkpoint('Private history, preferences and scene availability overlap and both page types start together while the draft waits safely for restoration');
   const requests=(method,suffix)=>browserRequests.filter(x=>x.method===method&&x.path.startsWith(suffix));
   const turns=()=>browserRequests.filter(x=>x.method==='POST'&&/^\/assistant\/workspace\/v1\/threads\/[0-9a-f-]+\/turns$/.test(x.path));
   const threadCreates=()=>browserRequests.filter(x=>x.method==='POST'&&x.path===workspace+'/threads');

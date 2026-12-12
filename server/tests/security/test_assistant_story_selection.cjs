@@ -83,6 +83,34 @@ function makeController({holdResult=false,denyResult=false,latestMismatch=false,
 }
 
 (async()=>{
+  for(const sceneArrivesFirst of [true,false]){
+    const scope={account:'synthetic-account',library,generation:1,locked:false};
+    let deliverScene,reads=0;
+    const scene=new Promise(resolve=>{deliverScene=resolve;});
+    const request=async path=>{
+      if(path.includes('/capabilities?'))return ++reads===1?caps():{...caps(),available:false,server_owned_turns:false};
+      if(path.includes('/scene-page-capabilities?'))return scene;
+      if(path.includes('/result-page-capabilities?'))throw error(403,'access_denied');
+      throw new Error('Unexpected capability read');
+    };
+    const controller=PrivateAssistant.createController({scope:()=>scope,request,newUUID:()=>threadId});
+    await controller.capabilities();
+    const pending=controller.scenePageCapabilities();
+    if(sceneArrivesFirst){
+      deliverScene({version:1,available:true,page_size:20});
+      assert.equal(await pending,true);
+    }
+    assert.equal(await controller.resultPageCapabilities(),false);
+    assert.equal(reads,2);
+    if(!sceneArrivesFirst){
+      deliverScene({version:1,available:true,page_size:20});
+      assert.equal(await pending,false,'a late paging reply cannot override lost workspace access');
+    }
+    assert.equal(controller.state().capabilities.available,false);
+    assert.equal(controller.state().scenePageAvailable,false,'a disabled workspace clears both paging modes');
+    assert.equal(controller.state().resultPageAvailable,false);
+    controller.close();
+  }
   {
     const {controller,calls}=makeController();
     await controller.capabilities();await controller.create();await controller.send('Find family photos and videos');

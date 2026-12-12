@@ -3537,8 +3537,11 @@
       if(stale(epoch))return;
       await assistantStartupReads(privateAssistant.agentCapabilities?.(),
         privateAssistant.savedMemoryCapabilities?.());
-      if(!stale(epoch)&&typeof privateAssistant.scenePageCapabilities==='function')await privateAssistant.scenePageCapabilities();
-      if(!stale(epoch)&&typeof privateAssistant.resultPageCapabilities==='function')await privateAssistant.resultPageCapabilities({reuse:true});
+      if(stale(epoch))return;
+      // Only ordinary paging can recheck the workspace on a route denial.
+      // Losing it also invalidates a scene-page reply still in flight.
+      await assistantStartupReads(privateAssistant.scenePageCapabilities?.(),
+        privateAssistant.resultPageCapabilities?.({reuse:true}));
       if(!stale(epoch)&&typeof privateAssistant.savedMemoryActionsCapabilities==='function')await privateAssistant.savedMemoryActionsCapabilities();
       if(!stale(epoch)&&typeof privateAssistant.savedMemoryReadingCapabilities==='function')await privateAssistant.savedMemoryReadingCapabilities();
       if(!stale(epoch)&&typeof privateAssistant.savedMemorySegmentReadingCapabilities==='function')await privateAssistant.savedMemorySegmentReadingCapabilities();
