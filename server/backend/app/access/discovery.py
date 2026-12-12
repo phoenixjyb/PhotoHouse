@@ -553,7 +553,7 @@ class DiscoveryReads:
         if not isinstance(access,AccessService) or not isinstance(budget,ReadBudget): raise ValueError('Explicit access and shared budget required')
         self.access,self.provider,self.budget=access,provider,budget
 
-    def _run(self, token, library, expected, action, cancelled):
+    def _run(self, token, library, expected, action, cancelled, *, facets_only=False):
         if type(library) is not str or not 1<=len(library)<=128 or any(ord(c)<32 for c in library):
             raise AccessDenied('Access denied')
         with self.budget.attempt(self.access.db,cancelled) as (check,read):
@@ -587,30 +587,39 @@ class DiscoveryReads:
                 if expected is not None:
                     require(hashed(expected))
                     if binding!=expected: raise DiscoveryChanged()
-                facts=self._prepared_facts(index,dict(source, **extra),people,places,check,binding)
+                if facets_only and type(self) is DiscoveryReads:
+                    # The menu reads counts and dates. Extended readers may
+                    # use the cards to derive additional facts and bindings.
+                    facts = self._facts(index, source, people, places, check, facets_only=True)
+                else:
+                    facts=self._prepared_facts(index,dict(source, **extra),people,places,check,binding)
                 result=action(index,facts,binding,member,check)
                 check()
                 if len(packed(result))>self.budget.response_bytes: raise DiscoveryUnavailable()
                 return result
 
-    def _facts(self,index,source,people,places,check):
-        assets = {}
+    def _facts(self,index,source,people,places,check, *, facets_only=False):
+        # _run has verified the exact ordered scope against the fresh source.
+        # Only len(assets) is needed for the menu and its coverage totals.
+        assets = index.scope_ids if facets_only else {}
         captured_days = {}
-        library_query = urlencode({'library': index.library_id})
+        library_query = None if facets_only else urlencode({'library': index.library_id})
         for row in source['assets']:
             check()
+            asset_id = str(row[0])
+            day = taken_day(row[5])
+            if day is not None:
+                captured_days[asset_id] = day
+            if facets_only:
+                continue
             fields = list(row[:6])
             try:
                 text(fields[1], 256)
             except DiscoveryInvalid:
                 fields[1] = None
             # Never expose a truncated/invalid recorded date as valid native metadata.
-            asset_id = str(row[0])
-            day = taken_day(fields[5])
             if day is None:
                 fields[5] = None
-            else:
-                captured_days[asset_id] = day
             assets[asset_id] = _asset_projection(fields, library_query)
         captions=defaultdict(list);person_links=defaultdict(set);regions=defaultdict(set)
         for row in source['captions']:captions[str(row[1])].append(row)
@@ -684,7 +693,7 @@ class DiscoveryReads:
                     'captured_date_bounds':{'from':min(days) if days else None,'to':max(days) if days else None},
                     'pinned_person_ids':list(pins),'pinned_people':[people[pid] for pid in pins],
                     'facet':facet,'page':page,'page_size':page_size,'total':len(items),'has_more':offset+page_size<len(items),'items':items[offset:offset+page_size]}
-        return self._run(token,library,binding,action,cancelled)
+        return self._run(token,library,binding,action,cancelled,facets_only=True)
 
     def assistant_asset(self, token, library, *, asset_id, binding, fingerprint=None, cancelled=lambda:False):
         """Exact ID lookup inside the same authorized, current discovery snapshot.
