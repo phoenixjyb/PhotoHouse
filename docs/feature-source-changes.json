@@ -41458,6 +41458,36 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "English and Chinese spoken paging uses the protected result reader and verifies the current thread, revision, page and session before listening again. Keep page edges, pending reads, Pause and ordinary search separate. Generated browser coverage spans three pages."
+    },
+    {
+      "feature": "jude-spoken-composer-ownership",
+      "source_commit": "26c6bfbd7063e7f9ed07e493e752322a95dd7831",
+      "base_commit": "e4e14ebd0524896372414e01d947331965649c36",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "5ee2627f562ea69e256691d9fd5a1d27f3a2f1614dfcfb1d785cddf70cf91035",
+          "sha256": "f9cc103bac47b5d8a6263a6b648e46b90f86f489db063c06aa165a8f86a2d5e0"
+        },
+        {
+          "path": "server/backend/app/ui/access/assistant-private-workspace.js",
+          "before_sha256": "3f00ac32b8f493413d9d04c09ed3f8237faf61b4989650b87368b9a25f927f5e",
+          "sha256": "78d6a64dc5208f42d1b77cd5ea1122ea28bc24c1effcfe38be622c1e2d365287"
+        },
+        {
+          "path": "server/tests/security/test_assistant_voice_session_browser.cjs",
+          "before_sha256": "4b73c38caa99ee643df39aec44a3958b7eab8df654193193017ff5b0036bd677",
+          "sha256": "94b7b8fff34186e2adea01201406472648c7f812539274e6e48eaaecdcfb4803"
+        },
+        {
+          "path": "server/tests/ui/assistant-private-workspace.test.mjs",
+          "before_sha256": "b9d4bef39fb260204b7b63aba8631b6023d1d0490b6fd6746492785a814be683",
+          "sha256": "e18e338294bbe74962756d82f534b1a3e955325cbf49a5a827f2c40cbf1a3688"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Keep a typed question separate from the spoken request, including when both texts match. Preserve that distinction through receipt lookup without changing the wire format. Stop before sending if the user paused while opening a new conversation."
     }
   ]
 }
