@@ -57,7 +57,7 @@ def name_hits(words, label, aliases=(), *, person=False):
 class AssistantSearchReads(d.DiscoveryReads):
     def __init__(self, access, provider, budget, *, kinship=None, facts_cache=None,
                  description_enabled=False, text_projection_required=True,
-                 allow_structured_on_text_limit=False):
+                 allow_structured_on_text_limit=False, defer_text_sources=False):
         super().__init__(access, provider,
                          budget.search_view() if isinstance(budget, d.ReadBudget) else budget)
         d.require(type(description_enabled) is bool)
@@ -66,6 +66,8 @@ class AssistantSearchReads(d.DiscoveryReads):
         self._facts_cache = facts_cache
         self.description_enabled = description_enabled
         self._text_projection_required = text_projection_required
+        d.require(type(defer_text_sources) is bool and (not defer_text_sources or text_projection_required))
+        self._defer_text_sources = defer_text_sources
         self._allow_structured_on_text_limit = allow_structured_on_text_limit
         self._text_source_limited = False
         self._quality_by_id = {}
@@ -136,8 +138,16 @@ class AssistantSearchReads(d.DiscoveryReads):
         cache = self._facts_cache
         if (cache is not None and cache.get('binding') == binding
                 and cache.get('text_projection_required') is projection_required):
-            return cache['facts']
-        facts = self._facts(index, source, people, places, check)
+            facts = cache['facts']
+            if not cache.get('deferred') or self._defer_text_sources:
+                return facts
+            # An entity lookup or a structured search ran first. Only now
+            # derive lexical evidence from this freshly revalidated source.
+            # Cancellation must never publish partially populated rows.
+            cache.clear()
+            self._attach_text_sources(facts[1], source, check)
+        else:
+            facts = self._facts(index, source, people, places, check)
         check()
         if self._text_projection_required is not projection_required:
             if cache is not None:
@@ -146,7 +156,7 @@ class AssistantSearchReads(d.DiscoveryReads):
         if cache is not None:
             cache.clear()
             cache.update(binding=binding, text_projection_required=projection_required,
-                         facts=facts)
+                         facts=facts, deferred=self._defer_text_sources)
         return facts
 
     def _facts(self, index, source, people, places, check):
@@ -163,6 +173,12 @@ class AssistantSearchReads(d.DiscoveryReads):
                 row['text_sources'] = []
             check()
             return assets, rows, facets, coverage
+        if not self._defer_text_sources:
+            self._attach_text_sources(rows, source, check)
+        return assets, rows, facets, coverage
+
+    @staticmethod
+    def _attach_text_sources(rows, source, check):
         captions = defaultdict(list)
         for row in source['text_captions']:
             check(); captions[str(row[1])].append(row)
@@ -183,11 +199,10 @@ class AssistantSearchReads(d.DiscoveryReads):
                 chosen = max(eligible, key=lambda r: r[5])
                 row['text_sources'].append({'source': 'edited_caption' if chosen[5] == 1 else 'generated_caption',
                     'source_id': str(chosen[0]), 'revision': d.digest(chosen), 'content': caption})
-        return assets, rows, facets, coverage
 
     def _content_match(self, row, filters):
         has_text_filter = 'text' in filters or 'descriptive' in filters
-        if has_text_filter and self._text_projection_required is not True:
+        if has_text_filter and (self._text_projection_required is not True or self._defer_text_sources):
             # A wrongly configured internal reader must not silently drop a
             # lexical condition or turn it into a broad semantic search.
             raise d.DiscoveryUnavailable()
@@ -242,6 +257,11 @@ class AssistantSearchReads(d.DiscoveryReads):
             if 'date' in filters:
                 reasons.append({'source': 'capture_date', 'value': row['date']})
         return True, reasons
+
+    def _page_in_source_order(self, filters):
+        # Evidence for structured matches is presentational. Literal,
+        # descriptive and semantic readers require global ranking.
+        return type(self) is AssistantSearchReads and filters.keys() <= set(d.FIELDS)
 
     def _rank(self, found):
         self._check()
@@ -364,7 +384,14 @@ class SearchRuntime:
                         kinship = None
             entry = _TURN_FACTS.get()
             cache = entry[1] if entry is not None and entry[0] is self else None
+            # Avoid deriving per-asset caption and note evidence for a
+            # structured query. _run still reads, charges and hashes the
+            # complete source before any derived facts can be reused.
+            defer_text = operation in ('entities', 'facets', 'assistant_asset', 'presentation') or (
+                operation == 'search' and type(values.get('filters')) is dict
+                and values['filters'].keys() <= set(d.FIELDS))
             reader = AssistantSearchReads(access, self.runtime.provider, self.runtime.budget,
+                                          defer_text_sources=defer_text,
                                           kinship=kinship, facts_cache=cache,
                                           description_enabled=self.descriptive_enabled,
                                           allow_structured_on_text_limit=(

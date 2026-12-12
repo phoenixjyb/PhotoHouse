@@ -28,6 +28,7 @@ POLICY = 'protected-discovery-service-1'
 FIELDS = ('people', 'date', 'caption', 'tags', 'locations', 'media')
 SOURCES = {'manual':'manual', 'cap':'caption', 'img':'image', 'cap+img':'caption_image', 'rule':'rule'}
 MAX_ID = 2**63-1
+_MAX_ID_TEXT = str(MAX_ID)
 _TEXT_CONTROLS = re.compile(r'[\x00-\x08\x0b-\x1f]')
 SCOPE = " JOIN assets a ON a.id=x.asset_id JOIN access_asset_libraries m ON m.asset_id=a.id WHERE m.library_id=? AND (a.status='active' OR a.status IS NULL)"
 SCOPED_TEXT_CAPTIONS_SQL = (
@@ -130,7 +131,11 @@ def digest(value): return hashlib.sha256(packed(value)).hexdigest()
 
 
 def identifier(value):
-    require(type(value) is str and re.fullmatch(r'[1-9][0-9]{0,18}',value) is not None and int(value) <= MAX_ID)
+    # Identifiers are canonical ASCII decimals. With no leading zero, length
+    # and lexical order give the same bound as parsing a signed SQLite row ID.
+    require(type(value) is str and 1 <= len(value) <= len(_MAX_ID_TEXT)
+            and value[0] != '0' and value.isascii() and value.isdecimal()
+            and (len(value) < len(_MAX_ID_TEXT) or value <= _MAX_ID_TEXT))
     return value
 
 
@@ -152,10 +157,19 @@ def fold(value): return unicodedata.normalize('NFKC',value).casefold()
 
 def ids(values, maximum, *, ordered=False):
     require(type(values) is tuple and len(values)<=maximum)
-    for value in values: identifier(value)
-    require(len(set(values))==len(values))
-    if ordered: require(list(values)==sorted(values,key=int))
-    return set(values)
+    previous = ''
+    for value in values:
+        identifier(value)
+        if ordered:
+            # Strict order also rejects duplicates. Do not sort a second copy
+            # of the entire catalogue on each authorized read.
+            require(len(previous) < len(value) or
+                    (len(previous) == len(value) and previous < value))
+            previous = value
+    selected = set(values)
+    if not ordered:
+        require(len(selected) == len(values))
+    return selected
 
 
 class ReadBudget:
@@ -364,8 +378,12 @@ def validate(index, library, limit):
     require(type(index) in (ReviewedIndex, ProjectedIndex, RefreshingPlaceIndex, RefreshingPeopleIndex) and index.library_id==library)
     if isinstance(index, ProjectedIndex): require(index.projection == 'enabled-v2')
     identifier(index.revision); require(hashed(index.source_digest))
-    scope=ids(index.scope_ids,limit,ordered=True); selected=ids(index.indexed_ids,limit,ordered=True)
-    require(selected<=scope)
+    scope = ids(index.scope_ids, limit, ordered=True)
+    if index.indexed_ids is index.scope_ids:
+        selected = scope
+    else:
+        selected = ids(index.indexed_ids, limit, ordered=True)
+        require(selected <= scope)
     require(type(index.enabled) is tuple and len(set(index.enabled))==len(index.enabled) and set(index.enabled)<=set(FIELDS) and 'media' in index.enabled)
     require(type(index.people) is tuple and len(index.people)<=5000 and type(index.places) is tuple and len(index.places)<=5000)
     people={}; places={}
@@ -476,6 +494,7 @@ def taken_day(value):
 
 
 def current_caption(rows):
+    if not rows: return None
     eligible=[r for r in rows if r[6]==0 and r[5] in (0,1) and ((type(r[4]) is int and r[4]>4096) or (type(r[2]) is str and r[2].strip()))]
     edited=[r for r in eligible if r[5]==1];chosen=edited or eligible
     if len(chosen)!=1: return None
@@ -503,6 +522,11 @@ class DiscoveryReads:
     def _normalize_content_filter(self, name, value):
         """Normalize a lexical content constraint; extensions may add typed forms."""
         return fold(text(value,512).strip())
+
+    def _page_in_source_order(self, filters):
+        # Only opt in when every remaining row is already a match. Extended
+        # readers can still reject or rerank it based on the full collection.
+        return type(self) is DiscoveryReads
 
     def _rank(self, found):
         return found
@@ -703,32 +727,48 @@ class DiscoveryReads:
             if fingerprint is not None:
                 require(hashed(fingerprint))
                 if fingerprint!=expected:raise DiscoveryChanged()
-            found=[]
+            offset = (page - 1) * page_size
+            direct_page = self._page_in_source_order(normalized)
+            total = 0
+            found = []
+            needs_index = bool(set(normalized) - {'media'})
+            selections = [(f, set(normalized[f]['ids']), normalized[f]['match'] == 'all')
+                          for f in ('people', 'tags') if f in normalized]
+            locations = set(normalized.get('locations', ()))
             # Both source projections read ascending integer asset IDs and
             # their derived maps keep that insertion order.
             for aid,asset in reversed(assets.items()):
                 check();row=rows.get(aid)
                 if 'media' in normalized and asset['kind'] not in normalized['media']:continue
-                if row is None and set(normalized)-{'media'}:continue
-                matches=True
-                for f in ('people','tags'):
-                    if f in normalized:
-                        selection=set(normalized[f]['ids']);present=set(row[f])
-                        if not (selection<=present if normalized[f]['match']=='all' else bool(selection&present)):matches=False
-                if not matches:continue
-                if 'locations' in normalized and not set(normalized['locations'])&row['locations']:continue
+                if row is None and needs_index: continue
+                matches = True
+                for facet, selection, match_all in selections:
+                    present = row[facet]
+                    if not (selection.issubset(present) if match_all else not selection.isdisjoint(present)):
+                        matches = False
+                        break
+                if not matches: continue
+                if locations and locations.isdisjoint(row['locations']): continue
                 if 'date' in normalized:
                     day=row['date'];bounds=normalized['date']
                     if day is None or (bounds['from'] is not None and day<bounds['from']) or (bounds['to'] is not None and day>bounds['to']):continue
                 if 'caption' in normalized and (row['caption'] is None or normalized['caption'] not in fold(row['caption'])):continue
+                if direct_page:
+                    # Count the complete authorized match set, but only build
+                    # evidence and result cards for this page.
+                    total += 1
+                    if total <= offset or total > offset + page_size:
+                        continue
                 matches, reasons = self._content_match(row, normalized)
                 if not matches: continue
                 found.append(dict(asset, match_reasons=reasons) if reasons else asset)
-            found = self._rank(found)
-            offset=(page-1)*page_size
+            if not direct_page:
+                found = self._rank(found)
+                total = len(found)
+                found = found[offset:offset + page_size]
             return {'library_id':library,'binding':context,'fingerprint':expected,'page':page,'page_size':page_size,
-                    'total':len(found),'has_more':offset+page_size<len(found),'originals_allowed':bool(member['originals']),
-                    'items':found[offset:offset+page_size],
+                    'total':total,'has_more':offset+page_size<total,'originals_allowed':bool(member['originals']),
+                    'items':found,
                     **self._search_presentation(facets, normalized)}
         return action
 

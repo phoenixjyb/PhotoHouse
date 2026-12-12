@@ -10,10 +10,10 @@ sys.path[:0] = [str(ROOT / 'backend'), str(ROOT / 'tests/security')]
 import test_assistant_joint_search as fixtures
 from app.access import discovery as d
 from app.access.assistant_search import AssistantSearchReads, SearchRuntime, _TURN_FACTS
-from app.access.service import AccessDenied
+from app.access.service import AccessDenied, AccessService
 from dataclasses import replace
 from app.access.discovery_provider import ReviewedPerson
-from phone_discovery_fixture import TOKEN
+from phone_discovery_fixture import NOW, TOKEN
 
 
 class SearchTurnProjectionTests(unittest.TestCase):
@@ -57,6 +57,108 @@ class SearchTurnProjectionTests(unittest.TestCase):
         self.assertIsNone(_TURN_FACTS.get())
         for internal in ('_asset_id', '_normalized_sources', 'normalized_text', 'quality'):
             self.assertNotIn(internal, second.text)
+
+    def test_structured_pages_count_all_matches_but_only_project_visible_evidence(self):
+        engine = SearchRuntime(self.fixture.discovery_runtime, search_version=3)
+        seen = []
+        original = AssistantSearchReads._content_match
+
+        def counted(reader, row, filters):
+            seen.append(row['date'])
+            return original(reader, row, filters)
+
+        with engine.turn_scope():
+            binding = engine.call('entities', TOKEN, 'family-a', lambda: False,
+                                  {'words': 'photos'})['binding']
+            args = {'binding': binding, 'page_size': 1, 'filters': {
+                'date': {'from': '2032-09-01', 'to': '2032-09-30'}, 'media': ['image'],
+                'people': {'ids': ['301'], 'match': 'all'}, 'locations': ['601'],
+                'tags': {'ids': ['501', '502'], 'match': 'any'}}}
+            with patch.object(AssistantSearchReads, '_content_match', counted):
+                for number, expected in enumerate((['103'], ['101'], []), 1):
+                    seen.clear()
+                    page = engine.call('search', TOKEN, 'family-a', lambda: False,
+                                       dict(args, page=number))
+                    self.assertEqual(page['total'], 2)
+                    self.assertEqual(page['has_more'], number == 1)
+                    self.assertEqual([item['id'] for item in page['items']], expected)
+                    self.assertEqual(seen, [item['taken_at'] for item in page['items']])
+                    if expected:
+                        self.assertEqual(page['items'][0]['match_reasons'], [
+                            {'source': 'reviewed_person', 'source_id': '301'},
+                            {'source': 'capture_date', 'value': page['items'][0]['taken_at']}])
+                    args.setdefault('fingerprint', page['fingerprint'])
+                    self.assertEqual(page['fingerprint'], args['fingerprint'])
+            with patch.object(AssistantSearchReads, '_page_in_source_order', return_value=False):
+                reference = engine.call('search', TOKEN, 'family-a', lambda: False, dict(args, page=2))
+            self.assertEqual(engine.call('search', TOKEN, 'family-a', lambda: False,
+                                         dict(args, page=2)), reference)
+
+    def test_lexical_and_extended_readers_keep_global_ranking_before_paging(self):
+        class RankedReader(AssistantSearchReads):
+            def _rank(self, found):
+                return list(reversed(found))
+
+        runtime = self.fixture.discovery_runtime
+        with self.fixture.connection() as db:
+            args = (AccessService(db, clock=lambda: NOW), runtime.provider, runtime.budget)
+            reader = AssistantSearchReads(*args)
+            binding = reader.entities(TOKEN, 'family-a', words='photos')['binding']
+            ranked = reader.search(TOKEN, 'family-a', binding=binding,
+                                   filters={'text': '海边'}, page_size=1)
+            # The highest ID is a generated caption. Authored evidence puts
+            # asset 103 ahead of it even when fetching just one card.
+            self.assertEqual(ranked['items'][0]['id'], '103')
+            self.assertEqual(ranked['total'], 3)
+            self.assertTrue(ranked['has_more'])
+            extended = RankedReader(*args).search(TOKEN, 'family-a', binding=binding,
+                                                  filters={'media': ['image']}, page_size=1)
+            self.assertEqual([row['id'] for row in extended['items']], ['101'])
+            self.assertEqual(extended['total'], 2)
+            self.assertTrue(extended['has_more'])
+
+    def test_turn_defers_only_derived_text_and_upgrades_once_from_fresh_rows(self):
+        engine = SearchRuntime(self.fixture.discovery_runtime)
+        attach = AssistantSearchReads._attach_text_sources
+        with engine.turn_scope(), patch.object(AssistantSearchReads, '_attach_text_sources',
+                                               wraps=attach) as project:
+            binding = engine.call('entities', TOKEN, 'family-a', lambda: False,
+                                  {'words': 'photos'})['binding']
+
+            def search(filters):
+                return engine.call('search', TOKEN, 'family-a', lambda: False,
+                                   {'binding': binding, 'filters': filters})
+
+            structured = search({'media': ['image']})
+            self.assertEqual(structured['total'], 2)
+            project.assert_not_called()
+            self.assertGreaterEqual(sum('FROM access_stories' in sql for sql in self.fixture.trace), 2)
+            lexical = search({'text': 'secret memory phrase'})
+            self.assertEqual([item['id'] for item in lexical['items']], ['101'])
+            self.assertEqual(lexical['items'][0]['match_reasons'][0]['source'], 'photo_memory')
+            self.assertEqual(search({'media': ['image']}), structured)
+            self.assertEqual(search({'text': 'secret memory phrase'}), lexical)
+            project.assert_called_once()
+        self.assertIsNone(_TURN_FACTS.get())
+
+    def test_cancel_during_text_derivation_clears_incomplete_rows(self):
+        engine = SearchRuntime(self.fixture.discovery_runtime)
+
+        def interrupted(rows, _source, _check):
+            rows['101']['text_sources'] = []
+            raise d.DiscoveryCancelled()
+
+        with engine.turn_scope():
+            binding = engine.call('entities', TOKEN, 'family-a', lambda: False,
+                                  {'words': 'photos'})['binding']
+            query = {'binding': binding, 'filters': {'text': 'secret memory phrase'}}
+            with patch.object(AssistantSearchReads, '_attach_text_sources', side_effect=interrupted):
+                with self.assertRaises(d.DiscoveryCancelled):
+                    engine.call('search', TOKEN, 'family-a', lambda: False, query)
+            self.assertEqual(_TURN_FACTS.get()[1], {})
+            result = engine.call('search', TOKEN, 'family-a', lambda: False, query)
+            self.assertEqual([item['id'] for item in result['items']], ['101'])
+        self.assertIsNone(_TURN_FACTS.get())
 
     def test_edited_note_invalidates_binding_even_with_cached_facts(self):
         engine = SearchRuntime(self.fixture.discovery_runtime)
