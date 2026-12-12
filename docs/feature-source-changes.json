@@ -41238,6 +41238,36 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Allow a foreground bilingual voice command to return from authorized paged results to the same conversation. Revalidate the existing result and respect Pause while the read is pending."
+    },
+    {
+      "feature": "jude-bilingual-media-expansion",
+      "source_commit": "b44601d70bdbafdea6cdfbe4ddbc235fa58fbd95",
+      "base_commit": "932896cecf715dc34e9f8073b7d3a5188a520f87",
+      "files": [
+        {
+          "path": "docs/product-roadmap/data.js",
+          "before_sha256": "9867ad8e3683335d74b1a65127919f2a094680ac8b504e7077b324b8dc09fa09",
+          "sha256": "ceba686eda7a90de9327af81d4931b1be6894f2456c205d226beeabb60c0e283"
+        },
+        {
+          "path": "docs/product-roadmap/roadmap.md",
+          "before_sha256": "874201f3388091da406693bca05480b6bf2113dc68c1e8fc929cb007b9d352fd",
+          "sha256": "58881ed14a780423440b174ce79d5b9941191099dcae11d8c1f3ae6e5416365e"
+        },
+        {
+          "path": "server/backend/app/access/search_refinement.py",
+          "before_sha256": "ecec812dd6549b070de3565cef0ffee5c0b8818ffcc8bfe1f4f4203e2b90ae06",
+          "sha256": "211c2b18546033fabdc12a5b47fdcc125ab94f04b72c591ddfd7505ef637206f"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_search.py",
+          "before_sha256": "1574aa6ca2b808fcde8ab2d97ba4b04f6ac315efd9cd5516f937657bf622412b",
+          "sha256": "4ebd51432cd5362fb888250d8afeea2f19829619f78cbd373fef640549352028"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Recognize exact bilingual media follow-ups while preserving current date and remaining filters and refusing alias collisions and unbound expansion."
     }
   ]
 }
