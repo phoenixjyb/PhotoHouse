@@ -9,7 +9,7 @@ const root=path.resolve(__dirname,'../..');
 const artifacts=process.env.PH_BROWSER_ARTIFACTS||fs.mkdtempSync(path.join(os.tmpdir(),'photohouse-assistant-voice-'));
 fs.mkdirSync(artifacts,{recursive:true,mode:0o700});fs.chmodSync(artifacts,0o700);console.log('ARTIFACTS_DIR '+artifacts);
 const bridge=spawn(process.env.PH_BROWSER_PYTHON||path.join(root,'.venv/bin/python'),[path.join(__dirname,'assistant_pending_recovery_browser_bridge.py'),'--private-workspace'],{cwd:root,stdio:['pipe','pipe','pipe']});
-let latestLegacyResult=null,pagedFixture=null,pageReturnGate=null;
+let latestLegacyResult=null,pagedFixture=null,pageReturnGate=null,pageForwardGate=null,pagedTotal=21;
 let serial=0,readyResolve,readyReject,nextTurn=0,turnMode=null,privateReplyMode='results',privateSpeechGate=null,playbackTrackingEnabled=false,asrErrorCode=null,loggedPhone=null,restoreSessionGate=null,nextAsrGate=null,nextAsrText=null;const pendingRpc=new Map(),requests=[],transcriptionRequests=[],privateSpeechRequests=[],playbackRequests=[],privateTurnVersions=[],errors=[],origins=[],gates=new Set(),receiptReplies=new Map();
 const ready=new Promise((resolve,reject)=>{readyResolve=resolve;readyReject=reject;});bridge.stderr.on('data',chunk=>process.stderr.write(chunk));
 createInterface({input:bridge.stdout}).on('line',line=>{const value=JSON.parse(line);if(value.ready){readyResolve();return;}const call=pendingRpc.get(value.id);if(call){pendingRpc.delete(value.id);call.resolve(value);}});
@@ -68,9 +68,18 @@ let browser,context,page;
       const fields=url.pathname.split('/'),body=JSON.parse(entry.body);
       assert.equal(fields[5],thread_id);
       assert.equal(fields[7],request_id);
-      assert.deepEqual(body,{version:1,library_id,expected_revision:revision,page:2});
-      await route.fulfill({status:200,json:{version:1,thread_id,request_id,revision,library_id,
-        search_version:1,binding,fingerprint,page:2,page_size:20,total:21,has_more:false,items:[item]}});
+      const pageNumber=body.page,total=pagedFixture.envelope.result.total;
+      assert(pageNumber===2||pageNumber===3&&total===42);
+      assert.deepEqual(body,{version:1,library_id,expected_revision:revision,page:pageNumber});
+      const items=total===21?[item]:Array.from({length:pageNumber===2?20:2},(_,index)=>{
+        const id=String(10000+(pageNumber-1)*20+index);
+        return {...item,id,thumbnail_url:`/assets/${id}/thumbnail?${new URLSearchParams({library:library_id})}`};
+      });
+      const held=pageForwardGate;pageForwardGate=null;
+      if(held){held.arrive();await held.released;}
+      try{await route.fulfill({status:200,json:{version:1,thread_id,request_id,revision,library_id,
+        search_version:1,binding,fingerprint,page:pageNumber,page_size:20,total,has_more:pageNumber*20<total,items}});}
+      finally{held?.finish();}
       return;
     }
     if(entry.method==='GET'&&url.pathname.endsWith('/current-result')&&pagedFixture){
@@ -93,7 +102,7 @@ let browser,context,page;
       const assetId=body.library_id==='family-b'?'201':'101';
       const paged=mode==='paged-results';
       const visibleIds=paged?Array.from({length:20},(_,index)=>String(10000+index)):[assetId];
-      const total=paged?21:1;
+      const total=paged?pagedTotal:1;
       const context=['results','clarification','unsupported','paged-results'].includes(mode)?{library_id:body.library_id,binding:'e'.repeat(64),fingerprint:'f'.repeat(64),filters:{},visible_ids:visibleIds,total}:null;
       const photo=id=>({id,kind:'image',width:640,height:480,duration_sec:null,taken_at:null,
         thumbnail_url:`/assets/${id}/thumbnail?${new URLSearchParams({library:body.library_id})}`});
@@ -648,6 +657,49 @@ let browser,context,page;
   assert.equal(await calls(),pausedReturnMic,'the delayed result cannot reopen the microphone after Pause');
   await page.locator('#assistant-voice-end').click();
   console.log('PASS both paged-voice return commands preserve the conversation and Pause fences the delayed read');
+  pagedTotal=42;
+  await page.locator('#assistant-text').fill('Find the three page fixture');
+  await page.locator('#assistant-send').click();
+  await waitFor(()=>!document.querySelector('#assistant-result-page-next').disabled,'three pages available');
+  const readCount=()=>requests.filter(entry=>entry.path.endsWith('/result-pages')).length;
+  const pagingBase={reads:readCount(),turns:turnCount(),speech:privateSpeechRequests.length};
+  const voicePhase=async phase=>waitFor(value=>document.querySelector('#assistant-voice-session').dataset.phase===value,'expected voice phase '+phase,phase);
+  await page.locator('#assistant-voice-start').click();
+  await voicePhase('listening');
+  assert.match(await page.locator('#assistant-voice-session-status').textContent(),/next page/);
+  for(const [phrase,first] of [['下一页。','21'],['Next page!','41'],['上一页','21'],['previous page','1']]){
+    const priorMic=await calls();
+    controlText=phrase;await makeUtterance();
+    await waitFor(expected=>document.querySelector('.assistant-thumbnail-number')?.textContent===expected,'numbered results after '+phrase,first);
+    await voicePhase('listening');
+    assert.equal(await calls(),priorMic+1,'one new capture follows the protected page read');
+    if(first==='41'){
+      const count=readCount();
+      controlText='next page';await makeUtterance();await voicePhase('paused');
+      assert.match(await page.locator('#assistant-voice-session-status').textContent(),/no page/);
+      assert.equal(readCount(),count,'no request beyond the last page');
+      await page.locator('#assistant-voice-resume').click();await voicePhase('listening');
+    }
+  }
+  assert.equal(readCount(),pagingBase.reads+3,'two forward reads and one backward read, then the authorized first-page return');
+  controlText='previous page';await makeUtterance();await voicePhase('paused');
+  assert.equal(readCount(),pagingBase.reads+3);
+  await page.locator('#assistant-voice-resume').click();await voicePhase('listening');
+  const heldForward=gate(),duringPageMic=await calls();
+  pageForwardGate=heldForward;controlText='Next page';
+  await makeUtterance();await heldForward.arrived;
+  await page.locator('#assistant-voice-pause').click();
+  heldForward.release();await heldForward.finished;
+  await waitFor(()=>document.querySelector('.assistant-thumbnail-number')?.textContent==='21','paused page receipt');
+  await voicePhase('paused');
+  assert.equal(await calls(),duringPageMic,'a late page reply cannot start a microphone');
+  assert.equal(await page.locator('#assistant-voice-resume').isDisabled(),true,'stale voice sessions cannot resume on different results');
+  assert.match(await page.locator('#assistant-voice-session-status').textContent(),/restart voice/);
+  assert.equal(turnCount(),pagingBase.turns);
+  assert.equal(privateSpeechRequests.length,pagingBase.speech);
+  await page.locator('#assistant-voice-end').click();
+  console.log('PASS spoken paging across three pages, both boundaries, late receipt fencing and no conversational writes');
+
   console.log('PASS receipt readback review and explicit single-send recovery; first private voice ASR creates and searches a fresh protected conversation');
   console.log('PASS spoken Pause/End, explicit resume, stale ASR fence, negation, manual dictation, no control turn/TTS/recapture, preserved draft');
   assert.deepEqual(origins,[],'no external origins were contacted');assert.deepEqual(errors,[],'browser session has no uncaught errors');

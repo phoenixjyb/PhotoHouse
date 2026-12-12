@@ -1228,8 +1228,11 @@
     $('assistant-voice-session-status').textContent=t(restorePending?'assistantVoiceChecking':session.phase==='idle'&&presence==='listening'?'assistantRecording':voiceStatus[presence]||'assistantVoiceReady');
     if(voicePage&&(presence==='listening'||presence==='idle')){
       const number=(voicePage.page-1)*voicePage.page_size+1;
-      $('assistant-voice-session-status').textContent=t('assistantVoicePagePrompt').replace('{number}',String(number));
+      $('assistant-voice-session-status').textContent=t(voicePage.has_more?'assistantVoicePagePrompt':'assistantVoiceLastPrompt').replace('{number}',String(number));
+    }else if(presence==='listening'&&active&&assistantVoiceFirstPage(privateSnapshot)&&privateSnapshot.currentResult.has_more){
+      $('assistant-voice-session-status').textContent=t('assistantVoiceFirstPrompt');
     }
+    if(paused&&session.resultPage!==voicePage)$('assistant-voice-session-status').textContent=t('assistantVoicePageChanged');
     const reading=assistantState.voiceReading;
     if(reading&&presence==='listening')$('assistant-voice-session-status').textContent=t('assistantVoiceReadingListening');
     if(reading&&['preparing','speaking'].includes(presence))$('assistant-voice-session-status').textContent=t(presence==='speaking'?'assistantPlayingMemorySegment':'assistantPreparingVoiceMemorySegment').replace('{segment}',String(reading.operation.segment+1)).replace('{count}',String(reading.operation.segmentCount));
@@ -1296,14 +1299,22 @@
   }
   Object.assign(words.en,{
     assistantVoicePageHelp:'Start the microphone to open a result or continue your search.',
-    assistantVoicePagePrompt:'Say “open item {number}” or “continue search” to ask another question.',
+    assistantVoiceFirstPrompt:'Try “next page”, ask a follow-up, or say “pause” or “stop listening”.',
+    assistantVoicePagePrompt:'Say “open item {number}”, “next page”, “previous page” or “continue search”.',
+    assistantVoiceLastPrompt:'Say “open item {number}”, “previous page” or “continue search”.',
+    assistantVoicePageEdge:'There’s no page in that direction. Resume to keep browsing.',
+    assistantVoicePageUnavailable:'Voice paused. Choose a search with more results to turn pages.',
     assistantVoicePageInvalid:'Voice paused. Resume and say a number on this page, or say “continue search.”',
     assistantVoicePageReturnFailed:'Voice paused. Go back to the conversation to check your results.',
     assistantVoicePageChanged:'Voice paused because the results changed. End and restart voice on the current page.'
   });
   Object.assign(words.zh,{
     assistantVoicePageHelp:'开启麦克风，按编号打开结果或继续查找。',
-    assistantVoicePagePrompt:'说“打开第{number}项”查看结果，或说“继续查找”接着提问。',
+    assistantVoiceFirstPrompt:'可以说“下一页”、接着提问，或说“暂停”“结束语音”。',
+    assistantVoicePagePrompt:'可以说“打开第{number}项”“下一页”“上一页”或“继续查找”。',
+    assistantVoiceLastPrompt:'可以说“打开第{number}项”“上一页”或“继续查找”。',
+    assistantVoicePageEdge:'这个方向没有更多结果。点“继续”可接着浏览。',
+    assistantVoicePageUnavailable:'语音已暂停。当前查找没有可翻阅的结果页。',
     assistantVoicePageInvalid:'语音已暂停。请继续语音，然后说当前页的编号或“继续查找”。',
     assistantVoicePageReturnFailed:'语音已暂停。请返回对话查看查找结果。',
     assistantVoicePageChanged:'结果已更改，语音已暂停。请结束语音，再在当前页重新开始。'
@@ -1318,34 +1329,50 @@
        !rendered?.result_page||rendered.items!==page.items)return null;
     return page;
   }
-  async function continueAssistantVoiceSearch(voiceToken,binding) {
-    const session=assistantState.voiceSession,workspace=privateAssistant;
-    const snapshot=workspace.state();
-    if(privateAssistantBusy||snapshot.storySelectionBusy){
-      pauseAssistantVoice('assistantVoicePageReturnFailed');return;
+  function assistantVoiceFirstPage(snapshot){
+    return snapshot?.resultPageAvailable===true&&!snapshot.resultPageActive&&!snapshot.resultPageLoading&&
+      !snapshot.scenePageActive&&!snapshot.scenePageLoading&&!assistantStoryTarget&&
+      snapshot.currentResult?.kind==='results'&&[1,2,3].includes(snapshot.currentResult.version)&&
+      $('assistant-results').__assistantRenderedOwner==='private'&&
+      $('assistant-results').__assistantRenderedTurn===snapshot.currentResult&&!!assistantStripExchange(snapshot);
+  }
+  async function navigateAssistantVoicePage(voiceToken,binding,action){
+    const session=assistantState.voiceSession,workspace=privateAssistant,snapshot=workspace?.state();
+    const page=session.resultPage;
+    if(!currentAssistantVoice(voiceToken,binding)||session.phase!=='transcribing')return;
+    if(!snapshot||pageInteractionBusy(snapshot)||assistantState.voiceReading||
+       (page?assistantVoiceResultPage(snapshot)!==page:!assistantVoiceFirstPage(snapshot))){
+      pauseAssistantVoice('assistantVoicePageUnavailable');return;
     }
-    // The page-scoped ordinal mode ends before returnResults publishes its
-    // loading state. The foreground voice grant stays tied to this session.
+    const target=action==='continue_search'?1:(page?.page||1)+(action==='next_page'?1:-1);
+    if(target<1||target>Math.ceil(snapshot.currentResult.total/20)){
+      pauseAssistantVoice('assistantVoicePageEdge');return;
+    }
+    // Release the old ordinal binding before the protected reader publishes
+    // its loading state. Only its checked response can own the next capture.
     session.resultPage=null;
     session.phase='requesting';
     const operation=++privateAssistantOperation;
     privateAssistantBusy=true;
     syncAssistantControls();
-    try {
-      const detail=await workspace.returnResults();
-      if(operation!==privateAssistantOperation||!assistantBindingCurrent(binding))return;
+    let checkedPage=null;
+    try{
+      const read=target===1?await workspace.returnResults():await workspace.resultPage(target);
+      if(operation!==privateAssistantOperation||workspace!==privateAssistant||!assistantBindingCurrent(binding))return;
       const latest=workspace.state();
+      const samePage=target===1?!latest.resultPageActive&&latest.currentResult===read.current_result:
+        latest.currentResult===snapshot.currentResult&&latest.resultPageResult===read&&read.page===target;
       if(latest.activeThread?.thread_id!==snapshot.activeThread.thread_id||
-         latest.revision!==snapshot.revision||latest.currentResult!==detail.current_result||
-         latest.resultPageActive||latest.resultPageLoading||latest.locked){
+         latest.revision!==snapshot.revision||!samePage||latest.resultPageLoading||latest.locked){
         if(currentAssistantVoice(voiceToken,binding))pauseAssistantVoice('assistantVoicePageChanged');
         return;
       }
-      showPrivateAssistantResult({status:'completed',result:detail.current_result,recovered:true},'',{historical:true});
-    } catch {
+      if(target===1)showPrivateAssistantResult({status:'completed',result:read.current_result,recovered:true},'',{historical:true});
+      else checkedPage=read;
+    }catch{
       if(currentAssistantVoice(voiceToken,binding))pauseAssistantVoice('assistantVoicePageReturnFailed');
       return;
-    } finally {
+    }finally{
       if(operation===privateAssistantOperation){
         privateAssistantBusy=false;
         renderPrivateAssistant(workspace.state());
@@ -1353,8 +1380,15 @@
       }
     }
     if(!currentAssistantVoice(voiceToken,binding)||session.phase!=='requesting'||document.hidden)return;
+    if(checkedPage?assistantVoiceResultPage()!==checkedPage:!assistantVoiceFirstPage(workspace.state())){
+      pauseAssistantVoice('assistantVoicePageChanged');return;
+    }
+    session.resultPage=checkedPage;
     session.phase='listening';
     syncAssistantControls();
+    if(action!=='continue_search'){
+      $('assistant-results').scrollIntoView({block:'start',inline:'nearest',behavior:'instant'});
+    }
     void captureAssistantVoice(voiceToken,binding);
   }
   function beginAssistantVoice(binding,readingOperation=null,resultPage=null){
@@ -1665,6 +1699,7 @@
       if(!currentAssistantTranscription(attempt)||assistantState.pendingTurn||assistantRecoveryPending()||assistantState.busy)return;
       if(Number.isSafeInteger(voiceToken)){
         const text=result.text.trim();if(!text||new TextEncoder().encode(text).length>1024){assistantState.pendingTranscriptRequestId=null;pauseAssistantVoice('assistantVoiceError');return;}
+        if($('assistant-status').textContent===t('assistantTranscribing'))$('assistant-status').textContent='';
         const control=window.PhotoHouseVoiceSessionControl?.(text);
         if(control==='pause'||control==='end'){
           // ASR keeps its existing protected receipt. A local control is never a
@@ -1676,14 +1711,16 @@
           return;
         }
         const resultPage=assistantState.voiceSession.resultPage;
+        if(control==='next_page'||control==='previous_page'||(resultPage&&control==='continue_search')){
+          assistantState.transcriptRequestId=null;assistantState.pendingTranscriptRequestId=null;
+          assistantState.transcribing=false;assistantState.transcriptionAttempt=null;
+          await navigateAssistantVoicePage(voiceToken,binding,control);return;
+        }
         if(resultPage){
           assistantState.transcriptRequestId=null;assistantState.pendingTranscriptRequestId=null;
           assistantState.transcribing=false;assistantState.transcriptionAttempt=null;
           if(assistantVoiceResultPage()!==resultPage){
             pauseAssistantVoice('assistantVoicePageChanged');return;
-          }
-          if(control==='continue_search'){
-            await continueAssistantVoiceSearch(voiceToken,binding);return;
           }
           const number=window.PhotoHouseVoiceResultNumber?.(text);
           const index=number==null?-1:number-((resultPage.page-1)*resultPage.page_size+1);
@@ -2335,7 +2372,10 @@
     return lines;
   }
   function scenePageBusy(snapshot,duringAction=false){
-    return (!duringAction&&privateAssistantBusy)||assistantState.busy||snapshot?.scenePageLoading===true||snapshot?.resultPageLoading===true||snapshot?.storySelectionBusy===true||!!assistantStoryHandoff||assistantState.captureStarting||!!assistantState.capture||assistantState.transcribing||assistantState.transcriptReviewPending||assistantState.voiceSession.phase!=='idle'||!!assistantState.activePlayback||!!assistantState.manualPlayback||!!assistantState.voicePlayback||!!assistantState.speechController||!!assistantState.memoryOpeningPlayback||!!assistantState.memorySegmentPlayback||state.locked||snapshot?.locked||!!snapshot?.pendingTurn||!!snapshot?.pendingCreation;
+    return assistantState.voiceSession.phase!=='idle'||pageInteractionBusy(snapshot,duringAction);
+  }
+  function pageInteractionBusy(snapshot,duringAction=false){
+    return (!duringAction&&privateAssistantBusy)||assistantState.busy||snapshot?.scenePageLoading===true||snapshot?.resultPageLoading===true||snapshot?.storySelectionBusy===true||!!assistantStoryHandoff||assistantState.captureStarting||!!assistantState.capture||assistantState.transcribing||assistantState.transcriptReviewPending||!!assistantState.activePlayback||!!assistantState.manualPlayback||!!assistantState.voicePlayback||!!assistantState.speechController||!!assistantState.memoryOpeningPlayback||!!assistantState.memorySegmentPlayback||state.locked||snapshot?.locked||!!snapshot?.pendingTurn||!!snapshot?.pendingCreation;
   }
   Object.assign(words.en,{assistantResultPrevious:'Previous page',assistantResultNext:'Next page',assistantResultReturn:'Return to first results and continue asking',assistantResultPage:'{start}–{end} of {total} · page {page} of {pages}',assistantResultPageBusy:'Checking this result page…'});
   Object.assign(words.zh,{assistantResultPrevious:'上一页',assistantResultNext:'下一页',assistantResultReturn:'返回首批结果并继续提问',assistantResultPage:'第 {start}–{end} 项，共 {total} 项 · 第 {page}/{pages} 页',assistantResultPageBusy:'正在核对这一页结果…'});

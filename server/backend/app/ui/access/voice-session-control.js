@@ -4,6 +4,8 @@
   const pause = new Set(['暂停', '暂停聆听', '暂停语音', 'pause', 'pause listening', 'pause voice chat', 'pause voice search', 'stop']);
   const reading = new Set(['继续朗读', '继续读', '读下一段', 'continue reading', 'read the next part', 'read the next segment']);
   const search = new Set(['继续查找', 'continue search']);
+  const next = new Set(['下一页', '翻到下一页', 'next page', 'show the next page']);
+  const previous = new Set(['上一页', '翻到上一页', 'previous page', 'show the previous page']);
   const end = new Set(['结束', '结束语音', '结束对话', '停止聆听', 'end voice chat', 'end voice search', 'stop listening']);
   // This is intentionally not a natural-language intent parser. Quotes, negation,
   // internal punctuation and additional words must remain ordinary requests.
@@ -11,7 +13,8 @@
     if (typeof text !== 'string' || text.length > 1024 || /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u.test(text)) return null;
     const value = text.trim().replace(/[A-Z]/g, c => c.toLowerCase()).replace(/[.!?。！？]+$/u, '');
     return pause.has(value) ? 'pause' : end.has(value) ? 'end' :
-      reading.has(value) ? 'continue_reading' : search.has(value) ? 'continue_search' : null;
+      reading.has(value) ? 'continue_reading' : search.has(value) ? 'continue_search' :
+      next.has(value) ? 'next_page' : previous.has(value) ? 'previous_page' : null;
   };
   const smallEnglish = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight',
     'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];

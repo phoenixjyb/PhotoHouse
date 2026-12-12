@@ -24,6 +24,13 @@ test('recognizes only complete Web reading-continuation commands', () => {
   for (const value of ['继续', '不要继续朗读', '继续朗读另一章', 'continue reading about Jane', 'please continue reading', '“继续朗读”', 'read the next part of another story']) assert.equal(classify(value), null, value);
 });
 
+test('result paging recognizes only whole page commands', () => {
+  for (const value of ['下一页', ' 翻到下一页。', 'Next page!', 'Show the next page']) assert.equal(classify(value), 'next_page', value);
+  for (const value of ['上一页', '翻到上一页。', 'PREVIOUS PAGE', 'show the previous page']) assert.equal(classify(value), 'previous_page', value);
+  for (const value of ['下一张', '别翻到下一页', '找“下一页”', '上一页的视频', '下一页，然后打开', 'next', 'page 2',
+    'show photos on the next page', '“previous page”', 'no next page', 'next page or previous page']) assert.equal(classify(value), null, value);
+});
+
 test('recognizes an exact spoken return from paged results', () => {
   for (const value of ['继续查找', ' 继续查找。 ', 'Continue search!']) assert.equal(classify(value), 'continue_search', value);
   for (const value of ['继续查找视频', '不要继续查找', '“继续查找”', 'continue search for videos', 'continue searching']) assert.equal(classify(value), null, value);
