@@ -42497,6 +42497,36 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Explicit short media filters recheck the same thread and search. Preserve edits and picks, and prevent a retry from dropping prior filters after a failed return. Includes bilingual tested examples."
+    },
+    {
+      "feature": "jude-visible-paged-preview",
+      "source_commit": "4948604dcfc53532787ad5453f494ba5347283c9",
+      "base_commit": "82cb59e3c0770f71e583cf1e26087753c2da7104",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "509dc883dcb6ab3da066d5c74cbe6deabcc223f1e2924adbe851b32eebc7e2d7",
+          "sha256": "eabd313745e5a9368ebce90a42ee1b8b8b1816e73a83bb72d80be68aa26b2b89"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "31de3c8e6090eec227358547e66f36bbb0c5a7720afb7264e65d47110cefffda",
+          "sha256": "51a0bf495e5d6bf77709b11c1059d2e642ab5701f2e4a78c3160055f16c93485"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "c3042f5f7c138c1124ce68a226c00fad66a2b6f997457cc5a4c03445d1c48fbf",
+          "sha256": "363b6d2296285792d49c7deb2e67688cefbade6aaa160e6e6ba06ca442b73864"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "0dad7fb5c094296e2e3b5fa78ce6f5b68f0f87804263120987de1fbd7e5115c6",
+          "sha256": "f6611797ef89eed8a1c516dd5b54b0bfffd42184ea6afa78780554f4f1b6b67b"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Use a compact, labeled pager above current previews. Show the first tile without moving the underlying page, preserve reading position and leave room for larger text."
     }
   ]
 }
