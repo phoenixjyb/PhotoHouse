@@ -42302,6 +42302,46 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Clear the prior view on workspace denial and run the existing session check before the next explicit sign-in. Cover an expired browser cookie, cleared drafts and one credential submission."
+    },
+    {
+      "feature": "jude-reopen-saved-question",
+      "source_commit": "aea8fab1a2f1942b2b8725cdec46a0d64f966dba",
+      "base_commit": "8a0909122391895af307de37e113467528b4f4ed",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "82faecb76b9dcfaa8be8d7a91faa0d73f1dd7423adbb6d18d7337d11c303d85b",
+          "sha256": "c964588e44c2ff999bae168dd7619d840c8c57674c2b2faf2b09bdfa4a89c84c"
+        },
+        {
+          "path": "server/backend/app/ui/access/assistant-private-workspace.js",
+          "before_sha256": "edd0bfb6353b90d687e378c495999d29591612a80480edecd9a0cf0f245da067",
+          "sha256": "7c78eb8d07589c39d8ad83c1935bfee90228935e2fcd6d7b1126b8faf9bcad9d"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "a2a26b79a232cdd8015d76cd656df20c56d546e0190f7d533a6a565c04ff1a82",
+          "sha256": "31de3c8e6090eec227358547e66f36bbb0c5a7720afb7264e65d47110cefffda"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "273347ac07e51b77f16245309ca78e16bdc0dfc23c0bf52aab5f51df882d40df",
+          "sha256": "18e05245012babd0468b87422bc26618590988f31969751c53e0f5df187becbf"
+        },
+        {
+          "path": "server/tests/security/test_assistant_locale_resume_browser.cjs",
+          "before_sha256": "9b7c65139ac1a3a1cf94ef404db199b47ca6be558d8edbe417232a8093381ff1",
+          "sha256": "9f3e3bcd6fe6c9ef6aa04ee12f6c50a2ac7f338d173f29d91325620c02740231"
+        },
+        {
+          "path": "server/tests/security/test_assistant_private_workspace_v3.cjs",
+          "before_sha256": "480bd40815b17d8f92b308c2201a9422b9b541358115cd39896377df243fc73c",
+          "sha256": "ce340cbd156a7fda2d0779095014857985eab9e57183007e3926f0a734794e2b"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Distinguish unavailable result readback from uncertain submissions. Let the user edit the exact last question in a new chat without copying old results or submitting it. Restore recovery guidance on touch and keep landscape conversation details readable."
     }
   ]
 }
