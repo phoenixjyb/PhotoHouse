@@ -116,6 +116,21 @@ class AssistantIntentSearchTests(unittest.TestCase):
                 self.assertEqual(videos['filters'], {'media': ['video'], 'date': date})
         self.assertEqual(self.planner.calls, [])
 
+    def test_count_uses_only_eligible_ranked_results_or_the_explicit_asset(self):
+        for query, total, wording in (
+                ('find photos containing "red coat"', 1, '1 photo and 0 videos'),
+                ('find photos playing in snow', 2, '2 photos and 0 videos'),
+                ('find photos in October 2032', 0, 'no matches'),
+                ('find asset number 102', 1, '0 photos and 1 video')):
+            with self.subTest(query=query):
+                first = self.intent(query).json()
+                self.assertEqual(first['total'], total)
+                self.planner.calls.clear()
+                count = self.intent('How many of these are videos?', first['context']).json()
+                self.assertEqual(count, {**first, 'reply': count['reply']})
+                self.assertIn(wording, count['reply'])
+                self.assertEqual(self.planner.calls, [])
+
     def test_about_followups_use_explicit_filters_in_both_versions(self):
         for version in (2, 3):
             def ask(text, context=None):

@@ -1763,7 +1763,8 @@
           return;
         }
         const resultPage=assistantState.voiceSession.resultPage;
-        const followup=resultPage&&window.PhotoHouseVoiceMediaFilter?.(text)?
+        const followup=resultPage&&(window.PhotoHouseVoiceMediaFilter?.(text)||
+          window.PhotoHousePrivateAssistant?.isResultCountQuestion?.(text))?
           {text,parent:assistantState.pendingTranscriptRequestId}:null;
         if(control==='next_page'||control==='previous_page'||(resultPage&&control==='continue_search')||followup){
           assistantState.transcriptRequestId=null;assistantState.pendingTranscriptRequestId=null;

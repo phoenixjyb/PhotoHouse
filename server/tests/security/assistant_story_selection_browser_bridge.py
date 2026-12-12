@@ -58,7 +58,7 @@ def generated_voice_search(self, kwargs):
     app = original_build_app(replace(self, assistant_journal_path=journal_path), **kwargs)
     transcripts = iter((
         '找示例儿童2026年1月的照片', '下一页', '只看视频。',
-        'Only photos', 'Next page', 'What about videos?',
+        'Only photos', 'Next page', 'How many photos?', 'Next page', 'What about videos?',
         '只看照片', '下一页', '只看视频', 'Only videos', '只看视频'))
     app.state.assistant_asr = LocalAssistantAsr(
         url='http://127.0.0.1:7350/transcribe', model='synthetic',

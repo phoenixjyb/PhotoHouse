@@ -93,6 +93,55 @@ class AssistantResultPagesTests(unittest.TestCase):
             f'{BASE}/threads/{thread_id}/requests/{request_id}/result-pages',
             headers=headers or self._headers(version), json=body)
 
+    def test_count_question_keeps_all_pages_and_does_not_change_the_media_filter(self):
+        for version in (2, 3):
+            with self.subTest(version=version):
+                tid, rid, envelope, headers = self._turn_with_many_results(version)
+                first = envelope['result']
+                self.assertEqual(first['total'], 46)
+                self.assertEqual(len(first['items']), 20)
+                last = self._page(tid, rid, envelope['revision'], 3, version=version).json()
+                for question in ('How many are there?', '那一共有几张？', 'How many videos?'):
+                    answer = self.turn(tid, revision=envelope['revision'], text=question,
+                                       headers=headers)
+                    self.assertEqual(answer.status_code, 200, answer.text)
+                    envelope = answer.json()
+                    result = envelope['result']
+                    self.assertEqual(result, {**first, 'reply': result['reply']})
+                    self.assertRegex(result['reply'], r'46 (?:results|项)')
+                    self.assertRegex(result['reply'], r'24 (?:photos|张照片)')
+                    self.assertRegex(result['reply'], r'22 (?:videos|段视频)')
+                    self.assertRegex(result['reply'], 'confirmed assignments|已确认的标注')
+                    self.assertLessEqual(len(result['reply'].encode()), 600)
+                    self.assertNotIn('Sample Child', result['reply'])
+                final = self._page(tid, envelope['request_id'], envelope['revision'],
+                                   3, version=version).json()
+                self.assertEqual(final['items'], last['items'])
+                self.assertEqual(final['fingerprint'], last['fingerprint'])
+                self.assertEqual(self.planner.calls, [])
+
+    def test_count_needs_a_current_authorized_search(self):
+        empty = self.thread()['thread_id']
+        response = self.turn(empty, text='How many photos?', headers=self._headers(3))
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()['result']['kind'], 'clarification')
+        self.assertIsNone(response.json()['result']['context'])
+        tid, _, envelope, headers = self._turn_with_many_results(3)
+        self.update("UPDATE assets SET taken_at='2025-01-01' WHERE id=1000")
+        response = self.turn(tid, revision=envelope['revision'], text='How many results?',
+                             headers=headers)
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()['error'], 'context_changed')
+        self.assertNotIn('46 results', response.text)
+        self.assertNotIn('24 photos', response.text)
+        self.assertNotIn('22 videos', response.text)
+        self.update("UPDATE access_memberships SET status='revoked' WHERE account_id='one'")
+        denied = self.turn(tid, revision=envelope['revision'], text='How many videos?',
+                           headers=headers)
+        self.assertIn(denied.status_code, (401, 403))
+        self.assertNotIn('items', denied.json())
+        self.assertEqual(self.planner.calls, [])
+
     def test_mixed_media_pages_preserve_order_and_do_not_create_turns_or_call_planner(self):
         capabilities = self.request(
             'GET', '/result-page-capabilities?library_id=family-a').json()

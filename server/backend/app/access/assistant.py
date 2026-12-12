@@ -570,13 +570,14 @@ def _normalize_cards(result):
     return result
 
 
-def _search(engine, token, library, binding, filters, fingerprint=None, cancelled=None):
-    return _normalize_cards(engine.call('search', token, library, cancelled or (lambda: False),
+def _search(engine, token, library, binding, filters, fingerprint=None, cancelled=None, *, count=False):
+    action = 'counted_search' if count else 'search'
+    return _normalize_cards(engine.call(action, token, library, cancelled or (lambda: False),
                             {'binding': binding, 'filters': filters, 'page': 1,
                              'page_size': PAGE_SIZE, 'fingerprint': fingerprint}))
 
 
-def _context_result(engine, token, library, context, cancelled=None):
+def _context_result(engine, token, library, context, cancelled=None, *, count=False):
     from .assistant_search import SearchRuntime
     if context.get('search_version', 1) != (engine.search_version if isinstance(engine, SearchRuntime) else 1):
         raise AssistantChanged()
@@ -587,9 +588,11 @@ def _context_result(engine, token, library, context, cancelled=None):
             and context['fingerprint'] == d.assistant_asset_fingerprint(context['binding'], ids[0])):
         result = _normalize_cards(engine.call('assistant_asset', token, library, cancelled or (lambda: False),
             {'asset_id': ids[0], 'binding': context['binding'], 'fingerprint': context['fingerprint']}))
+        if count:
+            result['_media_counts'] = {item['kind']: 1 for item in result['items']}
     else:
         result = _search(engine, token, library, context['binding'], context['filters'],
-                         context['fingerprint'], cancelled)
+                         context['fingerprint'], cancelled, count=count)
     if [item['id'] for item in result['items']] != ids or result['total'] != context['total']:
         raise AssistantChanged()
     return result
@@ -673,9 +676,11 @@ def _turn_impl(engine, token, library, words, previous, clock, *, language=None,
     lang = language if language in ('zh', 'en') else _language(words)
     now = datetime.fromtimestamp(clock())
     existing = None
+    from .search_explanation import describe_count_query, explain_count
+    count_request = search_v2 and describe_count_query(words)
     if previous is not None:
         previous = _context(previous, library)
-        existing = _context_result(engine, token, library, previous)
+        existing = _context_result(engine, token, library, previous, count=count_request)
         source.update(existing)
     if continuation is not None and valid_description:
         from .search_pending import description_context_digest
@@ -690,14 +695,23 @@ def _turn_impl(engine, token, library, words, previous, clock, *, language=None,
                                          describe_empty_query, no_results_guidance)
         explain_request = describe_filter_query(words)
         empty_request = describe_empty_query(words)
-        if explain_request or empty_request:
+        if explain_request or empty_request or count_request:
             if existing is None:
+                if count_request:
+                    return {'version': 1, 'kind': 'clarification',
+                            'reply': ('请先查找照片或视频，再问我有多少项。' if lang == 'zh' else
+                                      'Search for photos or videos first, then ask how many matched.'),
+                            'context': None, 'filters': None, 'items': [], 'total': 0,
+                            'has_more': False, 'effect': None}
                 return {'version': 1, 'kind': 'clarification',
                         'reply': ('请先查找照片或视频，再询问当前筛选条件。' if lang == 'zh' else
                                   'Search for photos or videos first, then ask about the current filters.'),
                         'context': None, 'filters': None, 'items': [], 'total': 0,
                         'has_more': False, 'effect': None}
-            if explain_request:
+            if count_request:
+                reply = explain_count(existing['total'], existing['_media_counts'],
+                                      previous['filters'], lang)
+            elif explain_request:
                 reply = explain_filters(previous['filters'], existing.get('interpretation', {}), lang)
             elif existing['total'] == 0:
                 reply = no_results_guidance(previous['filters'], lang)

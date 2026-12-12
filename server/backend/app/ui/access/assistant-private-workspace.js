@@ -19,6 +19,28 @@
   const MAX_STORY_FRAMES = 24;
   const NUMBERED_MATCH_QUESTION = /^(?:why result (?:[1-9]|1[0-9]|20)\?|为什么是第(?:[1-9]|1[0-9]|20)项结果[？?])$/i;
 
+  // A page can rejoin only for a complete question about the current set.
+  // The server independently validates the request and the authorized results.
+  const RESULT_COUNT_QUESTIONS = new Set([
+    'how many', 'how many are there', 'how many did you find', 'how many in total',
+    'how many results', 'how many results are there', 'how many matches',
+    'how many photos', 'how many videos', 'how many photos are there',
+    'how many videos are there', 'how many photos and videos',
+    'how many of these are photos', 'how many of these are videos',
+    'how many photos did you find', 'how many videos did you find',
+    '多少项', '有多少项', '多少张', '有几张', '有多少张', '有多少结果',
+    '有多少个结果', '找到了多少项', '一共多少', '一共有多少', '一共多少项',
+    '一共有多少项', '一共有几项', '一共几张', '一共有几张', '那一共有几张',
+    '一共多少张', '一共有多少张', '有几张照片', '有多少张照片', '一共有几张照片',
+    '有几个视频', '有多少个视频', '有几段视频', '有多少段视频', '照片和视频各有多少',
+    '其中有多少照片', '其中有多少视频', '有多少照片', '有多少视频', '一共几张照片',
+  ]);
+  function isResultCountQuestion(text) {
+    return typeof text==='string'&&RESULT_COUNT_QUESTIONS.has(
+      text.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu,' ').replace(/[?!。.,;:、]+$/u,'').trimEnd()
+    );
+  }
+
   class PrivateAssistantError extends Error {
     constructor(code,status=null) { super(SAFE_CODES.has(code)||STORE_ERRORS.has(code)?code:'request_failed'); this.name='PrivateAssistantError'; this.code=SAFE_CODES.has(code)||STORE_ERRORS.has(code)?code:'request_failed';this.status=status; }
   }
@@ -1184,10 +1206,11 @@
       // the voice End action until an explicit new turn or history/scope change.
       const source=savedMemoryReaderSource,memoryParentReady=stateValue().savedMemoryFollowupReady||stateValue().savedMemoryActionReady;
       const memoryParent=memoryParentReady&&memoryOptIn&&(savedMemoryFollowupAvailable||savedMemoryActionsAvailable)&&source&&source.result===currentResult&&source.thread_id===activeThread.thread_id&&activeThread.revision===revision&&source.revision===revision&&source.account===t.base.account&&source.library===t.base.library&&source.generation===t.base.generation&&CANONICAL_MEMORY_UUID.test(source.request_id)&&safeInt(source.revision)?{request_id:source.request_id,revision:source.revision}:null;
-      // Preserve picks for the numbered questions drafted by the match button
+      // Preserve picks for a question about a match or the count
       // only if the completed turn confirms the same authorized result.
       const beforeExplanation=!agentRequested&&[2,3].includes(searchVersion)&&currentResult?.version===searchVersion&&
-        NUMBERED_MATCH_QUESTION.test(text.trim())&&storySelection.length>0&&storySelectionEligible(t.base)
+        (NUMBERED_MATCH_QUESTION.test(text.trim())||isResultCountQuestion(text))&&
+        storySelection.length>0&&storySelectionEligible(t.base)
         ?{result:currentResult,picks:storySelection.slice(),direction:storyDirectionCandidate()?.text??null}:null;
       storyDirectionInput=null;writeStoryResume(null);invalidateStorySelection();sceneRequestId=null;sceneRankingDigest=null;clearScenePage();clearResultPage();clearSpeechSource();savedMemoryReaderSource=null;openingMemoryCard=false;readGeneration++;abortHydrations();invalidateHistory();
       const selectionNonceAtSend=storySelectionNonce;
@@ -1360,5 +1383,5 @@
     function close(){if(closed)return;closed=true;resetThreadPages();invalidateStorySelection();sceneProbeNonce++;scenePageProbeNonce++;resultPageProbeNonce++;sceneAvailable=false;scenePageAvailable=false;resultPageAvailable=false;agentProbeNonce++;agentAvailable=false;sceneRequestId=null;sceneRankingDigest=null;clearScenePage();clearResultPage();sceneDraft='';sceneRewordRequired=false;instance++;for(const c of controllers)c.abort();controllers.clear();abortHydrations();readGeneration++;savedMemoryProbeNonce++;savedMemorySpeechProbeNonce++;savedMemoryReaderProbeNonce++;savedMemoryFollowupProbeNonce++;savedMemoryReadingProbeNonce++;savedMemorySegmentReadingProbeNonce++;savedMemoryActionsProbeNonce++;savedMemoryAvailable=false;savedMemorySpeechAvailable=false;savedMemoryReaderAvailable=false;savedMemoryFollowupAvailable=false;savedMemoryReadingAvailable=false;savedMemorySegmentReadingAvailable=false;savedMemoryActionsAvailable=false;savedMemoryReaderSource=null;openingMemoryCard=false;openingMemorySpeechOrdinal=null;openingMemorySpeechEntry=null;resetMemorySegmentSpeech();clearHistory();clearSpeechSource();capabilities=null;threads=[];activeThread=null;draft='';pendingTurn=null;pendingCreation=null;preferences=null;revision=0;currentResult=null;contextState='unavailable';storyDirectionInput=null;publish();}
     return Object.freeze({state,setDraft,setSceneDraft,sendScene,sceneCapabilities:sceneCapabilitiesRead,scenePageCapabilities:scenePageCapabilitiesRead,scenePage:scenePageRead,returnSceneResults,resultPageCapabilities:resultPageCapabilitiesRead,resultPage:resultPageRead,returnResults,capabilities:capabilitiesRead,agentCapabilities:agentCapabilitiesRead,savedMemoryCapabilities:savedMemoryCapabilitiesRead,savedMemoryActionsCapabilities:savedMemoryActionsCapabilitiesRead,savedMemorySpeechCapabilities:savedMemorySpeechCapabilitiesRead,savedMemoryReaderCapabilities:savedMemoryReaderCapabilitiesRead,savedMemoryFollowupCapabilities:savedMemoryFollowupCapabilitiesRead,savedMemoryReadingCapabilities:savedMemoryReadingCapabilitiesRead,savedMemorySegmentReadingCapabilities:savedMemorySegmentReadingCapabilitiesRead,toggleStoryItem,moveStoryItem,clearStorySelection,prepareStorySelection,storyDirectionCandidate,openMemoryCard,list,create,reconcileCreation,read,older,send,speakReply,speakMemoryOpening,speakMemorySegment,discardSpeechSource,recover,discardPendingReply,abandonPending,delete:deleteThread,readPreferences,updatePreferences,resetPreferences,close});
   }
-  return Object.freeze({createController,PrivateAssistantError,validateThread,validateExchange,validateCapabilities,validateSavedMemoryFollowupCapabilities,validateSavedMemoryActionCapabilities,validateHistoryPage,validatePrefs,validateEnvelope,validateResult,validateSceneCapabilities,safeJson,uuid,validUtc});
+  return Object.freeze({createController,PrivateAssistantError,validateThread,validateExchange,validateCapabilities,validateSavedMemoryFollowupCapabilities,validateSavedMemoryActionCapabilities,validateHistoryPage,validatePrefs,validateEnvelope,validateResult,validateSceneCapabilities,safeJson,uuid,validUtc,isResultCountQuestion});
 });

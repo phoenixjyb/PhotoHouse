@@ -258,6 +258,17 @@ class AssistantSearchReads(d.DiscoveryReads):
                 reasons.append({'source': 'capture_date', 'value': row['date']})
         return True, reasons
 
+    def counted_search(self, token, library, *, binding, filters, page, page_size,
+                       fingerprint, cancelled):
+        """Tally the same authorized matches as a restored context, before slicing."""
+        counts = {'image': 0, 'video': 0, 'other': 0}
+        action = self._search_action(library, binding, filters, page, page_size, fingerprint,
+                                     media_counts=counts)
+        result = self._run(token, library, binding, action, cancelled)
+        if sum(counts.values()) != result['total']:
+            raise d.DiscoveryChanged()
+        return {**result, '_media_counts': counts}
+
     def _page_in_source_order(self, filters):
         # Evidence for structured matches is presentational. Literal,
         # descriptive and semantic readers require global ranking.
@@ -387,8 +398,9 @@ class SearchRuntime:
             # Avoid deriving per-asset caption and note evidence for a
             # structured query. _run still reads, charges and hashes the
             # complete source before any derived facts can be reused.
+            searching = operation in ('search', 'counted_search')
             defer_text = operation in ('entities', 'facets', 'assistant_asset', 'presentation') or (
-                operation == 'search' and type(values.get('filters')) is dict
+                searching and type(values.get('filters')) is dict
                 and values['filters'].keys() <= set(d.FIELDS))
             reader = AssistantSearchReads(access, self.runtime.provider, self.runtime.budget,
                                           defer_text_sources=defer_text,
@@ -399,10 +411,11 @@ class SearchRuntime:
                                               and operation != 'readiness'))
             reader.search_version = self.search_version
             methods = {'entities': reader.entities, 'search': reader.search,
+                       'counted_search': reader.counted_search,
                        'facets': reader.facets, 'assistant_asset': reader.assistant_asset,
                        'presentation': reader.presentation, 'readiness': reader.readiness}
             d.require(operation in methods)
-            if operation == 'search':
+            if searching:
                 SearchPlan(self.search_version, values['filters'])
             result = methods[operation](token, library, cancelled=cancelled, **values)
             if kinship is not None:

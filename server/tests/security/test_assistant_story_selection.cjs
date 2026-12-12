@@ -113,6 +113,10 @@ function makeController({holdResult=false,denyResult=false,latestMismatch=false,
   for(const {question,changed=false,cleared=false} of [
     {question:'Why result 1?'},
     {question:'为什么是第1项结果？'},
+    {question:'How many photos are there?'},
+    {question:'那一共有几张？'},
+    {question:'how many results?',changed:true},
+    {question:'一共多少张',cleared:true},
     {question:'Why result 1?',changed:true},
     {question:'Why result 1?',cleared:true},
   ]){
@@ -129,7 +133,7 @@ function makeController({holdResult=false,denyResult=false,latestMismatch=false,
     const reply=await pending;
     const kept=!changed&&!cleared;
     assert.deepEqual(controller.state().storySelection.map(item=>item.id),kept?['102','101']:[],
-      'a numbered explanation keeps picks only for the same authorized result without an intervening clear');
+      'a count or explanation keeps picks only for the same authorized result without an intervening clear');
     assert.equal(calls.length,before+1,'answering the question needs only its own turn request');
     if(kept){
       assert.equal(controller.storyDirectionCandidate().text,original);

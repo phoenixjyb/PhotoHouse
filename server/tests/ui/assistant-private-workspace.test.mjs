@@ -3,6 +3,15 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 
 const require=createRequire(import.meta.url);
+test('result counts match only complete questions about the current search',()=>{
+  const {isResultCountQuestion}=require('../../backend/app/ui/access/assistant-private-workspace.js');
+  for(const text of ['How MANY  Photos？','  那一共有几张？','HOW MANY RESULTS ARE THERE?!','其中有多少视频。']){
+    assert.equal(isResultCountQuestion(text),true,text);
+  }
+  for(const text of [null,{},42,'','How many photos from 2026?', '有几张照片和去年一样','"how many"', 'How many, then open one']){
+    assert.equal(isResultCountQuestion(text),false,String(text));
+  }
+});
 const {createController,PrivateAssistantError,safeJson,validateExchange,validateResult,validateEnvelope,validateCapabilities,validateSavedMemoryActionCapabilities,validateThread,validateHistoryPage}=require('../../backend/app/ui/access/assistant-private-workspace.js');
 const threadId='22222222-2222-4222-8222-222222222222';
 const requestId='11111111-1111-4111-8111-111111111111';

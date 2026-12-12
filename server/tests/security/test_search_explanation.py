@@ -9,8 +9,20 @@ sys.path.insert(0, str(ROOT / 'backend'))
 
 from app.access.search_explanation import (
     describe_empty_query, describe_filter_query, explain_filters, no_results_guidance,
-    people_scope_notice,
+    people_scope_notice, describe_count_query, explain_count,
 )
+
+
+def test_count_phrases_do_not_absorb_new_filters_or_other_commands():
+    for words in ('How many?', ' HOW   MANY RESULTS？ ', '有几张照片？', '照片和视频各有多少'):
+        assert describe_count_query(words)
+    for words in ('How many in May?', 'How many photos of Jane?', '“有几张照片”', '一共有几张，发给我',
+                  'How many? Delete them', '多少张是红色的', 'not how many videos', None):
+        assert not describe_count_query(words)
+    counts = {'image': 3, 'video': 1, 'other': 2}
+    assert explain_count(6, counts, {}, 'en') == (
+        'This search has 6 results, including 3 photos, 1 video and 2 other items.')
+    assert explain_count(6, counts, {}, 'zh') == '当前查找共 6 项，3 张照片、1 段视频和 2 项其他素材。'
 
 
 def test_filter_query_recognition_is_closed_and_normalized():

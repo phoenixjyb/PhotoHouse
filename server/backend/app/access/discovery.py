@@ -692,7 +692,7 @@ class DiscoveryReads:
         return self._run(token, library, binding, action, cancelled)
 
     def _search_action(self, library, binding, filters, page=1, page_size=50, fingerprint=None,
-                       *, allow_unbound_first_page=False, binding_observer=None):
+                       *, allow_unbound_first_page=False, binding_observer=None, media_counts=None):
         def action(index,facts,context,member,check):
             unbound_first_page = binding is None and allow_unbound_first_page
             require((binding is not None or
@@ -757,10 +757,16 @@ class DiscoveryReads:
                     # Count the complete authorized match set, but only build
                     # evidence and result cards for this page.
                     total += 1
+                    if media_counts is not None:
+                        media_counts[asset['kind']] += 1
                     if total <= offset or total > offset + page_size:
                         continue
                 matches, reasons = self._content_match(row, normalized)
                 if not matches: continue
+                if not direct_page and media_counts is not None:
+                    # Literal and descriptive searches may reject the row
+                    # after the structured filters have accepted it.
+                    media_counts[asset['kind']] += 1
                 found.append(dict(asset, match_reasons=reasons) if reasons else asset)
             if not direct_page:
                 found = self._rank(found)
