@@ -1418,3 +1418,15 @@ body:has(#assistant-form[data-voice-dock])::after{content:"";display:block;heigh
   #assistant-form[data-voice-dock] .assistant-voice-presence{order:1}
   #assistant-form[data-voice-dock] #assistant-voice-timing{order:2}
 }
+
+#assistant-show-thumbnails{
+  justify-self:start;flex:none;min-block-size:44px;padding:.5rem .75rem;
+  border:1px solid #c2d8ca;border-radius:12px;background:#e4efe8;color:#20573c;font-weight:600
+}
+#assistant-results.assistant-results--strip{scroll-margin-top:var(--memory-navigation-offset,8rem)}
+
+.assistant-results--strip .assistant-thumbnail{margin:0}
+.assistant-thumbnail-unavailable{
+  display:grid;place-items:center;inline-size:100%;padding:2rem .35rem;text-align:center;
+  color:#425449;background:#e8eee9;overflow-wrap:anywhere;font-size:.8125rem;line-height:1.45
+}

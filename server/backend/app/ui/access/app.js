@@ -1162,8 +1162,13 @@
     $('assistant-voice-draft').hidden=!ownsVoice||!$('assistant-text').value.trim();
     if(inline===form.hasAttribute('data-voice-dock'))return;
     form.toggleAttribute('data-voice-dock',inline);
-    if(inline)$('assistant-voice-timing').before(stop);
-    else $('assistant-mic').after(stop);
+    if(inline){
+      session.querySelector('.assistant-voice-presence').append($('assistant-show-thumbnails'));
+      $('assistant-voice-timing').before(stop);
+    }else{
+      $('assistant-turn-trail-list').after($('assistant-show-thumbnails'));
+      $('assistant-mic').after(stop);
+    }
     stop.textContent=t(inline?'assistantVoiceFinishTurn':'assistantStop');
     if(inline)voiceDockSize.observe(session);
     else{
@@ -1192,6 +1197,7 @@
     const voicePage=paged?assistantVoiceResultPage(privateSnapshot):null;
     const blockedForVoice=blocked||(paged&&!voicePage)||(sessionOwnsVoice&&session.resultPage!==voicePage);
     syncAssistantVoiceDock(sessionOwnsVoice);
+    syncAssistantStripJump(privateSnapshot);
     $('assistant-prompts').hidden=paged||sessionOwnsVoice;
     $('assistant-text').disabled=sessionOwnsVoice;
     $('assistant-send').disabled=blocked||paged||sessionOwnsVoice||!$('assistant-text').value.trim();
@@ -2008,8 +2014,8 @@
     if(button)button.hidden=!assistantState.turnTrailHasNewer||assistantState.turnTrail.length===0;
   }
   const assistantStripWords={
-    en:{assistantStripLabel:'Search thumbnails',assistantStripBack:'Scroll to earlier thumbnails',assistantStripForward:'Scroll to more thumbnails'},
-    zh:{assistantStripLabel:'搜索结果缩略图',assistantStripBack:'向前浏览缩略图',assistantStripForward:'向后浏览缩略图'}
+    en:{assistantStripJump:'Results',assistantStripLabel:'Search thumbnails',assistantStripBack:'Scroll to earlier thumbnails',assistantStripForward:'Scroll to more thumbnails'},
+    zh:{assistantStripJump:'看结果',assistantStripLabel:'搜索结果缩略图',assistantStripBack:'向前浏览缩略图',assistantStripForward:'向后浏览缩略图'}
   };
   for(const [language,entries] of Object.entries(assistantStripWords))Object.assign(words[language],entries);
   let assistantStripFrame=0;
@@ -2033,8 +2039,10 @@
     const behavior=window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth';
     strip.scrollBy({left:direction*Math.max(1,Math.floor(strip.clientWidth*.8)),behavior});
   }
-  function placeAssistantResults(snapshot=privateAssistant?.state(),{revealThumbnails=false}={}){
-    const block=$('assistant-result-block'),root=$('assistant-results'),home=$('assistant-result-home'),controls=$('assistant-strip-controls');
+  // Both entry points address one authorized result set. Never reconstruct
+  // thumbnails or keep a previous thread's node or response in a click handler.
+  function assistantStripExchange(snapshot){
+    const root=$('assistant-results');
     const latest=assistantState.turnTrail.at(-1),result=snapshot?.currentResult,rendered=root.__assistantRenderedTurn;
     const currentCards=rendered===result||(rendered?.result_page===true&&rendered.items===snapshot?.resultPageResult?.items);
     const privateReply=root.__assistantRenderedOwner==='private'&&currentCards&&
@@ -2042,12 +2050,29 @@
       latest.revision===snapshot.revision&&latest.revision===snapshot.activeThread.revision;
     const legacyReply=root.__assistantRenderedOwner==='legacy'&&Number.isSafeInteger(root.__assistantRenderedTrailId)&&
       latest?.id===root.__assistantRenderedTrailId;
+    return !snapshot?.locked&&assistantBindingCurrent(assistantState.binding)&&rendered?.kind==='results'&&
+      rendered.version!==4&&root.childElementCount&&root.__assistantRenderedEpoch===state.generation&&
+      (privateReply||legacyReply)?latest:null;
+  }
+  function syncAssistantStripJump(snapshot){
+    const visible=!$('assistant-workspace-dialog').open&&!state.locked&&!assistantState.busy&&!privateAssistantBusy&&
+      !assistantState.pendingTurn&&!snapshot?.pendingTurn&&!snapshot?.pendingCreation&&!snapshot?.resultPageLoading&&
+      assistantState.voicePendingText===null&&!!assistantStripExchange(snapshot)&&
+      !!$('assistant-results').querySelector('.assistant-result:not([hidden]) .assistant-thumbnail-open');
+    $('assistant-show-thumbnails').hidden=!visible;
+    return visible;
+  }
+  function revealAssistantStrip(){
+    if(!syncAssistantStripJump(privateAssistant?.state()))return;
+    const strip=$('assistant-results');
+    strip.focus({preventScroll:true});
+    strip.scrollIntoView({block:'start',inline:'nearest',behavior:'instant'});
+  }
+  function placeAssistantResults(snapshot=privateAssistant?.state(),{revealThumbnails=false}={}){
+    const block=$('assistant-result-block'),root=$('assistant-results'),home=$('assistant-result-home'),controls=$('assistant-strip-controls');
     let target=home;
-    // Keep one live result set, bound to the private revision or completed
-    // legacy exchange that produced it.
-    if($('assistant-workspace-dialog').open&&!snapshot?.locked&&assistantBindingCurrent(assistantState.binding)&&
-      rendered?.kind==='results'&&rendered.version!==4&&root.childElementCount&&
-      root.__assistantRenderedEpoch===state.generation&&(privateReply||legacyReply)){
+    const latest=assistantStripExchange(snapshot);
+    if($('assistant-workspace-dialog').open&&latest){
       const list=$('assistant-turn-trail-list');
       target=Array.from(list.children).find(entry=>entry.dataset.assistantTurnId===String(latest.id))||home;
     }
@@ -2069,6 +2094,7 @@
         if(offset>0)scroller.scrollTop+=offset;
       }
     }
+    syncAssistantStripJump(snapshot);
     scheduleAssistantStripControls();
   }
   function privateAssistantTrail(detail){
@@ -2778,8 +2804,7 @@
     }
     for(const [index,item] of items.entries()) {
       const card=document.createElement('article');card.className='assistant-result';card.dataset.assetId=item.id;
-      const image=document.createElement('img');image.className='assistant-thumbnail';image.loading='lazy';image.alt=assetLabel(item);image.src=safeMediaURL(item.id,'thumbnail');
-      image.addEventListener('error',()=>{image.alt=t('previewMissing');},{once:true});
+      const image=document.createElement('img');image.className='assistant-thumbnail';image.loading='lazy';image.alt=assetLabel(item);
       const title=document.createElement('p');title.textContent=assetLabel(item);
       if(!useStrip)card.append(image,title);
       if(turn.version===4){const rank=document.createElement('p');rank.className='assistant-scene-rank';rank.textContent=t('assistantSceneRank').replace('{rank}',String((turn.scene_rank_start||1)+turn.items.indexOf(item)));card.append(rank);}
@@ -2797,6 +2822,17 @@
         badge.setAttribute('aria-hidden','true');
         button.append(image,ordinal,badge);card.prepend(button,title);
       }else button.textContent=openLabel;
+      image.addEventListener('error',()=>{
+        if(!card.isConnected||root.__assistantRenderedTurn!==turn||stale(epoch)||state.locked)return;
+        const fallback=document.createElement('span');
+        fallback.className='assistant-thumbnail assistant-thumbnail-unavailable';
+        fallback.id='assistant-thumbnail-unavailable-'+index;
+        fallback.dataset.i18n='previewMissing';fallback.textContent=t('previewMissing');
+        image.replaceWith(fallback);
+        const descriptions=[button.getAttribute('aria-describedby'),fallback.id].filter(Boolean);
+        button.setAttribute('aria-describedby',descriptions.join(' '));
+      },{once:true});
+      image.src=safeMediaURL(item.id,'thumbnail');
       button.addEventListener('click',()=>{
         if(!button.isConnected||root.__assistantRenderedTurn!==turn||stale(epoch)||state.locked||state.library!==assistantState.binding?.library)return;
         const frameSearch=assistantStoryTarget?assistantFrameSearchContext(turn,epoch,assistantState.items,button):null;
@@ -6398,6 +6434,7 @@
     if(view.privateRoute)privateAssistant.clearStorySelection();else assistantStoryLegacy?.selected.clear();
     assistantStorySerial++;assistantStoryNotice='';renderAssistantStoryControls();
   });
+  $('assistant-show-thumbnails').addEventListener('click',revealAssistantStrip);
   $('assistant-strip-back').addEventListener('click',()=>scrollAssistantStrip(-1));
   $('assistant-strip-forward').addEventListener('click',()=>scrollAssistantStrip(1));
   $('assistant-results').addEventListener('scroll',scheduleAssistantStripControls,{passive:true});
