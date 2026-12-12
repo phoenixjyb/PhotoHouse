@@ -42272,6 +42272,36 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Keep person, date and scene filters when asking about another media type in English or Chinese. Preserve standalone media questions and refuse stale results."
+    },
+    {
+      "feature": "jude-session-recheck-before-login",
+      "source_commit": "d4e98c2d9e680ae6fe9199c7a269985a4b0cb531",
+      "base_commit": "d845d633181f28f00a5a9690764f7a205dc89ac9",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "35a97ef6978b7027ae97803793636e823f035b7ae426e3fc988f122f0e1be11f",
+          "sha256": "82faecb76b9dcfaa8be8d7a91faa0d73f1dd7423adbb6d18d7337d11c303d85b"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "440c3c4328f5700534e5be1798aa18d88b24cbf67ebf34f323f9af5a449db225",
+          "sha256": "a2a26b79a232cdd8015d76cd656df20c56d546e0190f7d533a6a565c04ff1a82"
+        },
+        {
+          "path": "server/tests/security/assistant_workspace_browser_bridge.py",
+          "before_sha256": "71320a9d99f86fbf369dd67941da3986f75f6acd1bcf1593c4c8084f1d6ab2b8",
+          "sha256": "7df8a3f4ef26d73dad817321d3f3776c035920195f65cc702909b54337d9adba"
+        },
+        {
+          "path": "server/tests/security/test_assistant_locale_resume_browser.cjs",
+          "before_sha256": "0c87d57bf71c0f5ab02977bcdb639f010235496424c77962d7bd2a741fabecc2",
+          "sha256": "9b7c65139ac1a3a1cf94ef404db199b47ca6be558d8edbe417232a8093381ff1"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Clear the prior view on workspace denial and run the existing session check before the next explicit sign-in. Cover an expired browser cookie, cleared drafts and one credential submission."
     }
   ]
 }
