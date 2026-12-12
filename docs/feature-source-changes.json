@@ -42637,6 +42637,21 @@
       "runtime_changed": false,
       "authorization_changed": false,
       "notes": "Update the bilingual roadmap, guide links and project status with dated Windows delivery, local evidence and the remaining device checks. No services or access contracts changed."
+    },
+    {
+      "feature": "upload-history-bounded-session-bootstrap",
+      "source_commit": "656fe1eb18d87fb3a5e95ed87a2de07914cb8da3",
+      "base_commit": "fbbdb639374676e312ca8e989f1124ae5064e0fa",
+      "files": [
+        {
+          "path": "server/tests/security/test_upload_history_browser.cjs",
+          "before_sha256": "36bd07a7e9dffa52d1cf781f646a99f03c53bd73cc5e9f123f87520323764e87",
+          "sha256": "eee8836784c0a0ffbd64c265b84884a6e31cbdf219ec3ebb48e0070eb34d5189"
+        }
+      ],
+      "runtime_changed": false,
+      "authorization_changed": false,
+      "notes": "Exercise the bundled gallery and the legacy catalogue separately. Bound both intercepted waits and release them on failure."
     }
   ]
 }
