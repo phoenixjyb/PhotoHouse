@@ -42037,6 +42037,36 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Constrain relative month references, correction phrases and media changes to a validated conversation. Refuse ambiguous ranges and fabricated commands."
+    },
+    {
+      "feature": "jude-startup-reads",
+      "source_commit": "7d5ef97c73fe9f4c35b40d043fdb4f6b7b7209eb",
+      "base_commit": "ec32561d98156535237f659686102712fc8f0b09",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "7916ed9927bec750ccbfb5ea240d0c763f76a53e7f5c40dabda698d9a515cafe",
+          "sha256": "02976d3eb1b5fa1d51fbf79fcc9964e7fc057dec571091f8b2be1742eaf869a9"
+        },
+        {
+          "path": "server/backend/app/ui/access/assistant-private-workspace.js",
+          "before_sha256": "6a27bef4decb3bcf2962a58742789ed94ca96c7445540d3c9bf7f6115963c1a1",
+          "sha256": "edd0bfb6353b90d687e378c495999d29591612a80480edecd9a0cf0f245da067"
+        },
+        {
+          "path": "server/tests/security/test_assistant_private_workspace_v3.cjs",
+          "before_sha256": "95c44e0f7dd3b8738b7286f8d84299e74b4eea357ed9a2ef5d4edaa825510e92",
+          "sha256": "480bd40815b17d8f92b308c2201a9422b9b541358115cd39896377df243fc73c"
+        },
+        {
+          "path": "server/tests/security/test_assistant_workspace_browser.cjs",
+          "before_sha256": "ba96eebd30df818980ce700a78e10cfb21edb18e74810421f17bdc428b2cd622",
+          "sha256": "c231d6968614df3b403b314f6d4c9109115b3132624b04e4c402cdfb7b84f8da"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Read capability, preference and history dependencies in bounded groups. Keep sends gated until all reads settle. A denied old request cannot clear another account's draft."
     }
   ]
 }
