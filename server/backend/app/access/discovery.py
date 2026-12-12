@@ -470,7 +470,16 @@ def region_contains(rule, lat, lon):
 
 def refreshed_index(index, source, check, maximum):
     """No provider mutation, cache, write or cross-request state. Same transaction."""
-    scope = tuple(str(row[0]) for row in source['assets'])
+    return _refresh_with_source_identity(index, source, check, maximum)[0]
+
+
+def _refresh_with_source_identity(index, source, check, maximum):
+    """Build the current index and return the independently derived identity.
+
+    The source is local to this read transaction. Keep its ordered scope and
+    canonical hash for the caller's comparison instead of encoding every row
+    again. Never obtain either expected value from the replacement index.
+    """
     pairs = []
     for aid, lat, lon in source['coordinates']:
         check()
@@ -479,8 +488,11 @@ def refreshed_index(index, source, check, maximum):
             if region_contains(rule, lat, lon):
                 if len(pairs) >= maximum: raise DiscoveryUnavailable()
                 pairs.append((str(aid), rule.place_id))
-    return replace(index, scope_ids=scope, indexed_ids=scope,
-                   source_digest=digest(source), regions=tuple(pairs))
+    scope = tuple(str(row[0]) for row in source['assets'])
+    source_digest = digest(source)
+    current = replace(index, scope_ids=scope, indexed_ids=scope,
+                      source_digest=source_digest, regions=tuple(pairs))
+    return current, scope, source_digest
 
 
 def taken_day(value):
@@ -559,11 +571,15 @@ class DiscoveryReads:
                 if type(index) is RefreshingPeopleIndex:
                     validate_people_source(index, source)
                 if type(index) in (RefreshingPlaceIndex, RefreshingPeopleIndex):
-                    index=refreshed_index(index,source,check,self.budget.rows)
+                    index, scope, source_digest = _refresh_with_source_identity(
+                        index, source, check, self.budget.rows)
                     index_document = _index_document(index)
                     if len(packed(index_document))>self.budget.index_bytes: raise DiscoveryUnavailable()
                     check()
-                if tuple(str(r[0]) for r in source['assets'])!=index.scope_ids or digest(source)!=index.source_digest: raise DiscoveryChanged()
+                    if scope != index.scope_ids or source_digest != index.source_digest:
+                        raise DiscoveryChanged()
+                elif tuple(str(r[0]) for r in source['assets'])!=index.scope_ids or digest(source)!=index.source_digest:
+                    raise DiscoveryChanged()
                 extra = self._extra_source(index, source, read, check)
                 binding=digest({'policy':POLICY,'library':library,'session':session_digest(token),'account':member['account_id'],
                                 'membership':member['revision'],'originals':member['originals'],'index':index_document,
