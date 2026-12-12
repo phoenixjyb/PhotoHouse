@@ -42652,6 +42652,56 @@
       "runtime_changed": false,
       "authorization_changed": false,
       "notes": "Exercise the bundled gallery and the legacy catalogue separately. Bound both intercepted waits and release them on failure."
+    },
+    {
+      "feature": "jude-first-page-number-and-return",
+      "source_commit": "7d2e6c7811e0c21d418ae31ea0c097cdf71dcab1",
+      "base_commit": "035d43fd1bb1e11e13f7c1d22352223f2dac5e25",
+      "files": [
+        {
+          "path": "docs/JUDE_ASSISTANT.md",
+          "before_sha256": "096199c8caae58a7fca30a91944fa6ae16c8fa1bcfacd350b4431a07d696017a",
+          "sha256": "aadf0818b00acd67fbad5e2b2932b9983badc27651608840239735997a671d87"
+        },
+        {
+          "path": "server/backend/app/access/assistant.py",
+          "before_sha256": "e628b87f15332f98dc5b87e27ff196ff773230bc109830211963e6c27b0133f7",
+          "sha256": "3cc0a06130e36a967091674f004acb859007a21fa2bdde7c04f767912e874600"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "67253c8443e0cf0996b56097202fb9aad1ad6dc9b7dfe4393c418b9dffd183e3",
+          "sha256": "a705d4350767a29f2769258d8c27d7f05d78c9726674a2e14e1b36af45e8b326"
+        },
+        {
+          "path": "server/backend/app/ui/access/assistant-private-workspace.js",
+          "before_sha256": "31fe860f3ab3cf0925ce54626c596a6c0876b3f58a5e48e8f4c32a2b861b4b5d",
+          "sha256": "f651539d1c944d3fec67564def7b0e6ad80576e704508f34e9291fc3372fadc3"
+        },
+        {
+          "path": "server/tests/security/assistant_story_selection_browser_bridge.py",
+          "before_sha256": "5bb0435088fc48241a8d88ca097bd3a2b7a9a22db2446914e8d23882a4dbd4e7",
+          "sha256": "140cc1935b9913775a857b1f68e78ddb54cde2fe972f11812b7c40a1b7fb62cd"
+        },
+        {
+          "path": "server/tests/security/test_assistant_result_overview.py",
+          "before_sha256": "ff65aaf69a9a8d9121a4072f5e3b44d9211c04b104afef9e181538cf52f87581",
+          "sha256": "3e38f16d723d1a7ad1805b1bbf9eeafce5937998d954057a4670b7188bcf58e5"
+        },
+        {
+          "path": "server/tests/security/test_assistant_result_pages.py",
+          "before_sha256": "9c4a117658493b93ed83253cf4e558932d3acb1c23e6c30c234a669349697df8",
+          "sha256": "b1d289aa74a28cd8b9eb1d6050e2dd9dac397c84d6154aca481aa0685f23d406"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "d8e111de180946ee1c7a9ff5fd6626c0fee2ed3931de8ea369fc0e63388daa6f",
+          "sha256": "40059725c892743f27b644648d6ccb69d7125cc40fde944c0d5712f6b9ea74ed"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Recheck visible order before typed and spoken previews on the first page. Keep picks, edits, and the current conversation, honor pause and allow explicit server-backed item ordinals only within the checked list."
     }
   ]
 }
