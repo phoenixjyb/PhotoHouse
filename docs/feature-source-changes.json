@@ -42087,6 +42087,46 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Let the same authenticated account and library recover unsent text after a brief tab switch. Keep the draft only in tab memory for up to 15 minutes and require a fresh same-revision read. Never activate the microphone or send on return."
+    },
+    {
+      "feature": "jude-suggestions-current-reply",
+      "source_commit": "cc0c7bfa2b1734b30bdcc128bcd00a3589bdc706",
+      "base_commit": "fea150108309f46560ae519553c86f9259348a22",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "38ed7d8f7a1b7183dac20aa79233ed543c0f0188955689e3f881800765c8235c",
+          "sha256": "e108185427699f07b9192c299dee2da85f75ec1fc8e0380ad768ea609ad12c31"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "292c07f7553f822d47bcb232d1bbe97fa01255ca8546f8421d050f4016152fef",
+          "sha256": "440c3c4328f5700534e5be1798aa18d88b24cbf67ebf34f323f9af5a449db225"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "48324929c1615dc151369436e84cc0287179beea8d31585d1e5f8fca214191f0",
+          "sha256": "273347ac07e51b77f16245309ca78e16bdc0dfc23c0bf52aab5f51df882d40df"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_browser.cjs",
+          "before_sha256": "c87ec5c1e3738831ce2458d429e09d832e6912daa1813244561184667358b0a9",
+          "sha256": "5ea312cb9dc4b5ca95934d13da93f75ef1d606e7011e2c005959a9cb848f39d6"
+        },
+        {
+          "path": "server/tests/security/test_assistant_locale_resume_browser.cjs",
+          "before_sha256": "4fe69e26ae26debc7513aa294cd8cf36f2146f8b591c2abbce1c3c45c9668a72",
+          "sha256": "0c87d57bf71c0f5ab02977bcdb639f010235496424c77962d7bd2a741fabecc2"
+        },
+        {
+          "path": "server/tests/security/test_assistant_workspace_browser.cjs",
+          "before_sha256": "c231d6968614df3b403b314f6d4c9109115b3132624b04e4c402cdfb7b84f8da",
+          "sha256": "2e4314855de87d646b4f037567d8773a96031cff2c7465d5e918c62ddce67c59"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Use results from the current reply to choose a media follow-up. Keep clarification and recovery ahead of suggestions and require explicit Send. Preserve focus and page position when a reply arrives."
     }
   ]
 }
