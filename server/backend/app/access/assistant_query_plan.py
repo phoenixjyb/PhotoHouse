@@ -65,9 +65,9 @@ _MEDIA_ONLY_REFINEMENT = re.compile(
     rf'^(?:'
     rf'refine(?a:\b)\s+(?:(?:my|the)(?a:\b)\s+)?last(?a:\b)\s+search(?a:\b)\s+'
     rf'to(?a:\b)\s+(?:show(?a:\b)\s+)?(?P<full>{_MEDIA_ONLY_EN})\s+only(?a:\b)|'
-    rf'(?:only(?a:\b)\s+|{_NARROW_REFINEMENT_OPEN})(?P<prefix>{_MEDIA_ONLY_EN})|'
+    rf'(?:(?:and\s+)?(?:only|just)(?a:\b)\s+|{_NARROW_REFINEMENT_OPEN})(?P<prefix>{_MEDIA_ONLY_EN})|'
     rf'(?P<suffix>{_MEDIA_ONLY_EN})\s+only(?a:\b)|'
-    rf'只看(?P<chinese>视频|影片|照片|图片|相片)'
+    rf'(?:那就\s*)?只看(?P<chinese>视频|影片|照片|图片|相片)'
     rf')[。.!！?？]*$', re.I)
 _SEARCH_OPEN = re.compile(
     r'^(?:'

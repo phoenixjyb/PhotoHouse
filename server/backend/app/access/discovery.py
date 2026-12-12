@@ -111,8 +111,9 @@ def _packed_chunk_size(chunk, remaining_bytes):
                 encoded_bound += 4
             else:
                 return None
-            if encoded_bound > limit:
-                return None
+        # A row has at most 32 scalar cells. Check its bound before any encoding.
+        if encoded_bound > limit:
+            return None
 
     # For a nonempty chunk, outer-list brackets and row commas add exactly
     # row_count + 1 bytes to the individually packed row sizes.
@@ -703,7 +704,9 @@ class DiscoveryReads:
                 require(hashed(fingerprint))
                 if fingerprint!=expected:raise DiscoveryChanged()
             found=[]
-            for aid,asset in sorted(assets.items(),key=lambda p:int(p[0]),reverse=True):
+            # Both source projections read ascending integer asset IDs and
+            # their derived maps keep that insertion order.
+            for aid,asset in reversed(assets.items()):
                 check();row=rows.get(aid)
                 if 'media' in normalized and asset['kind'] not in normalized['media']:continue
                 if row is None and set(normalized)-{'media'}:continue

@@ -541,11 +541,12 @@ class AssistantQueryPlanTests(unittest.TestCase):
             'media': ['image'], 'people': {'ids': ['301'], 'match': 'any'},
             'date': {'from': '2032-09-01', 'to': '2032-09-30'}, 'text': 'beach',
         }
-        self.assert_ready('只看视频', {
-            'media': ['video'], 'people': {'ids': ['301'], 'match': 'any'},
-            'date': {'from': '2032-09-01', 'to': '2032-09-30'}, 'text': 'beach',
-        }, previous=previous, refine=True)
+        for words in ('只看视频', '那就只看视频', 'Just videos', 'And just videos'):
+            with self.subTest(words=words):
+                self.assertEqual(query_mode(words), 'refine')
+                self.assert_ready(words, {**previous, 'media': ['video']}, previous=previous, refine=True)
         self.assert_clarifies('only videos', 'refine_without_context', refine=True)
+        self.assert_clarifies('and just videos', 'refine_without_context', refine=True)
         self.assert_clarifies('only videos', 'invalid_previous_filters',
                               previous={'people': {'ids': ['301'], 'match': 'unknown'}}, refine=True)
 

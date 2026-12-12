@@ -1943,6 +1943,22 @@
     zh:{assistantStripLabel:'搜索结果缩略图',assistantStripBack:'向前浏览缩略图',assistantStripForward:'向后浏览缩略图'}
   };
   for(const [language,entries] of Object.entries(assistantStripWords))Object.assign(words[language],entries);
+  let assistantStripFrame=0;
+  function scheduleAssistantStripControls(){
+    if(assistantStripFrame)return;
+    assistantStripFrame=requestAnimationFrame(()=>{
+      assistantStripFrame=0;
+      const strip=$('assistant-results'),back=$('assistant-strip-back'),forward=$('assistant-strip-forward');
+      const limit=strip.scrollWidth-strip.clientWidth;
+      const canScroll=strip.classList.contains('assistant-results--strip')&&strip.clientWidth>0&&limit>1;
+      back.disabled=!canScroll||strip.scrollLeft<=1;
+      forward.disabled=!canScroll||strip.scrollLeft>=limit-1;
+      $('assistant-strip-controls').hidden=!canScroll;
+      if(canScroll&&(document.activeElement===back&&back.disabled||document.activeElement===forward&&forward.disabled)){
+        strip.focus({preventScroll:true});
+      }
+    });
+  }
   function scrollAssistantStrip(direction){
     const strip=$('assistant-results');
     const behavior=window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth';
@@ -1984,6 +2000,7 @@
         if(offset>0)scroller.scrollTop+=offset;
       }
     }
+    scheduleAssistantStripControls();
   }
   function privateAssistantTrail(detail){
     return detail.exchanges.map(exchange=>({id:exchange.exchange_id,question:exchange.input_text,reply:exchange.reply,
@@ -6293,6 +6310,9 @@
   });
   $('assistant-strip-back').addEventListener('click',()=>scrollAssistantStrip(-1));
   $('assistant-strip-forward').addEventListener('click',()=>scrollAssistantStrip(1));
+  $('assistant-results').addEventListener('scroll',scheduleAssistantStripControls,{passive:true});
+  if(typeof ResizeObserver==='function')new ResizeObserver(scheduleAssistantStripControls).observe($('assistant-results'));
+  else window.addEventListener('resize',scheduleAssistantStripControls);
   $('assistant-results').addEventListener('keydown',event=>{
     const strip=event.currentTarget;
     if(event.target!==strip||!strip.classList.contains('assistant-results--strip'))return;

@@ -107,7 +107,8 @@ class AssistantIntentSearchTests(unittest.TestCase):
         self.assertEqual(current['filters'], {'media': ['image'], 'date': date})
         self.assertEqual(current['items'], [])
 
-        for words in ('只看视频', '同样的日期，只看视频', 'Same dates, just videos'):
+        for words in ('只看视频', '同样的日期，只看视频', 'Same dates, just videos',
+                      'And just videos', '那就只看视频'):
             with self.subTest(words=words):
                 videos = self.intent(words, current['context']).json()
                 self.assertEqual(videos['kind'], 'results')
