@@ -41587,6 +41587,26 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Bring the first authorized thumbnail into view after explicit navigation, restore keyboard access to the strip and give a single match more space. Check desktop, phone and enlarged text layouts."
+    },
+    {
+      "feature": "chapter-twelve-browser-linked-source-dec13",
+      "source_commit": "e2d355fcbde2f66cf6ad870bc6d1f21fdf5d68e9",
+      "base_commit": "cc553ca5c504b54bba39ae53f0b5d95e19a55534",
+      "files": [
+        {
+          "path": "server/tests/security/browser_bridge.py",
+          "before_sha256": "c3a8e22bd0a76a15f24f64dd82e3aec0780eb125e0241fad1695e4d318d5b063",
+          "sha256": "8bdffb97659941fdb3ba18a39815bfbd5af5223aa110e436ce9e97a76cd46503"
+        },
+        {
+          "path": "server/tests/security/test_story_draft_resume_browser.cjs",
+          "before_sha256": "14dd63a6c144a1db3a4807d691cffab5ec94bf208a26608679c53c81f2f88b44",
+          "sha256": "693b08f98065aeff898a5de05d4c15ac143ccf99503232d649d7290305446a7b"
+        }
+      ],
+      "runtime_changed": false,
+      "authorization_changed": false,
+      "notes": "Extend the optional generated 48-frame test through schema expansion on a disposable fixture, separate contributor and reviewer identities, metadata-only selection, one saved link and an explicit original read after reopening."
     }
   ]
 }
