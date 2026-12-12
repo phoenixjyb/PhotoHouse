@@ -42362,6 +42362,36 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Fit the English and Chinese gallery, saved stories, navigation and page chooser on small screens with enlarged text. Check focus clearance and wrapping in the browser."
+    },
+    {
+      "feature": "jude-page-capability-join",
+      "source_commit": "fc6addce48c7d9e04713a9018dc087d03d3d7548",
+      "base_commit": "87aeb376d599f99428adbab66994469c74eda8a1",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "c964588e44c2ff999bae168dd7619d840c8c57674c2b2faf2b09bdfa4a89c84c",
+          "sha256": "43aa1281e754ab814d7881c6c6cf34cef53b2dfec4c3fbc767d636b223a5ee55"
+        },
+        {
+          "path": "server/backend/app/ui/access/assistant-private-workspace.js",
+          "before_sha256": "7c78eb8d07589c39d8ad83c1935bfee90228935e2fcd6d7b1126b8faf9bcad9d",
+          "sha256": "2c89ab32230537826affb18fc4a5d100cd5d22a7e1e43732cbecfeac21810a24"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection.cjs",
+          "before_sha256": "5412af80a4856f1dbda46e2ebcaaa8939b7ec17ad0563d0e797314d2d5154628",
+          "sha256": "a94a7059d95c18ff48d04fea096958329f11f222b46533179ecb81f222aed88a"
+        },
+        {
+          "path": "server/tests/security/test_assistant_workspace_browser.cjs",
+          "before_sha256": "01085257a84c315812fe61d65fcad75e16d4d24b9eeda2816ea572cdb1ec5ef3",
+          "sha256": "699485f23cd3a504947c736a5bedab690cc460e83d953b37458431966012c404"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Begin independent paging checks together after workspace startup. Clear both page modes when the workspace turns off, including late responses. Hold Send until both checks finish."
     }
   ]
 }
