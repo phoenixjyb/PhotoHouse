@@ -9,7 +9,7 @@ import re
 import threading
 import unicodedata
 import uuid
-from contextlib import nullcontext, suppress
+from contextlib import ExitStack, nullcontext, suppress
 from urllib.parse import parse_qsl
 
 from fastapi import APIRouter, Request
@@ -407,7 +407,8 @@ def _turn_result(engine, token, library, summary, *, recovered, cancelled=None):
     return result
 
 
-async def _turn_envelope(request, account, library, row, *, recovered, memory_outcome=None):
+async def _turn_envelope(request, account, library, row, *, recovered, memory_outcome=None,
+                         turn_engine=None):
     if (row.get('error_code') == 'scene_query_unsupported'
             and _single(request, 'x-photohouse-search-version') != '4'):
         raise TransportError(400, 'Search version is not supported on this endpoint')
@@ -424,8 +425,9 @@ async def _turn_envelope(request, account, library, row, *, recovered, memory_ou
                                     memory_outcome)
             result = memory_outcome.fresh_result()
         else:
-            result = await run_in_threadpool(_turn_result, engine, token, library,
-                                            row['result_summary'], recovered=recovered)
+            with _result_read_scope(engine, reuse_from=turn_engine):
+                result = await run_in_threadpool(_turn_result, engine, token, library,
+                                                 row['result_summary'], recovered=recovered)
     else:
         owned = await _call(_workspace(request), 'get_thread', account, library, row['thread_id'])
         revision = owned['thread']['revision']
@@ -1381,6 +1383,7 @@ async def create_turn(request: Request, thread_id: str):
     journal_started = False
     journal = None
     anchored_cards = None
+    turn_scopes = ExitStack()
     try:
         journal = _journal(request)
         if journal is not None:
@@ -1414,6 +1417,7 @@ async def create_turn(request: Request, thread_id: str):
                     row['context'], language=preferences['locale'])
                 pending_intent = None
             else:
+                turn_scopes.enter_context(_result_read_scope(engine))
                 result, pending_intent = await run_in_threadpool(_workspace_search_turn,
                     engine, token, library, words, row['context'], access.clock,
                     language=preferences['locale'], pending_intent=row.get('pending_intent'),
@@ -1449,7 +1453,7 @@ async def create_turn(request: Request, thread_id: str):
                 kind=summary['kind'] if committed else None,
                 total=summary['total'] if committed else None)
         response = await _turn_envelope(request, account, library, row, recovered=False,
-            memory_outcome=memory_outcome if committed else None)
+            memory_outcome=memory_outcome if committed else None, turn_engine=engine)
         if journal is not None:
             response.headers['X-PhotoHouse-Request-Id'] = ident
         response.headers['X-PhotoHouse-Tracking'] = 'enabled' if journal is not None else 'disabled'
@@ -1489,6 +1493,8 @@ async def create_turn(request: Request, thread_id: str):
                 response.headers['X-PhotoHouse-Receipt-Status'] = 'failed' if journal_failure_confirmed else 'received'
             return response
         raise
+    finally:
+        turn_scopes.close()
 
 
 @router.get('/assistant/workspace/v1/threads/{thread_id}/requests/{request_id}')
@@ -1874,11 +1880,11 @@ def _current_result_runtime_ready(request, engine, store, version, *, allow_quer
             _result_page_runtime_ready(request, engine, store, allow_query=allow_query))
 
 
-def _result_read_scope(engine):
+def _result_read_scope(engine, *, reuse_from=None):
     # Sequential threadpool calls inherit this request's ContextVar. Each
     # still reauthorizes and hashes fresh sources before using derived facts.
     from .assistant_search import SearchRuntime
-    return engine.turn_scope() if isinstance(engine, SearchRuntime) else nullcontext()
+    return engine.turn_scope(reuse_from=reuse_from) if isinstance(engine, SearchRuntime) else nullcontext()
 
 
 @router.get('/assistant/workspace/v1/threads/{thread_id}/requests/{request_id}/current-result')

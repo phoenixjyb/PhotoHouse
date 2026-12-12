@@ -366,13 +366,26 @@ class SearchRuntime:
         self._allow_structured_on_text_limit = allow_structured_on_text_limit
 
     @contextmanager
-    def turn_scope(self):
-        cache = {}
+    def turn_scope(self, *, reuse_from=None):
+        # A private turn negotiates the engine again after commit. Let that
+        # fresh adapter borrow only the enclosing turn's derived rows. A new
+        # runtime, graph, planner or projection policy starts empty.
+        current = _TURN_FACTS.get()
+        borrow = (current is not None and current[0] is reuse_from
+                  and type(self) is type(reuse_from) is SearchRuntime
+                  and self.runtime is reuse_from.runtime
+                  and self.kinship_provider is reuse_from.kinship_provider
+                  and self.intent_planner is reuse_from.intent_planner
+                  and self.search_version == reuse_from.search_version
+                  and self.descriptive_enabled is reuse_from.descriptive_enabled
+                  and self._allow_structured_on_text_limit is reuse_from._allow_structured_on_text_limit)
+        cache = current[1] if borrow else {}
         marker = _TURN_FACTS.set((self, cache))
         try:
             yield
         finally:
-            cache.clear()
+            if not borrow:
+                cache.clear()
             _TURN_FACTS.reset(marker)
 
     def authorize(self, token, library):

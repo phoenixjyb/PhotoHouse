@@ -632,7 +632,7 @@ def _turn(engine, token, library, words, previous, clock, *, language=None, cont
           planner_outcome=None, reply_length='standard'):
     from .assistant_search import SearchRuntime
     if isinstance(engine, SearchRuntime):
-        with engine.turn_scope():
+        with engine.turn_scope(reuse_from=engine):
             return _turn_scoped(engine, token, library, words, previous, clock, language=language,
                                 continuation=continuation, planner_outcome=planner_outcome,
                                 reply_length=reply_length)
