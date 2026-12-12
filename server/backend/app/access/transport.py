@@ -274,8 +274,23 @@ async def register(request: Request):
 @router.get('/auth/session')
 async def session(request: Request):
     token, mode = credentials_from_request(request)
-    result = await run_in_threadpool(_runtime(request).call, 'profile', token)
+    view = _single(request, 'x-photohouse-session-view')
+    if view is not None and (view != 'navigation' or mode != 'web'):
+        raise TransportError(400, 'Invalid request')
+    runtime = _runtime(request)
+    result = await run_in_threadpool(runtime.call, 'profile', token)
     if mode == 'web':
+        if view == 'navigation':
+            from .library_organization import LibraryOrganization
+            try:
+                result['navigation_catalogue'] = await run_in_threadpool(
+                    LibraryOrganization(runtime).catalogue, token, False)
+            except sqlite3.Error:
+                result['navigation_catalogue'] = None
+            except TransportError as exc:
+                if exc.status != 503:
+                    raise
+                result['navigation_catalogue'] = None
         result['csrf_token'] = csrf_token(token)
         return JSONResponse(result, headers={'X-PhotoHouse-Pending-Invite-Cancel': '1'})
     return JSONResponse(result)

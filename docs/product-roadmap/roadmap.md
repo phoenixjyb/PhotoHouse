@@ -13,7 +13,7 @@ This is a dated product record, not a live health check. / 这是有日期的产
 
 ### Verify everyday gallery and Jude use / 验证相册和小贾的日常使用
 
-Local checks cover keeping dates while switching between photos, videos and both, skipping a spoken reply, and saying ‘continue search’ from a later result page. Grouped gallery metadata is faster on a generated library. Windows rollout and signed-in timing checks are pending. / 本地已验证保留日期并在照片、视频和两者之间切换、跳过播报继续说，以及在后续结果页说「继续查找」返回对话。生成数据测试中，分组相册的列表读取更快。仍待部署到 Windows 并在已登录的家庭相册中测量。
+Local checks cover keeping dates while switching between photos, videos and both, skipping a spoken reply, and saying ‘continue search’ from a later result page. Gallery startup uses one fewer request after sign-in, and grouped reads are faster on generated data. Windows rollout and signed-in timing checks are pending. / 本地已验证保留日期并在照片、视频和两者之间切换、跳过播报继续说，以及在后续结果页说「继续查找」返回对话。登录后加载相册减少一次请求，生成数据测试中的分组读取也更快。仍待部署到 Windows 并在已登录的家庭相册中测量。
 
 **Done when / 完成标准:** Measure the first card and decoded thumbnail in a signed-in browser. Use the microphone to keep dates on a video follow-up, open a later-page result and return to the same conversation. / 在已登录浏览器测量首个卡片和首张缩略图显示耗时，再用麦克风验证「只看视频」保留日期、打开后续页指定结果，并接着同一对话提问。
 

@@ -4050,16 +4050,19 @@
     wrap.append(input);container.append(wrap);return container;
   }
   function clearTransferSelection(){transferState.selected.clear();updateTransferUI();}
+  function applyLibraryCatalogue(result){
+    state.catalogue=result;
+    $('library-select').replaceChildren();
+    for(const member of availableLibraries(state.profile)){
+      const option=document.createElement('option');option.value=member.library_id;option.textContent=libraryTitle(member.library_id);$('library-select').append(option);
+    }
+    $('library-select').value=state.library||'';updateTransferUI();
+  }
   async function loadLibraryCatalogue(epoch=state.generation){
     try{
       const result=await request('/library-catalogue',{epoch,extraHeaders:{'X-PhotoHouse-Catalogue-View':'navigation'}});
       if(stale(epoch))return null;
-      state.catalogue=result;
-      $('library-select').replaceChildren();
-      for(const member of availableLibraries(state.profile)){
-        const option=document.createElement('option');option.value=member.library_id;option.textContent=libraryTitle(member.library_id);$('library-select').append(option);
-      }
-      $('library-select').value=state.library||'';updateTransferUI();return result;
+      applyLibraryCatalogue(result);return result;
     }catch(error){
       if(stale(epoch)||error.name==='AbortError'||error.status===401||error.status===403)throw error;
       state.catalogue=null;updateTransferUI();return null;
@@ -4538,7 +4541,8 @@
     if(cancelPhone)cancelPhone.hidden=true;
     try {
       let pendingInviteCancel=false;
-      const profile=await request('/auth/session',{epoch,onResponse:response=>{
+      const {navigation_catalogue:navigationCatalogue,...profile}=await request('/auth/session',{
+        epoch,extraHeaders:{'X-PhotoHouse-Session-View':'navigation'},onResponse:response=>{
         pendingInviteCancel=response.headers.get('X-PhotoHouse-Pending-Invite-Cancel')==='1';
       }});
       if(stale(epoch))return;
@@ -4563,8 +4567,10 @@
         state.library=recovery?.library_id??storyResume?.library??available[0]?.library_id??null;
         state.page=1;state.memberPage=1;
       }
-      $('library-select').replaceChildren();for(const member of available){const option=document.createElement('option');option.value=member.library_id;option.textContent=member.library_id;$('library-select').append(option);}
-      await loadLibraryCatalogue(epoch);
+      if(navigationCatalogue===undefined){
+        applyLibraryCatalogue(null);
+        await loadLibraryCatalogue(epoch);
+      }else applyLibraryCatalogue(navigationCatalogue);
       if(stale(epoch))return false;
       if(state.catalogue?.items?.length&&!state.catalogue.items.some(item=>String(item.id)===String(state.library))){state.library=available.find(member=>state.catalogue.items.some(item=>String(item.id)===member.library_id))?.library_id||null;state.page=1;}
       if(storyResume&&storyResume.library!==state.library)writeAssistantStoryResume(null);
