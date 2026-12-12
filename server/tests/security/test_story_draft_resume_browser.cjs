@@ -75,6 +75,9 @@ const testRun=(async()=>{
     await page.locator('#phone').fill(phone);await page.locator('#password').fill('Synthetic family passphrase!');
     await page.locator('#auth-submit').click();await page.locator('#grid .asset').first().waitFor();
   };
+  if(expandedStoryCheck){
+    assert.equal((await rpc({command:'mutate',scenario:'enable-story-source-detail-fixture',expanded_chapters:true})).ok,true);
+  }
   await login();
   page.on('dialog',dialog=>void dialog.accept());
   await page.locator('#memory-guide').waitFor({state:'visible'});
@@ -112,6 +115,81 @@ const testRun=(async()=>{
     assert.deepEqual(external,[]);
     assert.deepEqual(errors,[]);
     pass('48 photos and videos keep their order across 12 chapters after reopening a private draft');
+    // Keep the ordinary response-loss test separate. Here the server actually
+    // accepts the save, returns authorized choices, and stores one reference.
+    firstSave=false;
+    await page.locator('#story-local-reviewed').check({timeout:5000});
+    await page.locator('#story-workspace-title').fill('十二章的合成故事');
+    const save=page.locator('#story-save-memory');
+    if(!await save.isVisible())await page.locator('#story-guide-next').click();
+    await save.click({timeout:5000});
+    await page.waitForFunction(()=>document.querySelector('#story-workspace-status').textContent.includes('已保存到'),null,{timeout:5000});
+    assert.equal(saveResponses.length,1);
+    const storyId=saveResponses[0].id;
+    const note=await rpc({command:'mutate',scenario:'add-final-chapter-note',story_id:storyId});
+    assert.equal(note.ok,true);
+    const openSaved=async()=>{
+      await page.locator('#story-workspace-close').click();
+      await page.locator('#saved-memory-list .saved-memory-cover').first().click({timeout:5000});
+      await page.locator('#story-reader').waitFor({state:'visible',timeout:5000});
+      assert.equal(await page.locator('#story-reader-chapters button').count(),12);
+      await page.locator('#story-reader-chapters button').last().click();
+    };
+    await openSaved();
+    await page.locator('#story-reader-edit').click();
+    const finalCard=page.locator('.story-chapter-card[data-chapter-id="chapter-12"]');
+    await finalCard.waitFor({timeout:5000});
+    assert.deepEqual(await readChapters(),expectedChapters);
+    const before=requests.length;
+    await finalCard.locator('.story-contribution-add').click({timeout:5000});
+    const chooser=finalCard.locator('.story-contribution-candidate-chooser');
+    const choice=chooser.getByRole('button',{name:/测试家人/});
+    await choice.waitFor({timeout:5000});
+    const listing=requests.slice(before).filter(item=>item.path.includes('/contribution-candidates?'));
+    assert.equal(listing.length,1);
+    assert.equal(listing[0].status,200);
+    assert.equal(new URL(listing[0].path,'https://photohouse.test').searchParams.get('chapter_id'),'chapter-12');
+    assert(!requests.slice(before).some(item=>item.path.includes('/contributions/')||item.method==='PUT'));
+    assert.doesNotMatch(await chooser.innerText(),/合成的最后一章原话/);
+    for(const [width,font] of [[1280,100],[390,150]]){
+      await page.setViewportSize({width,height:844});
+      await page.evaluate(size=>document.documentElement.style.fontSize=size+'%',font);
+      await choice.evaluate(button=>button.scrollIntoView({block:'center',behavior:'instant'}));
+      assert(await choice.evaluate(button=>{
+        const box=button.getBoundingClientRect();
+        return box.left>=0&&box.right<=innerWidth&&box.top>=0&&box.bottom<=innerHeight&&
+          button.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2));
+      }));
+      await page.screenshot({path:path.join(artifacts,`chapter-12-chooser-${width}.png`)});
+    }
+    await choice.focus();await choice.press('Enter');
+    await finalCard.locator(`[data-contribution-id="${note.contribution_id}"]`).waitFor({timeout:5000});
+    assert.equal(count('PUT',/^\/memory-stories\//),0);
+    await save.click({timeout:5000});
+    const edit=await waitForRecorded(item=>item.method==='PUT'&&item.path.startsWith('/memory-stories/'+storyId)&&item.status===200,'saved source link');
+    const body=JSON.parse(edit.body);
+    assert.deepEqual(JSON.parse(body.contribution_refs),expectedChapters.map((_,index)=>({
+      chapter_id:`chapter-${index+1}`,contribution_ids:index===11?[note.contribution_id]:[],
+    })));
+    assert.deepEqual(JSON.parse(body.chapters).map(chapter=>chapter.asset_ids),expectedChapters);
+    await openSaved();
+    await page.locator('#story-reader .story-reader-sources summary').click({timeout:5000});
+    const reference=page.locator(`#story-reader .story-reader-sources [data-contribution-id="${note.contribution_id}"]`);
+    await reference.waitFor({timeout:5000});
+    assert.doesNotMatch(await reference.innerText(),/合成的最后一章原话/);
+    const detailReads=()=>requests.slice(before).filter(item=>item.path.includes('/contributions/'));
+    assert.equal(detailReads().length,0,'a link does not automatically retrieve the original');
+    await reference.locator('button').click();
+    await reference.getByText('合成的最后一章原话。',{exact:true}).waitFor({timeout:5000});
+    assert.equal(detailReads().length,1);
+    assert.equal(detailReads()[0].status,200);
+    assert(!body.chapters.includes('合成的最后一章原话'),'the source stays separate from authored prose');
+    await page.locator('#story-reader-edit').click();
+    await finalCard.waitFor({timeout:5000});
+    assert.deepEqual(await readChapters(),expectedChapters);
+    assert.equal(count('PUT',/^\/memory-stories\//),1);
+    assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
+    pass('A reviewed Chapter 12 note opens through the real candidate API, saves once and reopens with all 48 frames in order');
     return;
   }
   const body=page.locator('#story-chapter-editor .story-chapter-card textarea[maxlength="6000"]').first();
