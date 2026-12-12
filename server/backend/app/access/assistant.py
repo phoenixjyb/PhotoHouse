@@ -839,6 +839,8 @@ def _turn_impl(engine, token, library, words, previous, clock, *, language=None,
             planned_mode = intent_mode(words)
         else:
             planned_mode = query_mode(words)
+        if planned_mode == 'media_question':
+            planned_mode = 'refine' if previous is not None else 'search'
         refine = refine or planned_mode == 'refine'
         search = search or planned_mode == 'search'
         if existing is not None and not (refine or search):

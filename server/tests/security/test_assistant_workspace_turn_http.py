@@ -212,6 +212,8 @@ class AssistantWorkspaceTurnHttpTests(unittest.TestCase):
         cases = (
             ('Show me photos from February 2026', 'image', '2026-02-01', '2026-02-28', []),
             ('Actually, January', 'image', '2026-01-01', '2026-01-31', ['101']),
+            ('有没有视频', 'video', '2026-01-01', '2026-01-31', []),
+            ('Any photos?', 'image', '2026-01-01', '2026-01-31', ['101']),
             ('Could you narrow it to videos?', 'video', '2026-01-01', '2026-01-31', []),
             ('Could you narrow the results to photos from January?', 'image', '2026-01-01', '2026-01-31', ['101']),
             ('小贾，麻烦只看一月的视频', 'video', '2026-01-01', '2026-01-31', []),

@@ -55,6 +55,7 @@ class SearchRefinementTests(unittest.TestCase):
                 self.assertEqual(result.filters, {**previous, 'date': {
                     'from': f'2024-{month}-01', 'to': f'2024-{month}-{last}'}})
         for words in ('What about videos from that month?', 'only videos in the same month',
+                      'Are there any videos from that month?', '那个月有视频吗？',
                       '只看那个月的视频', '那个月的视频呢？', '同月只看视频'):
             with self.subTest(words=words):
                 self.assertEqual(query_mode(words), 'refine')
@@ -83,6 +84,25 @@ class SearchRefinementTests(unittest.TestCase):
                 self.assertEqual((result.status, result.filters), ('clarification', PREVIOUS))
         literal = plan('photos containing "October instead"')
         self.assertEqual(literal.filters, {**PREVIOUS, 'text': 'October instead'})
+
+    def test_media_questions_are_complete_utterances_with_no_extra_actions(self):
+        for words in ('还有视频吗', '有视频吗？', '有没有视频', 'Any videos?',
+                      'Do we have any videos?', 'Then just videos', '现在只要视频'):
+            with self.subTest(words=words):
+                result = plan(words)
+                self.assertEqual(result.status, 'ready', result)
+                self.assertEqual(result.filters, {**PREVIOUS, 'media': ['video']})
+        for words in ('Any videos? Send them', '那还有视频吗，分享给我', 'Then videos and delete',
+                      'Are there any videos from that month and any year?'):
+            with self.subTest(words=words):
+                self.assertNotEqual(plan(words).status, 'ready')
+        for words, label in (('有没有视频', '有没有'), ('Any videos?', 'Any')):
+            entities = resolved_entities(words)
+            entities['groups']['people'] = ['301']
+            entities['labels'] = [label]
+            result = plan_query(words, now=NOW, entities=entities, previous_filters=PREVIOUS, refine=True)
+            self.assertEqual((result.status, result.filters), ('clarification', PREVIOUS))
+        self.assertEqual(plan('photos containing "Any videos?"').filters, {**PREVIOUS, 'text': 'Any videos?'})
 
     def test_same_dates_media_followup_preserves_every_other_filter(self):
         for words, media in (

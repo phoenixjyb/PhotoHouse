@@ -80,11 +80,21 @@ _KEEP_DATE_MEDIA = re.compile(
     r'|(?:还是同样的日期|同样的日期|保留日期范围|日期不变)\s*[,，、]?\s*'
     r'(?:只看|只要)(?P<zh>照片|图片|相片|视频|影片))'
     r'[\s,，。.!！?？]*$', re.I)
+_MEDIA_ASK_EN = r'(?:(?:do\s+(?:we|you)\s+have|are\s+there)\s+(?:any\s+)?|any\s+)'
+_MEDIA_ASK_ZH = r'(?:还|也)?有(?:没有)?'
+_MEDIA_QUESTION = re.compile(
+    rf'(?:{_MEDIA_ASK_EN}(?P<en>photos|videos|pictures|images)(?:\s+too)?'
+    rf'|(?:那\s*)?{_MEDIA_ASK_ZH}\s*(?P<zh>照片|图片|相片|视频|影片)(?:吗|呢)?)'
+    r'[\s,，。.!！?？]*', re.I)
+_SWITCH_MEDIA = re.compile(
+    r'(?:then\s+(?:(?:just|only)\s+)?(?P<en>photos|videos|pictures|images)'
+    r'|(?:现在只看|现在只要|仅看|仅)\s*(?P<zh>照片|图片|相片|视频|影片))'
+    r'[\s,，。.!！?？]*', re.I)
 _SAME_MONTH_MEDIA = re.compile(
-    r'(?:(?:(?:what|how)\s+about\s+)?(?:(?:only|just)\s+)?(?:the\s+)?'
+    rf'(?:(?:{_MEDIA_ASK_EN}|(?:(?:what|how)\s+about\s+)?(?:(?:only|just)\s+)?(?:the\s+)?)'
     r'(?P<en>photos?|videos?|pictures?|images?)\s+(?:from|in)\s+(?:that|the\s+same)\s+month'
-    r'|(?:(?:只看|只要)\s*(?:那个月|同月)|(?:那个月|同月)\s*(?:只看|只要)?)\s*的?\s*'
-    r'(?P<zh>照片|图片|相片|视频|影片)(?:呢)?)'
+    rf'|(?:(?:只看|只要)\s*(?:那个月|同月)|(?:那个月|同月)\s*(?:只看|只要|{_MEDIA_ASK_ZH})?)\s*的?\s*'
+    r'(?P<zh>照片|图片|相片|视频|影片)(?:呢|吗)?)'
     r'[\s,，。.!！?？]*', re.I)
 _MONTH_REPLACEMENT = re.compile(
     rf'(?:(?P<en>{_MONTH_PATTERN})\s+instead(?:(?:\s*,\s*|\s+)please)?'
@@ -109,11 +119,12 @@ _CORRECTION_PAIRS = (
 )
 
 
-def standalone_month_reference(words):
+def standalone_refinement(words):
     """Context words that must be present before any scene-span masking."""
     surface = d.fold(words.strip())
     return any(pattern.fullmatch(surface) for pattern in
-               (_ADJACENT_MONTH, _MONTH_REPLACEMENT, _SAME_MONTH_MEDIA, _DATE_YEAR_REFERENCE))
+               (_ADJACENT_MONTH, _MONTH_REPLACEMENT, _SAME_MONTH_MEDIA, _DATE_YEAR_REFERENCE,
+                _MEDIA_QUESTION, _SWITCH_MEDIA))
 
 
 def _correction_parts(words):
@@ -275,18 +286,18 @@ def _plan_adjacent_month(words, match, *, now, entities, previous_filters, refin
     return QueryPlan(1, 'ready', {**previous_filters, 'date': _date_range(start, end)})
 
 
-def _plan_keep_date_media(words, match, *, now, entities, previous_filters, refine):
+def _plan_media_choice(words, match, *, now, entities, previous_filters, refine):
     original = _plan_query(words, now=now, entities=entities,
                            previous_filters=previous_filters, refine=refine)
     if original.status != 'ready' and original.reason not in {'unsupported_condition', 'unsupported_negation'}:
         return original
-    if not refine or previous_filters is None:
+    if match.re is not _MEDIA_QUESTION and (not refine or previous_filters is None):
         return QueryPlan(1, 'clarification', {}, 'refine_without_context')
     media = match.group('en') or match.group('zh')
     surface = match.group(0)
     if _consumed_label(surface, ' ' * len(surface), entities.get('labels', [])):
-        return QueryPlan(1, 'clarification', dict(previous_filters), 'ambiguous_entities')
-    if 'date' not in previous_filters:
+        return QueryPlan(1, 'clarification', dict(previous_filters or {}), 'ambiguous_entities')
+    if match.re in (_KEEP_DATE_MEDIA, _SAME_MONTH_MEDIA) and 'date' not in previous_filters:
         return QueryPlan(1, 'clarification', dict(previous_filters), 'date_context_unavailable')
     if match.re is _SAME_MONTH_MEDIA:
         prior = previous_filters['date']
@@ -295,7 +306,7 @@ def _plan_keep_date_media(words, match, *, now, entities, previous_filters, refi
         if not start or _date_range(*_month_bounds(start.year, start.month)) != prior:
             return QueryPlan(1, 'clarification', dict(previous_filters), 'month_reference_unavailable')
     return _plan_query(media, now=now, entities=entities,
-                       previous_filters=previous_filters, refine=True)
+                       previous_filters=previous_filters, refine=refine)
 
 
 def _plan_media_expansion(words, match, *, now, entities, previous_filters, refine):
@@ -457,8 +468,13 @@ def query_mode(words):
     if type(words) is not str:
         return _query_mode(words)
     surface = d.fold(words.strip())
+    # "Any videos?" can start a conversation. With a current result it
+    # changes only the media type, so do not discard the prior binding.
+    if _MEDIA_QUESTION.fullmatch(surface):
+        return 'media_question'
     if (_RELATIVE_EARLIER.fullmatch(surface) or _DATE_YEAR_REFERENCE.fullmatch(surface)
             or _ADJACENT_MONTH.fullmatch(surface)
+            or _SWITCH_MEDIA.fullmatch(surface)
             or _KEEP_DATE_MEDIA.fullmatch(surface) or _SAME_MONTH_MEDIA.fullmatch(surface)
             or _MEDIA_EXPANSION.fullmatch(surface)):
         return 'refine'
@@ -525,9 +541,10 @@ def plan_query(words, *, now, entities, previous_filters, refine):
     if match or _ADJACENT_MONTH_MENTION.search(d.fold(_QUOTE.sub(' ', words))):
         return _plan_adjacent_month(words, match, now=now, entities=entities,
                                     previous_filters=previous_filters, refine=refine)
-    if match := _KEEP_DATE_MEDIA.fullmatch(surface) or _SAME_MONTH_MEDIA.fullmatch(surface):
-        return _plan_keep_date_media(words, match, now=now, entities=entities,
-                                     previous_filters=previous_filters, refine=refine)
+    if match := (_KEEP_DATE_MEDIA.fullmatch(surface) or _SAME_MONTH_MEDIA.fullmatch(surface)
+                 or _MEDIA_QUESTION.fullmatch(surface) or _SWITCH_MEDIA.fullmatch(surface)):
+        return _plan_media_choice(words, match, now=now, entities=entities,
+                                  previous_filters=previous_filters, refine=refine)
     if match := _MEDIA_EXPANSION.fullmatch(surface):
         return _plan_media_expansion(words, match, now=now, entities=entities,
                                      previous_filters=previous_filters, refine=refine)

@@ -161,6 +161,15 @@ class AssistantIntentSearchTests(unittest.TestCase):
             oct_date = {'from': '2032-10-01', 'to': '2032-10-31'}
             for question, update in (
                     ('What about videos?', {'media': ['video']}),
+                    ('有没有视频', {'media': ['video']}),
+                    ('那还有视频吗？', {'media': ['video']}),
+                    ('有视频吗', {'media': ['video']}),
+                    ('Any videos?', {'media': ['video']}),
+                    ('Then videos', {'media': ['video']}),
+                    ('Do we have any videos?', {'media': ['video']}),
+                    ('Do you have videos too?', {'media': ['video']}),
+                    ('Are there any videos from that month?', {'media': ['video']}),
+                    ('那个月有视频吗？', {'media': ['video']}),
                     ('只看那个月的视频', {'media': ['video']}),
                     ('What about videos from that month?', {'media': ['video']}),
                     ('How about the next month?', {'date': oct_date}),
@@ -179,6 +188,19 @@ class AssistantIntentSearchTests(unittest.TestCase):
                     back = ask('How about September photos?', result['context'])
                     self.assertEqual(back['filters'], first['filters'])
                     self.assertEqual(back['items'], first['items'])
+        self.assertEqual(self.planner.calls, [])
+
+    def test_media_question_starts_a_search_then_only_changes_the_type(self):
+        for ask in (self.intent, self.turn):
+            for words in ('有没有视频', 'Any videos?', 'Do we have videos?', '有视频吗？'):
+                with self.subTest(ask=ask.__name__, words=words):
+                    first = ask(words).json()
+                    self.assertEqual(first['kind'], 'results', first)
+                    self.assertEqual(first['filters'], {'media': ['video']})
+                    self.assertEqual([x['id'] for x in first['items']], ['102'])
+                    photos = ask('还有照片吗？', context=first['context']).json()
+                    self.assertEqual(photos['filters'], {'media': ['image']})
+                    self.assertNotIn('102', [x['id'] for x in photos['items']])
         self.assertEqual(self.planner.calls, [])
 
     def test_year_comparisons_preserve_people_and_media_across_empty_results(self):
@@ -211,6 +233,10 @@ class AssistantIntentSearchTests(unittest.TestCase):
         self.assertEqual(shifted['filters'], {
             **initial['filters'], 'date': {'from': '2032-09-01', 'to': '2032-09-30'}})
         self.assertEqual([item['id'] for item in shifted['items']], ['103'])
+        videos = self.intent('Do we have videos too?', shifted['context']).json()
+        self.assertEqual(videos['kind'], 'results', videos)
+        self.assertEqual(videos['filters'], {**shifted['filters'], 'media': ['video']})
+        self.assertEqual(videos['items'], [])
         back = self.intent('The following month', shifted['context']).json()
         self.assertEqual(back['kind'], 'results', back)
         self.assertEqual(back['filters'], initial['filters'])
@@ -611,6 +637,9 @@ class AssistantIntentSearchTests(unittest.TestCase):
         self.mutate("UPDATE access_stories SET text='new generated fixture note' WHERE id='note-101'")
         stale = self.intent('September 2032', initial['context'])
         self.assertEqual(stale.status_code, 409, stale.text)
+        for words in ('有没有视频', 'Any videos?'):
+            stale = self.intent(words, initial['context'])
+            self.assertEqual(stale.status_code, 409, stale.text)
         fresh = self.intent('find photos', initial['context'])
         self.assertEqual(fresh.status_code, 200, fresh.text)
         self.assertEqual(fresh.json()['filters'], {'media': ['image']})
