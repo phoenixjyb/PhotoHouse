@@ -147,6 +147,12 @@ class AssistantIntentSearchTests(unittest.TestCase):
             oct_date = {'from': '2032-10-01', 'to': '2032-10-31'}
             for question, update in (
                     ('What about videos?', {'media': ['video']}),
+                    ('只看那个月的视频', {'media': ['video']}),
+                    ('What about videos from that month?', {'media': ['video']}),
+                    ('How about the next month?', {'date': oct_date}),
+                    ('October instead', {'date': oct_date}),
+                    ('不对，是十月', {'date': oct_date}),
+                    ('把月份换成十月份', {'date': oct_date}),
                     ('How about just the videos?', {'media': ['video']}),
                     ('What about her videos?', {'media': ['video']}),
                     ('How about October?', {'date': oct_date}),
@@ -194,6 +200,8 @@ class AssistantIntentSearchTests(unittest.TestCase):
         # Removing the proposed scene yields a different utterance that would
         # otherwise become a calendar command. The original cannot authorize it.
         for words in ('the month before red coat that', 'the month after\u3000red coat\u3000that',
+                      'the next red coat month', 'videos from that red coat month',
+                      'October red coat instead', 'the same red coat month in 2024',
                       'ｔｈｅ month before red coat that'):
             with self.subTest(words=words):
                 self.planner.calls.clear()

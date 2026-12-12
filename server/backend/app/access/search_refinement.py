@@ -9,7 +9,7 @@ import re
 from . import discovery as d
 from .assistant_query_plan import (QueryPlan, plan_query as _plan_query,
                                    query_mode as _query_mode, _SEARCH_OPEN, _MEDIA)
-from .assistant_query_plan import (_CONTENT_INTRO, _QUOTE, _consumed_label, _date_range,
+from .assistant_query_plan import (_CONTENT_INTRO, _MONTH_PATTERN, _QUOTE, _consumed_label, _date_range,
                                    _mask_about_opener, _month_bounds, _remove_occurrences)
 
 
@@ -61,10 +61,10 @@ _DATE_YEAR_REFERENCE = re.compile(
 # These forms move from the result's month, unlike "last month" and 上个月.
 _ADJACENT_MONTH_PHRASE = (
     r'(?:(?P<earlier>(?a:\b)(?:(?:the\s+)?(?:month\s+before\s+that|preceding\s+month)'
-    r'|one\s+month\s+earlier)(?a:\b)'
+    r'|the\s+previous\s+month|one\s+month\s+earlier)(?a:\b)'
     r'|(?:再\s*)?往前\s*一[个個]月|[上前]\s*一[个個]月)'
     r'|(?P<later>(?a:\b)(?:(?:the\s+)?(?:month\s+after\s+that|following\s+month)'
-    r'|one\s+month\s+later)(?a:\b)'
+    r'|the\s+next\s+month|one\s+month\s+later)(?a:\b)'
     r'|(?:再\s*)?往[后後]\s*一[个個]月|[下后後]\s*一[个個]月))')
 _ADJACENT_MONTH_MENTION = re.compile(_ADJACENT_MONTH_PHRASE, re.I)
 _ADJACENT_MONTH = re.compile(
@@ -76,6 +76,16 @@ _KEEP_DATE_MEDIA = re.compile(
     r'|(?:还是同样的日期|同样的日期|保留日期范围|日期不变)\s*[,，、]?\s*'
     r'(?:只看|只要)(?P<zh>照片|图片|相片|视频|影片))'
     r'[\s,，。.!！?？]*$', re.I)
+_SAME_MONTH_MEDIA = re.compile(
+    r'(?:(?:(?:what|how)\s+about\s+)?(?:(?:only|just)\s+)?(?:the\s+)?'
+    r'(?P<en>photos?|videos?|pictures?|images?)\s+(?:from|in)\s+(?:that|the\s+same)\s+month'
+    r'|(?:(?:只看|只要)\s*(?:那个月|同月)|(?:那个月|同月)\s*(?:只看|只要)?)\s*的?\s*'
+    r'(?P<zh>照片|图片|相片|视频|影片)(?:呢)?)'
+    r'[\s,，。.!！?？]*', re.I)
+_MONTH_REPLACEMENT = re.compile(
+    rf'(?:(?P<en>{_MONTH_PATTERN})\s+instead(?:(?:\s*,\s*|\s+)please)?'
+    r'|把月份(?:改成|换成)\s*(?P<zh>(?:[0-9]{1,2}|[一二三四五六七八九十]{1,2})月份?))'
+    r'[\s,，。.!！?？]*', re.I)
 _MEDIA_EXPANSION = re.compile(
     r'(?:(?:both\s+)?(?:photos\s+and\s+videos|videos\s+and\s+photos)'
     r'|(?:照片和视频|视频和照片)都要'
@@ -88,11 +98,18 @@ _NAMED_PARENT_COMPANION = re.compile(
 
 _CORRECTION_INTRO = re.compile(
     r'^(?:(?:no(?:\s*[,，:：]\s*|\s+))?i\s+meant(?a:\b)|'
-    r'actually(?a:\b)\s*[,，:：]?(?:\s*我说的是)?|(?:不对\s*[,，:：]?\s*)?我说的是)\s*', re.I)
+    r'actually(?a:\b)\s*[,，:：]?(?:\s*我说的是)?|我说的是|不对\s*[,，:：]?\s*(?:我说的)?是)\s*', re.I)
 _CORRECTION_PAIRS = (
     re.compile(r'^not(?a:\b)\s*(?P<old>.*?)\s*[,，]?\s*(?a:\b)but(?a:\b)\s*(?P<new>.*)$', re.I),
     re.compile(r'^不是\s*(?P<old>.*?)\s*(?:[,，]\s*(?:而)?是|而是|是)\s*(?P<new>.*)$'),
 )
+
+
+def standalone_month_reference(words):
+    """Context words that must be present before any scene-span masking."""
+    surface = d.fold(words.strip())
+    return any(pattern.fullmatch(surface) for pattern in
+               (_ADJACENT_MONTH, _MONTH_REPLACEMENT, _SAME_MONTH_MEDIA, _DATE_YEAR_REFERENCE))
 
 
 def _correction_parts(words):
@@ -101,6 +118,8 @@ def _correction_parts(words):
     intro = _CORRECTION_INTRO.match(surface)
     if intro:
         spans = [None, (intro.end(), len(surface))]
+    elif month := _MONTH_REPLACEMENT.fullmatch(surface):
+        spans = [None, month.span('en' if month.group('en') else 'zh')]
     else:
         pair = next((match for pattern in _CORRECTION_PAIRS
                      if (match := pattern.fullmatch(surface)) is not None), None)
@@ -254,6 +273,12 @@ def _plan_keep_date_media(words, match, *, now, entities, previous_filters, refi
         return QueryPlan(1, 'clarification', dict(previous_filters), 'ambiguous_entities')
     if 'date' not in previous_filters:
         return QueryPlan(1, 'clarification', dict(previous_filters), 'date_context_unavailable')
+    if match.re is _SAME_MONTH_MEDIA:
+        prior = previous_filters['date']
+        start = date.fromisoformat(prior['from']) if prior['from'] else None
+        # "That month" cannot widen a day or pick one of several months.
+        if not start or _date_range(*_month_bounds(start.year, start.month)) != prior:
+            return QueryPlan(1, 'clarification', dict(previous_filters), 'month_reference_unavailable')
     return _plan_query(media, now=now, entities=entities,
                        previous_filters=previous_filters, refine=True)
 
@@ -419,7 +444,8 @@ def query_mode(words):
     surface = d.fold(words.strip())
     if (_RELATIVE_EARLIER.fullmatch(surface) or _DATE_YEAR_REFERENCE.fullmatch(surface)
             or _ADJACENT_MONTH.fullmatch(surface)
-            or _KEEP_DATE_MEDIA.fullmatch(surface) or _MEDIA_EXPANSION.fullmatch(surface)):
+            or _KEEP_DATE_MEDIA.fullmatch(surface) or _SAME_MONTH_MEDIA.fullmatch(surface)
+            or _MEDIA_EXPANSION.fullmatch(surface)):
         return 'refine'
     if _correction_parts(words) is not None:
         return 'refine'
@@ -484,7 +510,7 @@ def plan_query(words, *, now, entities, previous_filters, refine):
     if match or _ADJACENT_MONTH_MENTION.search(d.fold(_QUOTE.sub(' ', words))):
         return _plan_adjacent_month(words, match, now=now, entities=entities,
                                     previous_filters=previous_filters, refine=refine)
-    if match := _KEEP_DATE_MEDIA.fullmatch(surface):
+    if match := _KEEP_DATE_MEDIA.fullmatch(surface) or _SAME_MONTH_MEDIA.fullmatch(surface):
         return _plan_keep_date_media(words, match, now=now, entities=entities,
                                      previous_filters=previous_filters, refine=refine)
     if match := _MEDIA_EXPANSION.fullmatch(surface):
