@@ -42557,6 +42557,41 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Use the protected pager for complete English or Chinese page commands in the composer and chapter picker. Preserve picks, edited text and ordinary compound questions."
+    },
+    {
+      "feature": "jude-numbered-preview-round-trip",
+      "source_commit": "cf010af7600f10366609308ef290c1473c1997e7",
+      "base_commit": "9e6a25badb681e5de1128588cccc1c883d89815a",
+      "files": [
+        {
+          "path": "docs/JUDE_ASSISTANT.md",
+          "before_sha256": "72314d937b3f4a0b74ace0f5ec77d56e3cb8276806f5c0240dfb50573718616b",
+          "sha256": "096199c8caae58a7fca30a91944fa6ae16c8fa1bcfacd350b4431a07d696017a"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "12d959976d28236a911351978971b959c5ee9d67583a503f3988f5a7cc1e05fa",
+          "sha256": "67253c8443e0cf0996b56097202fb9aad1ad6dc9b7dfe4393c418b9dffd183e3"
+        },
+        {
+          "path": "server/backend/app/ui/access/voice-session-control.js",
+          "before_sha256": "a37603010480f8768ec4f6c017f1f9e30af35d5f3bb02b3b4c1971e984eeafd9",
+          "sha256": "422d5aa97ed7ec1e4c32f43229eaa1c2c4d3eb765759ecc43646fb2e7d2477d4"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "bf75150e284f27fa2b57fd2a6c97aed312534324ef084cbbdc56bc0cabfaec0f",
+          "sha256": "d8e111de180946ee1c7a9ff5fd6626c0fee2ed3931de8ea369fc0e63388daa6f"
+        },
+        {
+          "path": "server/tests/security/test_assistant_voice_session_browser.cjs",
+          "before_sha256": "e8298ee4f813dffd50eac2b09f5fe576690a1cb31876896b6dcead779f095296",
+          "sha256": "1385488768235e267ffcde4431aa20876d729b4dc1bdf1093ae1dc8143772da2"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Current-page numbers reuse the protected thumbnail action. Return to that exact conversation after closing the viewer and preserve picks without restarting capture."
     }
   ]
 }
