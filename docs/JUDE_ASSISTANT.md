@@ -24,8 +24,10 @@ Windows 上次确认部署的 API 和网页版本为 2026 年 12 月 12 日的 `
 1. Ask “Find photos in September 2024” and choose **Find**. Check **Filters**
    to see which conditions Jude used. Choose **Back to results** to browse.
 2. Say or type “only videos”. The September filter stays in place. Tap a
-   thumbnail to open it. On a later page, **Return to first results and
-   continue asking** keeps any text you have typed.
+   thumbnail to open it. Even on page two you can type “Any videos?” and
+   choose **Find** if you have no picks. Jude checks the original results
+   before sending. For other questions or if you have picks, **Return to
+   first results and continue asking** keeps any text you have typed.
 3. Ask “the following month” to move from September to October 2024.
    “The same month the previous year” then selects October 2023. “Same month
    last year” uses the calendar year before today.
@@ -38,7 +40,9 @@ Windows 上次确认部署的 API 和网页版本为 2026 年 12 月 12 日的 `
 1. 输入“找 2024 年 9 月的照片”，点击 **查找**。点 **条件** 查看小贾实际使用的
    筛选条件，再点 **返回结果** 浏览。
 2. 继续说或输入“只看视频”，小贾会保留 9 月这个条件。点缩略图即可打开。
-   在后续页点 **返回首批结果并继续提问**，已输入的文字会保留。
+   翻页后，如果没有勾选照片或视频，可以直接输入“有没有视频”并点 **查找**。
+   小贾会先确认原来的搜索结果仍然有效。想问别的问题或已有勾选时，点
+   **返回首批结果并继续提问**，已输入的文字会保留。
 3. 说“那下一个月呢”，就会从 2024 年 9 月切换到 10 月。接着说“上一年的同月”，
    就是 2023 年 10 月。“去年同期”则以今天为准，查找去年相同的日期范围。
 4. 如果选中的整月没有结果，小贾可以建议试试上一条回复中有结果的月份。
@@ -56,6 +60,13 @@ start a new conversation. The old one remains readable during its retention peri
 **继续编辑草稿**，小贾会确认你仍有权限且原对话未改变，再恢复文字。刷新或
 关闭标签页会清除暂存。每个对话最多可提交 200 次请求，达到上限时请新建对话。
 原对话在保留期内仍可查看。
+
+If a previous result is no longer current, choose **Edit last question**
+when offered. Check the question and include any filters you still want.
+Jude waits for you to choose **Find**.
+
+如果原来的结果已失效，看到 **编辑上次的问题** 时可以点它，把想保留的
+条件写进问题。确认后点 **查找** 才会发送。
 
 The model-backed `agent_media_search_v1` lane has three typed read-only tools.
 It cannot run shell commands, write SQL, change permissions or automatically save

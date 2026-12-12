@@ -282,6 +282,21 @@ function makeController({holdResult=false,denyResult=false,latestMismatch=false,
     fixture.release();assert.deepEqual((await pending).map(item=>item.id),['101','102']);controller.close();
   }
   {
+    const fixture=makeController(),{controller,calls}=fixture;
+    await controller.capabilities();await controller.resultPageCapabilities();await controller.create();
+    await controller.send('Find a long result set');await controller.resultPage(2);
+    controller.setDraft('Any videos?');fixture.setCurrentConflict(true);
+    await assert.rejects(controller.returnResults(),error=>error.status===409);
+    assert.equal(controller.state().resultReturnFailed,true);
+    assert.equal(controller.state().draft,'Any videos?');
+    assert.equal(controller.state().currentResult,null);
+    const before=calls.length;
+    await assert.rejects(controller.send(),error=>error.code==='context_changed');
+    await assert.rejects(controller.sendScene('beach'),error=>error.code==='context_changed');
+    assert.equal(calls.length,before,'never run a follow-up without the revalidated filters');
+    controller.close();
+  }
+  {
     const {controller,calls}=makeController();await controller.capabilities();await controller.resultPageCapabilities();await controller.create();await controller.send('Find a long result set');
     for(const id of ids.slice(0,20))if(id!=='103')controller.toggleStoryItem(id);
     assert.equal(controller.state().storySelection.length,19);

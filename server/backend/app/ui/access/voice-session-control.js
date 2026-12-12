@@ -8,6 +8,9 @@
   const previous = new Set(['上一页', '翻到上一页', 'previous page', 'show the previous page']);
   const mediaFilters = new Set([
     '只看视频', '只看照片', '视频呢', '照片呢', '那视频呢', '那照片呢',
+    '有没有视频', '有没有照片', '有视频吗', '有照片吗',
+    'any videos', 'any photos', 'do we have any videos', 'do we have any photos',
+    'are there any videos', 'are there any photos',
     'only videos', 'only photos', 'what about videos', 'what about photos',
     'how about videos', 'how about photos'
   ]);

@@ -165,6 +165,7 @@ class AssistantIntentSearchTests(unittest.TestCase):
                     ('那还有视频吗？', {'media': ['video']}),
                     ('有视频吗', {'media': ['video']}),
                     ('Any videos?', {'media': ['video']}),
+                    ('Are there any videos?', {'media': ['video']}),
                     ('Then videos', {'media': ['video']}),
                     ('Do we have any videos?', {'media': ['video']}),
                     ('Do you have videos too?', {'media': ['video']}),
@@ -185,6 +186,12 @@ class AssistantIntentSearchTests(unittest.TestCase):
                     self.assertEqual(result['kind'], 'results', result)
                     self.assertEqual(result['filters'], {**first['filters'], **update})
                     self.assertEqual(result['items'], [])
+                    if question == 'Any videos?':
+                        for words in ('Do we have any photos?', '有照片吗？', 'Any pictures?'):
+                            with self.subTest(words=words):
+                                restored = ask(words, result['context'])
+                                self.assertEqual(restored['filters'], first['filters'])
+                                self.assertEqual(restored['items'], first['items'])
                     back = ask('How about September photos?', result['context'])
                     self.assertEqual(back['filters'], first['filters'])
                     self.assertEqual(back['items'], first['items'])
