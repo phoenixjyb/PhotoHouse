@@ -41268,6 +41268,41 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Recognize exact bilingual media follow-ups while preserving current date and remaining filters and refusing alias collisions and unbound expansion."
+    },
+    {
+      "feature": "bundle-signed-in-gallery-navigation",
+      "source_commit": "554432fa7c4383c34dd22df9376523b46c7de365",
+      "base_commit": "ea4e723873cd6380e103bf6af3c4eb31bacf416b",
+      "files": [
+        {
+          "path": "docs/product-roadmap/data.js",
+          "before_sha256": "ceba686eda7a90de9327af81d4931b1be6894f2456c205d226beeabb60c0e283",
+          "sha256": "3e174415bedbcc55f9fb3c109d8c933d4cc95f16e62c87390f36d1fe4a02a1ad"
+        },
+        {
+          "path": "docs/product-roadmap/roadmap.md",
+          "before_sha256": "58881ed14a780423440b174ce79d5b9941191099dcae11d8c1f3ae6e5416365e",
+          "sha256": "b892e9a74207427538fcb6c2a75751b7ad208fcc7801a249c03780ccdfd138e4"
+        },
+        {
+          "path": "server/backend/app/access/transport.py",
+          "before_sha256": "71a646885091c98f0e292ede764d0f2f5f888ff35901c1b2c2518372316c5e49",
+          "sha256": "b9634e890d723f9ab62040ebc93c065cb0391fcfbd40f936c0326549b8529cb4"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "caf2d0bf74d648f74526d18c4a9284a7de78577f1d180ccb6a5fd65bc5976090",
+          "sha256": "7036cb8a77cd8f8095d773092e349d09454251c63088fe14b6d71883a16ad81d"
+        },
+        {
+          "path": "server/tests/security/test_library_organization.py",
+          "before_sha256": "8e97033b316ec933c524d8dec149a4016fd2edf35d2e8bbc6a5a32846b1fc9ab",
+          "sha256": "670b4dc0bae84fc30e668bfc3c0b5f8643961f937ce35386d67bc2a1d71a5ccd"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Include the same scoped, count-free navigation catalogue in the opt-in web session response and retain the separate request on older servers."
     }
   ]
 }
