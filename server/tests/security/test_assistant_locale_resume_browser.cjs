@@ -10,7 +10,7 @@ const artifacts=process.env.PH_BROWSER_ARTIFACTS||fs.mkdtempSync(path.join(os.tm
 fs.mkdirSync(artifacts,{recursive:true,mode:0o700});fs.chmodSync(artifacts,0o700);console.log('ARTIFACTS_DIR '+artifacts);
 const bridge=spawn(process.env.PH_BROWSER_PYTHON||path.join(root,'../.venv/bin/python'),
   [path.join(__dirname,'assistant_workspace_browser_bridge.py')],{cwd:root,stdio:['pipe','pipe','pipe']});
-let serial=0,readyResolve,readyReject,omitNextThread=null,denyNextCapabilities=false,changeNextAccount=null,holdNextCapabilities=null,holdNextThreadRead=null,failNextThreadRead=false,threadReadFailureStatus=500,holdNextTurn=null;
+let serial=0,readyResolve,readyReject,omitNextThread=null,denyNextCapabilities=false,changeNextAccount=null,changeNavigationAccount=false,holdNextCapabilities=null,holdNextThreadRead=null,failNextThreadRead=false,threadReadFailureStatus=500,holdNextTurn=null;
 const pendingRpc=new Map(),requests=[],pageErrors=[],blockedOrigins=[],gates=new Set();
 const ready=new Promise((resolve,reject)=>{readyResolve=resolve;readyReject=reject;});
 bridge.stderr.on('data',chunk=>process.stderr.write(chunk));
@@ -39,6 +39,9 @@ let browser,context,page;
     const entry={method:request.method(),path:url.pathname+url.search,headers:await request.allHeaders(),body:request.postData()||''};requests.push(entry);
     const headers={...entry.headers};delete headers['content-length'];if(!headers['sec-fetch-site'])headers['sec-fetch-site']='same-origin';
     const response=await rpc({method:entry.method,path:entry.path,headers,body:(request.postDataBuffer()||Buffer.alloc(0)).toString('base64')});entry.status=response.status;
+    if(url.pathname==='/auth/session'&&changeNavigationAccount&&entry.headers['x-photohouse-session-view']==='navigation'){
+      changeNavigationAccount=false;changeNextAccount='+12025550103';
+    }
     if(entry.method==='GET'&&url.pathname==='/auth/session'&&changeNextAccount){
       const account=changeNextAccount;changeNextAccount=null;const value=body(response);value.account_id=account;value.phone_login=account;
       const altered=jsonResponse(response,response.status,value);await route.fulfill({status:altered.status,headers:altered.headers,body:Buffer.from(altered.body,'base64')});return;
@@ -175,7 +178,13 @@ let browser,context,page;
   assert.equal(detailGets(deniedThread).length,0,'a denied capability refresh never reads the prior thread');
   console.log('PASS a fresh base capability denial returns to sign-in and clears private resume state');
 
-  await closeWorkspace();await page.reload();await page.locator('#grid .asset').first().waitFor();await openAssistantPanel();
+  const recovered=requests.length;
+  await page.locator('#phone').fill('+1 (202) 555-0102');
+  await page.locator('#password').fill('Synthetic family passphrase!');
+  await page.locator('#auth-submit').click();
+  await page.locator('#grid .asset').first().waitFor();
+  assert.equal(requests.slice(recovered).filter(row=>row.method==='POST'&&row.path==='/auth/login').length,0);
+  await openAssistantPanel();
   // A turn already in progress is never turned into a locale resume intent.
   await page.locator('#assistant-private-new').click();await page.waitForFunction(()=>!!document.getElementById('assistant-private-select')?.value);
   const pendingThread=await page.locator('#assistant-private-select').inputValue(),pending=gate();holdNextTurn=pending;
@@ -326,6 +335,39 @@ let browser,context,page;
   await turn('查找照片',0);
   assert.equal(threads().at(-1).status,200);
   console.log('PASS a saved question with unavailable results can be edited and sent explicitly in a fresh conversation');
+  // A temporary session outage can leave a valid HttpOnly cookie behind.
+  await page.route('**/auth/session',route=>route.fulfill({status:503,body:'{}'}),{times:1});
+  await page.reload();await page.locator('#auth').waitFor({state:'visible'});
+  const switchStart=requests.length,otherSession=page.locator('#auth-sign-out-session');
+  // A second tab may change the cookie after the initial matching probe.
+  changeNavigationAccount=true;
+  for(const mode of ['matching-probe','login','register']){
+    await page.locator(mode==='register'?'#register-tab':'#login-tab').click();
+    await page.locator('#phone').fill(mode==='login'?'+12025550103':'+12025550102');
+    if(mode==='register'){
+      await page.locator('#name').fill('New member');
+      await page.locator('#code').fill('00000000-00000000-00000000-00000000');
+    }
+    await page.locator('#password').fill('Synthetic family passphrase!');
+    const rechecked=page.waitForResponse(reply=>new URL(reply.url()).pathname==='/auth/session');
+    await page.locator('#auth-submit').click();
+    assert.equal((await rechecked).status(),200);
+    await page.waitForFunction(()=>!document.getElementById('auth-submit').disabled);
+    await otherSession.waitFor({state:'visible',timeout:3000});
+    assert.equal(await page.locator('#library').isVisible(),false);
+    assert.equal(await page.locator('#password').inputValue(),'');
+    assert.equal(await page.locator('#account-label').textContent(),'');
+  }
+  assert.deepEqual(requests.slice(switchStart).map(row=>row.path),Array(4).fill('/auth/session'));
+  await page.locator('.auth-card').screenshot({path:path.join(artifacts,'existing-session.png')});
+  await otherSession.click();
+  await otherSession.waitFor({state:'hidden'});
+  const logout=requests.slice(switchStart).filter(row=>row.method==='POST');
+  assert.deepEqual(logout.map(row=>row.path),['/auth/logout']);
+  assert.equal(logout[0].status,200);
+  assert.equal(await page.locator('#name').inputValue(),'New member');
+  assert.equal(await page.locator('#code').inputValue(),'00000000-00000000-00000000-00000000');
+  console.log('PASS sign-in recovery never opens another account or replaces registration, and only signs out on request');
   assert.deepEqual(pageErrors,[]);assert.deepEqual(blockedOrigins,[]);
   fs.writeFileSync(path.join(artifacts,'result.json'),JSON.stringify({requests:requests.length,pageErrors,blockedOrigins},null,2),{mode:0o600});
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(async()=>{

@@ -1139,6 +1139,7 @@ h1{font-family:inherit;font-weight:650;letter-spacing:-.045em;text-wrap:balance}
  .memory-themes{grid-template-columns:repeat(auto-fit,minmax(min(100%,max(8rem,(100% - 1.6rem)/3)),1fr))}
  .memory-theme{min-inline-size:0;overflow-wrap:anywhere;white-space:normal;padding:min(.85rem,4vw)}
 }
+#auth-sign-out-session{margin-block:12px 6px}
 .auth-card{background:var(--surface);border-radius:20px;box-shadow:0 16px 44px #263c2d08}
 button,a.quiet{min-block-size:44px;min-inline-size:44px;border-radius:10px;font-size:.875rem;line-height:1.4;padding:.6rem .95rem}
 button:disabled{opacity:.58}

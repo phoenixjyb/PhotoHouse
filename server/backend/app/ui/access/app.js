@@ -859,6 +859,8 @@
   }
   words.en.checkLibrarySession='Please sign in again to check your access to this library.';
   words.zh.checkLibrarySession='请重新登录，确认能否访问这个相册库。';
+  Object.assign(words.en,{existingSession:'This browser is already signed in. Sign out before switching accounts or joining with an invitation.',endBrowserSession:'Sign out of this browser'});
+  Object.assign(words.zh,{existingSession:'此浏览器已有账号登录。要切换账号或使用邀请码注册，请先退出。',endBrowserSession:'退出当前账号'});
   let statusKey = '';
   function status(key) {
     statusKey = key;
@@ -3960,7 +3962,34 @@
       }
     }
   }
+  let existingSessionCsrf=null;
+  function clearSessionChoice(){
+    existingSessionCsrf=null;
+    $('auth-sign-out-session').hidden=true;
+  }
+  function offerSessionSignOut(profile){
+    $('password').value='';
+    existingSessionCsrf=profile.csrf_token;
+    $('auth-sign-out-session').hidden=!existingSessionCsrf;
+    state.sessionCheckFailed=true;
+    status('existingSession');
+  }
+  async function endBrowserSession(){
+    if(state.busy||state.profile||!existingSessionCsrf||$('auth').hidden)return;
+    const epoch=invalidate(),button=$('auth-sign-out-session');
+    state.busy=true;button.disabled=true;
+    try {
+      await request('/auth/logout',{method:'POST',epoch,extraHeaders:{'X-CSRF-Token':existingSessionCsrf}});
+      if(stale(epoch))return;
+      clearSessionChoice();clearAssistantRecoveryPointer();writeAssistantStoryResume(null);
+      state.sessionCheckFailed=false;status('signedOut');channel?.postMessage('session-changed');
+      $('password').focus();
+    } catch(error){
+      if(error.name!=='AbortError'&&!stale(epoch))status('logoutFailed');
+    } finally {state.busy=false;button.disabled=false;}
+  }
   function showAuth() {
+    clearSessionChoice();
     clearAnniversaries();
     $('assistant-private-thread-query').value='';
     clearPeopleReview({hide:true});
@@ -5142,7 +5171,7 @@
     void finishAssistantRestore(gate,availableLibraries(state.profile),readAssistantRecoveryPointer(),
       assistantFocusRevision,window.scrollY);
   }
-  async function restore(load=true,localeIntent=null) {
+  async function restore(load=true,localeIntent=null,expectedPhone=null) {
     const ownsLocaleIntent=!!localeIntent&&localeAssistantResume===localeIntent&&localeIntent.sourceGeneration===state.generation;
     const ownsCurrentLocaleIntent=()=>ownsLocaleIntent&&localeAssistantResume===localeIntent;
     const epoch=invalidate({preserveLocaleResume:ownsLocaleIntent}),restoreGate={},restoreFocusRevision=assistantFocusRevision,restoreScrollY=window.scrollY;let readyGeneration=epoch,restored=false,assistantDeferred=false;
@@ -5161,6 +5190,11 @@
         pendingInviteCancel=response.headers.get('X-PhotoHouse-Pending-Invite-Cancel')==='1';
       }});
       if(stale(epoch))return;
+      // The cookie can change between the recovery probe and this request.
+      if(expectedPhone!==null&&profile.phone_login!==expectedPhone){
+        offerSessionSignOut(profile);return false;
+      }
+      clearSessionChoice();
       registrationInvite=null;
       state.sessionCheckFailed=false;
       const previousAccount=state.profile?.account_id;
@@ -5274,11 +5308,18 @@
       // Confirm that state before sending a password: the server deliberately rejects
       // login requests which already carry a session cookie.
       if(state.sessionCheckFailed){
-        try {await request('/auth/session',{epoch});$('password').value='';await restore();return;}
+        let session;
+        try {session=await request('/auth/session',{epoch});}
         catch(error){if(error.status!==401)throw error;state.sessionCheckFailed=false;}
+        if(stale(epoch))return;
+        clearSessionChoice();
+        if(session){
+          if(state.mode!=='login'||session.phone_login!==phone){offerSessionSignOut(session);return;}
+          $('password').value='';await restore(true,null,phone);return;
+        }
       }
       await request('/auth/'+state.mode,{method:'POST',body,epoch});
-      if(!stale(epoch)) {$('password').value='';$('code').value='';$('name').value='';await restore();}
+      if(!stale(epoch)) {$('password').value='';$('code').value='';$('name').value='';await restore(true,null,phone);}
     } catch(error) {if(error.name!=='AbortError'&&!stale(epoch))status(errorStatus(error));}
     finally {state.busy=false;$('auth-submit').disabled=false;translate();}
   }
@@ -6837,6 +6878,7 @@
     history.replaceState(null,'',link.hash);target.scrollIntoView({block:'start'});focusTarget.focus({preventScroll:true});scheduleMemoryNavigation();
   });
   scheduleMemoryNavigation();
+  $('auth-sign-out-session').addEventListener('click',endBrowserSession);
   $('logout').addEventListener('click',()=>{void signOut();});
   $('refresh').addEventListener('click',()=>{if(!state.locked&&abandonStory()){state.page=1;discoveryState.page=1;void restore();}});
   $('photo-stack-toggle').addEventListener('click',()=>{
