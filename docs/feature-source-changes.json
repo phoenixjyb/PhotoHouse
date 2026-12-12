@@ -41882,6 +41882,61 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Capture the requested locale before repaint and verify the actual preference payload and reply using a prompt in the opposite language."
+    },
+    {
+      "feature": "jude-summary-length-dec13",
+      "source_commit": "6791b195527b5aa2d4f8b5f6736a44baa78e745b",
+      "base_commit": "911650c9874d67b7465fdae502ea04b5b437fa0e",
+      "files": [
+        {
+          "path": "server/backend/app/access/assistant.py",
+          "before_sha256": "1c58eed26cef5ee7548b06a6912259ad020b09501c7980030b56353b38cc5f6b",
+          "sha256": "0ca42623e87e224aab479d0509e9b701708f7af9087061d5db04bd87ae7e371a"
+        },
+        {
+          "path": "server/backend/app/access/assistant_agent_tools.py",
+          "before_sha256": "57416ced91794eac68216ef33fb774fc4b5f5604ec8b4bae80c8392fbfacb67d",
+          "sha256": "0ec2f61efb338dad819d7dce2aef2a77baa4cb6425695a9d16d86ecd23e67076"
+        },
+        {
+          "path": "server/backend/app/access/assistant_workspace_transport.py",
+          "before_sha256": "6b47cfbfbb081d6d50261a597b8642ae86aba1d95eba3b753c1c3ee6f054b92a",
+          "sha256": "27fe06f359973aae6b92df08d897eaf3547ac79ef82ce94e6f2581b617241253"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "e19cc8c76a375fcffacdf1b3784bfcb3e12e4b20b11b7d0aab82752283596985",
+          "sha256": "7916ed9927bec750ccbfb5ea240d0c763f76a53e7f5c40dabda698d9a515cafe"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "e8b4d960fc4befc19b9b28ea6ffea165aa5b376dcdf7cf65c4bdf097b6dcbdf0",
+          "sha256": "292c07f7553f822d47bcb232d1bbe97fa01255ca8546f8421d050f4016152fef"
+        },
+        {
+          "path": "server/tests/security/test_assistant_agent_workspace.py",
+          "before_sha256": "f1b758ccc6e7b931e3b47832418550137efd3b00caf5c75eae6e2b3208cd02a6",
+          "sha256": "16773c7b0446a63db79eb36516757bf3044948650b90d94d23a5a1621617c261"
+        },
+        {
+          "path": "server/tests/security/test_assistant_result_overview.py",
+          "before_sha256": "16624ee74a295808392b49618cbc412fb052c8e47f59eefce4cd9596885b37cd",
+          "sha256": "ff65aaf69a9a8d9121a4072f5e3b44d9211c04b104afef9e181538cf52f87581"
+        },
+        {
+          "path": "server/tests/security/test_assistant_workspace_browser.cjs",
+          "before_sha256": "2bbf946627551f4c56262819f2b0aba230e91eb7bd8053653c49218bcfed7a77",
+          "sha256": "ba96eebd30df818980ce700a78e10cfb21edb18e74810421f17bdc428b2cd622"
+        },
+        {
+          "path": "server/tests/security/test_assistant_workspace_reply_speech.py",
+          "before_sha256": "a5f88c3156cba3a5379c6ba8875b5f8bb28ed4ee37c3fa6570b1161b35b2554f",
+          "sha256": "28571cf41700030227eba155ebd690c8c27c3327d044be4f40c61735a9225962"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Group adjacent results with the same kind and recorded date in private Search. Apply the existing account preference to the saved summary and exact reply speech while preserving explicit detail requests and people coverage notices."
     }
   ]
 }
