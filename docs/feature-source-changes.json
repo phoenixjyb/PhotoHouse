@@ -41428,6 +41428,36 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Reveal the current protected thumbnail set from inline voice or text, keeping the existing page and session. Keep the numbered open action readable when a thumbnail is unavailable. Cover both languages, keyboard use, legacy and private replies and page two."
+    },
+    {
+      "feature": "jude-voice-read-result-pages",
+      "source_commit": "ef928cf7f9cc31a32e0fce1fc238146839f720ab",
+      "base_commit": "05f8d45ee690f6acbc89d4c214536877592be86a",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "9a2031033a300a30f1bcc59e47bf6302272f2347c7172bf369dbb378590c69b5",
+          "sha256": "5ee2627f562ea69e256691d9fd5a1d27f3a2f1614dfcfb1d785cddf70cf91035"
+        },
+        {
+          "path": "server/backend/app/ui/access/voice-session-control.js",
+          "before_sha256": "9d0ddc7c2ce8fc9128a9e22d1995fd35751ab0e696f212fbead669408cfc0164",
+          "sha256": "beca5e16ec476f610e3e6e837955c5bfd8ffade92617a0b3a3d039140ce72549"
+        },
+        {
+          "path": "server/tests/security/test_assistant_voice_session_browser.cjs",
+          "before_sha256": "6c5d63a6022b26771847bd9c2b70af241877f071280615a62916cb0c2a407944",
+          "sha256": "4b73c38caa99ee643df39aec44a3958b7eab8df654193193017ff5b0036bd677"
+        },
+        {
+          "path": "server/tests/ui/voice-session-control.test.mjs",
+          "before_sha256": "01272eec69e6987f5495152760cfb1723af501783dc36839e4a4181a6b1b2c8d",
+          "sha256": "035b8cf6e7bd13416da0ceb923de2f0069e04e483154a7e941f5d861a9915c38"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "English and Chinese spoken paging uses the protected result reader and verifies the current thread, revision, page and session before listening again. Keep page edges, pending reads, Pause and ordinary search separate. Generated browser coverage spans three pages."
     }
   ]
 }
