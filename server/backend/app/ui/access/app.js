@@ -39,6 +39,7 @@
   }
   let assistantRestoreGate=null,assistantNeedsRestore=false,assistantPendingFocus=null;
   let localeAssistantResume=null,localeAssistantResumeOwner=null,assistantTextEditRevision=0;
+  let suspendedQuestion=null,questionTimer=null;
   let assistantStoryLegacy=null,assistantStoryHandoff=null,assistantStoryTarget=null,assistantStorySerial=0,assistantStoryNotice='';
   const assistantAsrErrorStatuses=Object.freeze({speech_no_input:422,speech_busy:503,speech_timeout:504,speech_invalid_response:502,speech_unavailable:503});
   const assistantState={context:null,binding:null,busy:false,items:[],turnTrail:[],turnTrailSerial:0,turnTrailHasNewer:false,voicePendingText:null,voicePendingStatusKey:'assistantVoiceWorking',controller:null,transcriptionController:null,transcriptionAttempt:null,speechController:null,speechPlaybackReceipt:null,manualPlayback:null,voicePlayback:null,activePlayback:null,memoryOpeningPlayback:null,memorySegmentPlayback:null,voiceReading:null,speech:false,transcribe:false,capture:null,captureAttempt:null,captureStarting:false,releaseRequested:false,cancelRequested:false,pressPointerId:null,ignoreMicClick:false,transcribing:false,transcriptRequestId:null,pendingTranscriptRequestId:null,transcriptReviewBinding:null,transcriptReviewPending:false,transcriptLanguage:null,turnRequestId:null,turnReceipt:null,receipt:null,pendingTurn:null,turnAttempt:null,voiceSession:{generation:0,phase:'idle',binding:null,reason:null,resultPage:null}};
@@ -78,6 +79,12 @@
   Object.assign(words.en,{assistantPrivateSubmitted:'Submitted request',assistantPrivateCheckRequest:'Check request status',assistantPrivateReceived:'The server received this request. Check whether it has finished.',assistantPrivateAbandonReopened:'The server may still complete this request. You can find it in the original conversation.'});
   words.zh.assistantPrivateContinueLatest='继续上次对话';
   words.en.assistantPrivateContinueLatest='Continue last conversation';
+  words.zh.assistantContinueDraft='继续编辑草稿';
+  words.en.assistantContinueDraft='Continue draft';
+  words.zh.assistantDraftTitle='上次的问题还没发出';
+  words.en.assistantDraftTitle='You have an unsent question';
+  words.zh.assistantDraftHint='草稿仅在此标签页暂存 15 分钟。打开原对话后，你可以继续编辑。';
+  words.en.assistantDraftHint='This tab keeps your draft for up to 15 minutes. Reopen the conversation to keep editing.';
   Object.assign(words.en,{libraryTools:'Explore this library'});
   Object.assign(words.zh,{libraryTools:'浏览相册库'});
   Object.assign(words.en,{assistantTitle:'Jude · PhotoHouse Assistant',assistantHelp:'Search this library only. Add details to refine; matching photos are shown before you open one. After a search, ask “describe these results” for a brief overview. To request a specific item, say “open asset ID 123”. Recognized text, submitted commands, and processing status are kept for 30 days. Recordings are transient. This is separate from saved family notes.',assistantPrompt:'What would you like to find?',assistantSend:'Find',assistantClear:'Clear',assistantCancel:'Cancel request',assistantCancelled:'Request canceled.',assistantWorking:'Looking in this library…',assistantError:'The assistant could not complete that request. Try again.',assistantDenied:'Your access could not be confirmed. Sign in again or contact the library owner.',assistantConflict:'The library changed. Clear this search and try again.',assistantLimited:'Too many requests. Please wait and try again.',assistantUnavailable:'The assistant is temporarily unavailable. Please try again later.',assistantInvalid:'The reply could not be safely displayed. Please try again.',assistantNoResults:'No matching photos were found.',assistantOpen:'Open photo',assistantUnsupported:'This request is not supported yet.'});
@@ -834,9 +841,13 @@
   function suspendDraft(){
     if(storyState.dirty&&state.profile&&storyState.asset)storyState.suspended={account:state.profile.account_id,library:state.library,asset:storyState.asset,editing:storyState.editing,pending:storyState.pending,locked:$('story-text').disabled,content:Object.fromEntries(['title','byline','text','language'].map(key=>[key,$('story-'+key).value]))};
   }
-  async function restoreWithDraft(){
+  async function restoreWithDraft(question=null){
     const restored=await restore();
     if(!restored||document.hidden)return;
+    if(question&&question.account===String(state.profile?.account_id)&&question.library===state.library&&
+       !state.locked&&question.editRevision===assistantTextEditRevision&&!$('assistant-text').value){
+      holdQuestion(question);
+    }
     const draft=storyState.suspended;storyState.suspended=null;
     if(draft&&draft.account===state.profile?.account_id&&draft.library===state.library){
       const role=state.profile.memberships.find(member=>member.library_id===draft.library&&member.available)?.role;
@@ -953,6 +964,7 @@
     const dialog=$('upload-review-dialog');if(dialog.open)dialog.close();$('upload-review-preview').replaceChildren();$('upload-review-copy').textContent='';$('upload-review-status').textContent='';$('upload-review-approve').textContent=t('approveUpload');
   }
   function invalidate({cancelMemoryJobs=true,preserveLocaleResume=false,preserveStoryResume=false}={}) {
+    takeQuestion();
     const storyResume=preserveStoryResume&&!state.locked?readAssistantStoryResume():null;
     if(!preserveLocaleResume){if(localeAssistantResume)discardLocaleAssistantResume(localeAssistantResume,{clearDraft:true});else localeAssistantResumeOwner=null;}
     clearAssistantStorySelection();
@@ -3161,6 +3173,7 @@
     if(select.value!==selected)select.value=selected;
   }
   function renderPrivateAssistant(snapshot){
+    if(suspendedQuestion&&(snapshot?.locked||snapshot?.activeThread||snapshot?.pendingCreation))takeQuestion();
     if(!snapshot?.currentResult&&!snapshot?.scenePageResult){
       const results=$('assistant-results');
       if(results?.__assistantRenderedTurn&&results.__assistantRenderedOwner==='private'){
@@ -3262,6 +3275,7 @@
     const latest=$('assistant-private-continue-latest');
     latest.hidden=!available||state.locked||snapshot.locked||Boolean(selected)||snapshot.filteringThreads||snapshot.threadPage>1||!snapshot.threads.length||Boolean(assistantStoryTarget);
     latest.disabled=blocked||assistantState.busy;
+    labelContinueQuestion(!latest.hidden&&!!listedQuestionThread(snapshot));
     const reopened=available&&!state.locked&&!snapshot.locked&&snapshot.pendingTurn?.mode==='reopened';
     const recover=$('assistant-private-recover');
     recover.hidden=!snapshot.pendingTurn;
@@ -3522,6 +3536,7 @@
   async function readPrivateAssistant(id,options={}){
     if(!id)return;
     await privateAssistantAction(async()=>{
+      const question=takeQuestion();
       clearAssistantStorySelection({preservePrivate:options.preserveStorySelection===true});
       stopAssistantSpeech();assistantState.context=null;assistantState.items=[];$('assistant-results').replaceChildren();$('assistant-reply').textContent='';clearAssistantSearchSummary();
       const detail=await privateAssistant.read(id,options);
@@ -3530,6 +3545,15 @@
       assistantState.turnTrail=privateAssistantTrail(detail);
       renderAssistantTrail();$('assistant-results').replaceChildren();$('assistant-reply').textContent='';clearAssistantSearchSummary();
       $('assistant-private-older').hidden=!detail.has_older_exchanges||privateAssistant.state().capabilities?.history_paging===true;
+      const current=privateAssistant.state();
+      if(question&&question.generation===state.generation&&!document.hidden&&!state.locked&&
+         question.account===current.account&&question.library===current.library&&
+         question.threadId===id&&id===current.activeThread?.thread_id&&question.revision===detail.thread.revision&&
+         question.revision===current.revision&&questionFresh(question)&&!current.locked&&
+         !current.pendingTurn&&!current.pendingCreation&&current.capabilities?.server_owned_turns===true&&
+         assistantTextEditRevision===question.editRevision&&!$('assistant-text').value&&!current.draft){
+        privateAssistant.setDraft(question.draft);
+      }
       $('assistant-text').value=privateAssistant.state().draft;
       if(detail.current_result)showPrivateAssistantResult({status:'completed',result:detail.current_result,recovered:true},'',{historical:true});
     });
@@ -6710,7 +6734,8 @@
   $('assistant-private-new').addEventListener('click',()=>void newPrivateConversation());
   $('assistant-private-continue-latest').addEventListener('click',async event=>{
     const action=event.currentTarget;
-    const snapshot=privateAssistant?.state(),latest=snapshot?.threads[0];
+    const snapshot=privateAssistant?.state();
+    const latest=action.dataset.i18n==='assistantContinueDraft'?listedQuestionThread(snapshot):snapshot?.threads[0];
     if(action.hidden||action.disabled||!latest||snapshot.activeThread||snapshot.filteringThreads||state.locked||assistantStoryTarget)return;
     const epoch=state.generation,restoreFocus=document.activeElement===action;
     await readPrivateAssistant(latest.thread_id);
@@ -6821,8 +6846,8 @@
   $('assistant-pending-ack').addEventListener('click',()=>acknowledgeAssistantPending(false));
   $('assistant-pending-restore').addEventListener('click',()=>acknowledgeAssistantPending(true));
   $('assistant-agent-send')?.addEventListener('click',()=>{if($('assistant-agent-send').disabled)return;void submitAssistant(null,null,null,true);});
-  $('assistant-text').addEventListener('input',()=>{assistantTextEditRevision++;if(privateAssistant?.state().capabilities?.available&&privateAssistant.state().capabilities?.threads){try{privateAssistant.setDraft($('assistant-text').value);}catch{}}syncAssistantControls();});
-  $('assistant-clear').addEventListener('click',()=>{if(state.locked)return;if(privateAssistant?.state().capabilities?.available&&privateAssistant.state().capabilities?.threads){if(privateAssistant.state().pendingTurn||privateAssistant.state().pendingCreation){$('assistant-private-status').textContent=t('assistantPrivateUnknown');return;}void newPrivateConversation();return;}if(assistantState.receipt?.recovered&&!assistantState.receipt.recoveryCleared){acknowledgeAssistantRecovery();return;}if(assistantState.pendingTurn){$('assistant-text').value='';syncAssistantControls();return;}clearAssistantRecoveryPointer();resetAssistant();});
+  $('assistant-text').addEventListener('input',()=>{takeQuestion();assistantTextEditRevision++;if(privateAssistant?.state().capabilities?.available&&privateAssistant.state().capabilities?.threads){try{privateAssistant.setDraft($('assistant-text').value);}catch{}}syncAssistantControls();});
+  $('assistant-clear').addEventListener('click',()=>{if(state.locked)return;takeQuestion();if(privateAssistant?.state().capabilities?.available&&privateAssistant.state().capabilities?.threads){if(privateAssistant.state().pendingTurn||privateAssistant.state().pendingCreation){$('assistant-private-status').textContent=t('assistantPrivateUnknown');return;}void newPrivateConversation();return;}if(assistantState.receipt?.recovered&&!assistantState.receipt.recoveryCleared){acknowledgeAssistantRecovery();return;}if(assistantState.pendingTurn){$('assistant-text').value='';syncAssistantControls();return;}clearAssistantRecoveryPointer();resetAssistant();});
   Object.assign(words.zh,{assistantCancel:'停止等待',assistantPrivateDiscardReply:'丢弃待处理回复',assistantPrivateDiscarded:'已丢弃回复。此前的对话已保留。',assistantPrivateAlreadyFinished:'请求已结束。请查看处理结果。'});
   Object.assign(words.en,{assistantCancel:'Stop waiting',assistantPrivateDiscardReply:'Discard pending reply',assistantPrivateDiscarded:'Reply discarded. Your earlier conversation is still available.',assistantPrivateAlreadyFinished:'This request has finished. Check its result.'});
   $('assistant-cancel').addEventListener('click',()=>{if(!assistantState.busy)return;if(assistantState.pendingTurn){assistantState.pendingTurn.receipt.cancelled=true;renderAssistantPending();}$('assistant-status').textContent=t('assistantPendingCancelled');assistantState.controller?.abort();});
@@ -6869,8 +6894,7 @@
   $('cancel-invite').addEventListener('click',()=>{void cancelInvite();});
   $('cancel-invite-phone')?.addEventListener('click',()=>{void cancelInvite(true);});
   $('accept-form').addEventListener('submit',event=>{void accept(event);});
-  $('language').addEventListener('click',()=>{
-    if(!abandonStory())return;
+  function idlePrivateQuestion(){
     const privateSnapshot=privateAssistant?.state(),account=state.profile?.account_id,library=state.library;
     const idlePrivate=!!privateSnapshot?.activeThread&&!!account&&!!library&&
       assistantState.binding?.account===String(account)&&assistantState.binding?.library===String(library)&&assistantState.binding?.generation===state.generation&&
@@ -6884,8 +6908,50 @@
       !assistantState.activePlayback&&!assistantState.manualPlayback&&!assistantState.voicePlayback&&!assistantState.speechPlaybackReceipt&&
       !assistantState.speechController&&!assistantState.voiceReading&&!assistantState.memoryOpeningPlayback&&!assistantState.memorySegmentPlayback&&
       !assistantRecoveryPending()&&!assistantStoryTarget&&!assistantStoryHandoff;
-    const intent=idlePrivate?Object.freeze({account:String(account),library:String(library),sourceGeneration:state.generation,
+    return idlePrivate?Object.freeze({account:String(account),library:String(library),sourceGeneration:state.generation,revision:privateSnapshot.revision,
       threadId:privateSnapshot.activeThread.thread_id,draft:String($('assistant-text').value||''),editRevision:assistantTextEditRevision,targetGeneration:null}):null;
+  }
+  // Only unsent text stays in this tab while checking a date in another app.
+  // No storage, automatic thread read, microphone restart or submission.
+  const questionLifetime=15*60*1000;
+  function questionFresh(question){
+    const elapsed=Date.now()-question.hiddenAt;
+    return elapsed>=0&&elapsed<questionLifetime;
+  }
+  function listedQuestionThread(snapshot){
+    const question=suspendedQuestion;
+    if(!question||!questionFresh(question)||question.generation!==state.generation||
+       snapshot?.account!==question.account||snapshot?.library!==question.library||
+       snapshot.capabilities?.server_owned_turns!==true||question.editRevision!==assistantTextEditRevision)return null;
+    return snapshot.threads.find(thread=>thread.thread_id===question.threadId&&thread.revision===question.revision);
+  }
+  function labelContinueQuestion(draft){
+    const button=$('assistant-private-continue-latest');
+    const key=draft?'assistantContinueDraft':'assistantPrivateContinueLatest';
+    if(button.dataset.i18n===key)return;
+    const welcome=$('assistant-private-welcome');
+    for(const [element,label] of [[button,key],
+      [welcome.querySelector('h3'),draft?'assistantDraftTitle':'assistantConversationWelcomeTitle'],
+      [welcome.querySelector('p'),draft?'assistantDraftHint':'assistantConversationWelcomeText']]){
+      element.dataset.i18n=label;element.textContent=t(label);
+    }
+  }
+  function takeQuestion(){
+    const question=suspendedQuestion;
+    if(!question)return null;
+    suspendedQuestion=null;clearTimeout(questionTimer);questionTimer=null;
+    labelContinueQuestion(false);
+    return questionFresh(question)?question:null;
+  }
+  function holdQuestion(question){
+    takeQuestion();
+    if(!questionFresh(question))return;
+    suspendedQuestion={...question,generation:state.generation};
+    questionTimer=setTimeout(takeQuestion,questionLifetime-(Date.now()-question.hiddenAt));
+  }
+  $('language').addEventListener('click',()=>{
+    if(!abandonStory())return;
+    const intent=idlePrivateQuestion();
     if(localeAssistantResume)discardLocaleAssistantResume(localeAssistantResume,{clearDraft:true});
     localeAssistantResume=intent;localeAssistantResumeOwner=intent;
     closeAssistantWorkspace({restoreFocus:false,restoreScroll:false});
@@ -6903,9 +6969,16 @@
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden){
       suspendDraft();
+      const question=idlePrivateQuestion();
+      const keep=!!question?.draft.trim()&&question.draft===privateAssistant.state().draft;
       // Hide protected material without cancelling an already-submitted reply.
       invalidate({cancelMemoryJobs:false,preserveStoryResume:true});
-    }else if(!state.busy&&!state.locked)void restoreWithDraft();
+      if(question)clearPrivateView();
+      if(keep){
+        $('assistant-text').value='';
+        holdQuestion({...question,hiddenAt:Date.now()});
+      }
+    }else if(!state.busy&&!state.locked)void restoreWithDraft(takeQuestion());
   });
   setMode('login');status('checking');void restore();
 })();
