@@ -41153,6 +41153,51 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Preserve capture dates on explicit media follow-ups. Let foreground voice users skip a reply and continue under the same conversation consent. Defer group provenance lookups to scoped saved group members and avoid sorting structured search matches twice. Keep membership, source checks and the existing response contracts."
+    },
+    {
+      "feature": "jude-thumbnail-navigation-and-bounded-search-scan",
+      "source_commit": "c987d96ce0ec3bf8cdb36e04f484a844f499cb36",
+      "imported_source_commit": "5db4a633ae8a5a7de0161ec9d789c00a7c13c598",
+      "files": [
+        {
+          "path": "server/backend/app/access/assistant_query_plan.py",
+          "before_sha256": "4d85a050fa5df3089bd9c6a51d2bbeaafc4213b483f0699898c8f90120df6589",
+          "sha256": "79324ce8ce720c15babb55d24bc25e296fa801ce4e1c4c828dcdf8982c093d09"
+        },
+        {
+          "path": "server/backend/app/access/discovery.py",
+          "before_sha256": "a9ed13c932eb49746c2f35e7223b9e767b62eab2ff6cbf0c106ff75f636e2fbd",
+          "sha256": "db58e9751564052c420d752893709ea6010f9cb8f54e63e0eac50c73e43c4080"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "1047bea4b8ed4801794aa6b548cceea19d9d12d75af471d5ab470699f1a3a196",
+          "sha256": "2e36bf4d27893ffd02b18fec26adac3ac08285770b10adeee0b0c5008ee34fb9"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "f28c7499dd3ff896227457e400a183a9de0f7cc7543c2a06929b7eba4d2d42a4",
+          "sha256": "5b47887d2099ff4294d893edd768be4ae3135e1b95d7bec33bcb014da62efe71"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_search.py",
+          "before_sha256": "da725cbd8a8fae175c4b736ee34257beb8315c799887e1101f9e4f48cb309ad0",
+          "sha256": "1574aa6ca2b808fcde8ab2d97ba4b04f6ac315efd9cd5516f937657bf622412b"
+        },
+        {
+          "path": "server/tests/security/test_assistant_query_plan.py",
+          "before_sha256": "81a82e56c49e33b9ade9ec44928c74cef0125aae2fd6cf3275e32dcefb68685b",
+          "sha256": "86620c398643dea5d47b59b060f725bac8a5172ef489000cfcafb63af81dd0ce"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "9ccffae6ddb5bacc954326bf0bb0abb36367debfbed61768295d2e4eef9590d8",
+          "sha256": "4b6d01143294cab2affd6a0ae510a251c253ad3df87737f3081c47fb815291dd"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Make thumbnail arrows follow real overflow and scroll position. Accept short explicit bilingual media follow-ups. Reuse the ascending catalog order and check each bounded row before serialization while preserving source authorization, budget and result behavior."
     }
   ]
 }
