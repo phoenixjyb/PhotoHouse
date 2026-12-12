@@ -125,6 +125,10 @@ class WorkspaceStoreUnavailable(Exception):
     """The private store is absent, malformed, or cannot be safely opened."""
 
 
+class WorkspaceThreadFull(WorkspaceStoreUnavailable):
+    """An owned thread refused a new request before any lease was created."""
+
+
 class WorkspaceStoreConflict(Exception):
     """A revision or idempotency key conflicts with committed state."""
 
@@ -1080,10 +1084,15 @@ class AssistantWorkspaceStore:
                 pending = self._reconcile_lease(db, pending, now)
                 if pending['status'] == 'pending':
                     raise WorkspaceStoreConflict()
-            if (db.execute('SELECT count(*) FROM turn_requests').fetchone()[0] >= MAX_REQUESTS or
-                    db.execute('SELECT count(*) FROM turn_requests WHERE thread_id=?',
-                               (thread_id,)).fetchone()[0] >= MAX_REQUESTS_PER_THREAD):
+            if db.execute('SELECT count(*) FROM turn_requests').fetchone()[0] >= MAX_REQUESTS:
                 raise WorkspaceStoreUnavailable()
+            # Fail only this conversation, after checking ownership, revision
+            # and replay. Older exchanges may predate the turn request table.
+            if (db.execute('SELECT count(*) FROM turn_requests WHERE thread_id=?',
+                           (thread_id,)).fetchone()[0] >= MAX_REQUESTS_PER_THREAD or
+                    db.execute('SELECT count(*) FROM exchanges WHERE thread_id=?',
+                               (thread_id,)).fetchone()[0] >= MAX_EXCHANGES_PER_THREAD):
+                raise WorkspaceThreadFull()
             lease_id = str(uuid.uuid4())
             db.execute('''INSERT INTO turn_requests(request_id,thread_id,account_id,library_id,
                 status,created_at,expires_at,expected_revision,input_text,lease_id,

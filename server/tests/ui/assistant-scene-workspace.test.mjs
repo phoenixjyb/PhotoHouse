@@ -131,6 +131,16 @@ test('scene POST sends only exact opt-in and bound revision, preserves main draf
  assert.equal(f.c.state().draft,'unsent ordinary conditions');assert.equal(f.c.state().sceneDraft,'');assert.equal(f.c.state().speechReady,false);await assert.rejects(f.c.speakReply());
  f.c.close();
 });
+test('a definite full-thread refusal keeps the scene draft and leaves no uncertain turn',async()=>{
+ const f=setup({turn:()=>{throw error(429,'assistant_thread_full');}});
+ await ready(f);
+ f.c.setSceneDraft(query);
+ await assert.rejects(f.c.sendScene(),e=>e.code==='assistant_thread_full');
+ assert.equal(f.c.state().pendingTurn,null);
+ assert.equal(f.c.state().sceneDraft,query);
+ assert.equal(f.c.state().currentResult.kind,'results');
+ f.c.close();
+});
 test('lost scene POST recovers GET-only with original v4 after capability loss and preserves input edit',async()=>{
  const f=setup({turn:()=>{throw error(503);}});await ready(f);f.c.setSceneDraft(query);await assert.rejects(f.c.sendScene());
  assert.equal(f.c.state().pendingTurn.search_version,4);assert.equal(f.c.state().currentResult,null);assert.equal(f.c.state().sceneReady,false);assert.equal(f.c.state().sceneRewordRequired,false);

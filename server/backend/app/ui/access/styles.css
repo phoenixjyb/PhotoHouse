@@ -1275,6 +1275,8 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain}
 .assistant-workspace-footer #assistant-send{min-inline-size:5rem;background:#265c43;border-color:#265c43;color:#fff}
 .assistant-workspace-footer #assistant-send:hover{background:#1e4935}
 .assistant-workspace-footer #assistant-clear{border-color:transparent;color:var(--jude-muted)}
+#assistant-form[data-thread-full] #assistant-send-shortcut{color:#864317;font-weight:550}
+#assistant-form[data-thread-full] #assistant-clear{background:#265c43;color:#fff}
 .assistant-workspace-footer .assistant-voice{padding:0;gap:.5rem}
 .assistant-workspace-footer .assistant-voice>button{min-block-size:44px;padding:.4rem .6rem;border-color:transparent;font-size:.8125rem}
 @container assistant-shell (inline-size < 38rem){

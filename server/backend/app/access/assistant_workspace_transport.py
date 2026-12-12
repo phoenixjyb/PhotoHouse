@@ -27,7 +27,8 @@ from .assistant_memory_followup import (AssistantMemoryFollowupTool,
 from .assistant_memory_discovery import AssistantMemoryDiscovery
 
 from .assistant_workspace_store import (AssistantWorkspaceStore, MAX_THREAD_LABEL_QUERY_BYTES, MAX_THREAD_TIMESTAMP,
-    WorkspaceStoreConflict, WorkspaceStoreMissing, WorkspaceStoreUnavailable, _text as _workspace_text)
+    WorkspaceStoreConflict, WorkspaceStoreMissing, WorkspaceStoreUnavailable, WorkspaceThreadFull,
+    _text as _workspace_text)
 from .assistant_speech import (AssistantSpeechUnavailable, LocalAssistantTts,
                                valid_reply_wav)
 from .assistant_reading_segments import saved_reading_segments, MAX_SEGMENTS
@@ -90,6 +91,8 @@ class WorkspaceRoute(APIRoute):
                 response = _failure(409, 'revision_conflict', 'Refresh workspace state')
             except WorkspaceStoreMissing:
                 response = _failure(404, 'workspace_unavailable', 'Workspace item unavailable')
+            except WorkspaceThreadFull:
+                response = _failure(429, 'assistant_thread_full', 'Start a new conversation')
             except WorkspaceStoreUnavailable:
                 response = _failure(503, 'workspace_unavailable', 'Workspace unavailable')
             except (assistant_engine.AssistantChanged, discovery_engine.DiscoveryChanged):
@@ -1238,7 +1241,7 @@ async def _agent_turn(operation, *, store, access, engine, token, journal, journ
             elif reservation is not None:
                 try:
                     row = await operation.reconcile(reservation)
-                except (WorkspaceStoreConflict, WorkspaceStoreMissing):
+                except (WorkspaceStoreConflict, WorkspaceStoreMissing, WorkspaceThreadFull):
                     # Definitive admission failures created no owned lease or
                     # model work. They do not poison the optional lane.
                     row = None

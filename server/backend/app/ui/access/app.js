@@ -55,6 +55,8 @@
   Object.assign(words.zh,{photoStackHelp:'这是本页照片的建议分组；原照片都会保留。',photoStackLibraryHelp:'全相册分组。此显示方式只保存在你的个人设置中。',photoStackPrivate:'只保存我的显示方式',photoStackReset:'重置已保存的显示方式',photoStackSaving:'正在保存显示方式…',photoStackSaved:'已保存你的显示方式。',photoStackConflict:'已保存的显示方式发生变化，相册已刷新。',photoStackUnavailable:'暂时无法提供分组建议，已显示全部照片。',photoStackFallback:'此服务器暂不支持分组建议，已显示全部照片。',photoStackShowAll:'显示全部照片',photoStackStack:'堆叠相似照片',photoStackCount:'{count} 张照片',photoStackNearCapture:'拍摄时间接近 · 画面相似',photoStackSameUpload:'同批上传 · 画面相似',photoStackExpand:'展开照片',photoStackCollapse:'收起照片',photoStackChooseCover:'设为封面',photoStackShowSeparately:'单独显示'});
   Object.assign(words.en,{assistantTrailTitle:'Conversation',assistantTrailYou:'You',assistantTrailAssistant:'Jude',assistantTrailLatest:'Jump to latest'});
   Object.assign(words.zh,{assistantTrailTitle:'对话',assistantTrailYou:'你',assistantTrailAssistant:'小贾',assistantTrailLatest:'跳到最新'});
+  Object.assign(words.en,{assistantThreadFull:'This conversation is full. Choose “New conversation” and include the search filters you want to keep.'});
+  Object.assign(words.zh,{assistantThreadFull:'这段对话已满。请选择“新对话”，重新说明要保留的查找条件。'});
   Object.assign(words.zh,{assistantPrivateTitle:'我的私密对话',assistantPrivateHelp:'只对你可见，保留 30 天。录音不保存在对话中。',assistantPrivateCurrentLabel:'当前对话',assistantPrivateNoCurrent:'尚未选择对话',assistantPrivateContinue:'可以继续补充条件',assistantPrivateManage:'管理对话',assistantPrivateReturn:'返回对话',assistantPrivateExchangeCount:'{count} 条交流',assistantPrivateNew:'新对话',assistantPrivateStart:'开始新对话',assistantConversationWelcomeTitle:'和小贾开始对话',assistantConversationWelcomeText:'开始一个私密对话，然后输入问题或开启语音。语音只在本页前台运行；暂停或结束后麦克风关闭。',assistantPrivateChoose:'继续之前的对话',assistantPrivatePreferences:'我的助手偏好',assistantPrivateLocale:'回复语言',assistantPrivateAuto:'跟随请求语言',assistantPrivateDelete:'删除这段对话',assistantPrivateDeleteConfirm:'确认删除对话',assistantPrivateRecover:'恢复已发送的请求',assistantPrivateReconcile:'确认新对话是否已创建',assistantPrivateOlder:'显示最近的完整消息。',assistantPrivateLoadOlder:'查看更早消息',assistantPrivateReloadHistory:'对话已有更新，重新加载记录',assistantPrivateSearchOffline:'检索暂不可用，仍可查看已保存的对话。',assistantPrivateSelect:'选择对话',assistantPrivateReady:'对话已保存，可以继续补充条件。',assistantPrivateUnknown:'回复尚未确认。请查询已发送的请求，不会自动重发。',assistantPrivateContextChanged:'检索条件已变化，旧结果已隐藏。请先查看已发送的请求，或放弃该请求后再开始新查找。',assistantPrivateEmpty:'新对话已准备好，说说你想找什么。',assistantPrivateFailed:'暂时无法完成操作。输入仍保留，请先确认之前的请求。'});
   Object.assign(words.en,{assistantPrivateTitle:'My private conversations',assistantPrivateHelp:'Visible only to you, kept for 30 days. Recordings are not saved in conversations.',assistantPrivateCurrentLabel:'Current conversation',assistantPrivateNoCurrent:'No conversation selected',assistantPrivateContinue:'Ready to add details',assistantPrivateManage:'Manage conversations',assistantPrivateReturn:'Return to conversation',assistantPrivateExchangeCount:'{count} exchanges',assistantPrivateNew:'New conversation',assistantPrivateStart:'Start a conversation',assistantConversationWelcomeTitle:'Talk with Jude',assistantConversationWelcomeText:'Start a private conversation, then type a request or start voice. Voice runs only in this foreground page; Pause or End turns the microphone off.',assistantPrivateChoose:'Continue a conversation',assistantPrivatePreferences:'My assistant preferences',assistantPrivateLocale:'Reply language',assistantPrivateAuto:'Follow request language',assistantPrivateDelete:'Delete this conversation',assistantPrivateDeleteConfirm:'Confirm deletion',assistantPrivateRecover:'Recover the sent request',assistantPrivateReconcile:'Check whether the conversation was created',assistantPrivateOlder:'Showing recent complete messages.',assistantPrivateLoadOlder:'Read earlier messages',assistantPrivateReloadHistory:'Conversation changed; reload history',assistantPrivateSearchOffline:'Search is unavailable. Saved conversations are still readable.',assistantPrivateSelect:'Choose a conversation',assistantPrivateReady:'Conversation saved. Add details to continue.',assistantPrivateUnknown:'The reply is unconfirmed. Check the sent request; it will not be resent automatically.',assistantPrivateContextChanged:'The search context changed, so old results are hidden. Check the sent request or abandon it before starting a new search.',assistantPrivateEmpty:'A new conversation is ready. What would you like to find?',assistantPrivateFailed:'This operation could not finish. Your input remains; check the earlier request first.'});
   Object.assign(words.en,{preparationHelp:'Processing details are checked only while this panel is open. A finished task does not mean a preview or playback is available.',preparationTitle:'Processing details',preparationLoading:'Checking processing details…',preparationUnavailable:'Processing details are unavailable. Your upload history is still shown.',preparationUnknown:'Status unknown',preparationStagePreview:'Preview',preparationStageIndex:'Search task',preparationStageFaces:'Faces',preparationStageCaption:'Image description',preparationStageVideoProbe:'Video check',preparationAwaiting:'Awaiting review',preparationPending:'Pending',preparationRunning:'Running',preparationFinished:'Finished',preparationTasksFinished:'Processing tasks finished · availability not verified',preparationFailed:'Failed · needs attention',preparationDead:'Stopped · needs attention',preparationNA:'Not applicable',preparationRecords:'Records',preparationVector:'Search record',preparationCaptionRecord:'Image description record',preparationFacesRecord:'Face detections',preparationPresent:'Record present',preparationAbsent:'No record yet',preparationAvailability:'Availability',preparationPreviewAvailability:'Preview',preparationPlaybackAvailability:'Playback',preparationUnverified:'Not verified',preparationDoNotRetry:'The server has received this upload. A failed or stopped task needs attention; do not upload it again.',preparationUnsupported:'Processing details are not supported here. Your upload history is still shown.'});
@@ -981,7 +983,7 @@
       if(stale(epoch)) throw new DOMException('Stale request','AbortError');
       if(!response.ok) {
         const error=new Error('Request failed');error.status=response.status;
-        // Keep only the one public recovery discriminator needed by the chat
+        // Keep only the public recovery codes needed by the chat
         // UI. Error bodies may contain private details, so never expose them.
         const requestedSearchVersion=extraHeaders?.['X-PhotoHouse-Search-Version'];
         const unsupportedSearchCapability=response.status===400&&/^\/assistant\/workspace\/v1\/capabilities\?/.test(path)&&['2','3'].includes(requestedSearchVersion);
@@ -990,7 +992,13 @@
           const reader=response.body.getReader(),parts=[];let size=0;
           try{
             while(true){const part=await reader.read();if(stale(epoch)){part.value?.fill?.(0);throw new DOMException('Stale request','AbortError');}if(part.done)break;size+=part.value.byteLength;if(size>4096){part.value.fill(0);for(const chunk of parts)chunk.fill(0);parts.length=0;break;}parts.push(part.value);}
-            if(size<=4096&&/^application\/json(?:\s*;|$)/i.test(contentType)){const bytes=new Uint8Array(size);try{let offset=0;for(const part of parts){bytes.set(part,offset);offset+=part.byteLength;}const payload=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));if(payload&&typeof payload==='object'&&!Array.isArray(payload)&&typeof payload.detail==='string'&&payload.detail.trim()){const keys=Object.keys(payload).sort().join(',');if(keys==='code,detail'&&response.status===429&&payload.code==='memory_conversation_full')error.code='memory_conversation_full';if(keys==='code,detail'&&/^\/story-workspace\/drafts\//.test(path)&&({draft_busy:429,draft_capacity:429,draft_unavailable:503,draft_timed_out:504,draft_conflict:409,draft_scope_changed:409,draft_cancelled:409})[payload.code]===response.status)error.code=payload.code;if(keys==='detail,error'&&assistantAsrErrorStatuses[payload.error]===response.status)error.code=payload.error;if(keys==='detail,error'&&unsupportedSearchCapability&&payload.detail==='Search version is not supported on this endpoint'&&['invalid_request','search_version_unsupported'].includes(payload.error))error.code='search_version_unsupported';}}finally{bytes.fill(0);}}
+            if(size<=4096&&/^application\/json(?:\s*;|$)/i.test(contentType)){const bytes=new Uint8Array(size);try{let offset=0;for(const part of parts){bytes.set(part,offset);offset+=part.byteLength;}const payload=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));if(payload&&typeof payload==='object'&&!Array.isArray(payload)&&typeof payload.detail==='string'&&payload.detail.trim()){const keys=Object.keys(payload).sort().join(',');if(keys==='code,detail'&&response.status===429&&payload.code==='memory_conversation_full')error.code='memory_conversation_full';if(keys==='code,detail'&&/^\/story-workspace\/drafts\//.test(path)&&({draft_busy:429,draft_capacity:429,draft_unavailable:503,draft_timed_out:504,draft_conflict:409,draft_scope_changed:409,draft_cancelled:409})[payload.code]===response.status)error.code=payload.code;if(keys==='detail,error'&&assistantAsrErrorStatuses[payload.error]===response.status)error.code=payload.error;
+              if(keys==='detail,error'&&response.status===429&&method==='POST'&&
+                 /^\/assistant\/workspace\/v1\/threads\/[0-9a-f-]{36}\/turns$/.test(path)&&
+                 payload.error==='assistant_thread_full'&&payload.detail==='Start a new conversation'){
+                error.code='assistant_thread_full';
+              }
+              if(keys==='detail,error'&&unsupportedSearchCapability&&payload.detail==='Search version is not supported on this endpoint'&&['invalid_request','search_version_unsupported'].includes(payload.error))error.code='search_version_unsupported';}}finally{bytes.fill(0);}}
           }catch(parseError){if(parseError?.name==='AbortError')throw parseError;}
           finally{for(const part of parts)part.fill(0);try{await reader.cancel();}catch(_){}}
           if(stale(epoch))throw new DOMException('Stale request','AbortError');
@@ -1195,23 +1203,25 @@
     const blocked=restorePending||!!assistantStoryHandoff||privateSnapshot?.storySelectionBusy===true||privateUnavailable||privateSnapshot?.scenePageActive===true||privateSnapshot?.scenePageLoading===true||privateSnapshot?.resultPageLoading===true||privateAssistantBusy||!!privatePending||assistantState.busy||!!assistantState.pendingTurn||!!recoveryPending||state.locked||assistantState.captureStarting||!!assistantState.capture||assistantState.transcribing||assistantState.transcriptReviewPending;
     const paged=privateSnapshot?.resultPageActive===true;
     const voicePage=paged?assistantVoiceResultPage(privateSnapshot):null;
-    const blockedForVoice=blocked||(paged&&!voicePage)||(sessionOwnsVoice&&session.resultPage!==voicePage);
+    const threadFull=privateSnapshot?.threadFull===true;
+    const blockedForVoice=threadFull||blocked||(paged&&!voicePage)||(sessionOwnsVoice&&session.resultPage!==voicePage);
     syncAssistantVoiceDock(sessionOwnsVoice);
     syncAssistantStripJump(privateSnapshot);
     $('assistant-prompts').hidden=paged||sessionOwnsVoice;
     $('assistant-text').disabled=sessionOwnsVoice;
-    $('assistant-send').hidden=paged;
-    $('assistant-send').disabled=blocked||paged||sessionOwnsVoice||!$('assistant-text').value.trim();
+    $('assistant-form').toggleAttribute('data-thread-full',threadFull);
+    $('assistant-send').hidden=paged||threadFull;
+    $('assistant-send').disabled=threadFull||blocked||paged||sessionOwnsVoice||!$('assistant-text').value.trim();
     $('assistant-resume-question').hidden=!paged;
     $('assistant-resume-question').disabled=blocked||sessionOwnsVoice||!resultPageActionAllowed(privateSnapshot);
-    const hint=$('assistant-send-shortcut'),hintKey=paged?'assistantResumeHint':'assistantSendShortcut';
+    const hint=$('assistant-send-shortcut'),hintKey=threadFull?'assistantThreadFull':paged?'assistantResumeHint':'assistantSendShortcut';
     if(hint.dataset.i18n!==hintKey){
       hint.dataset.i18n=hintKey;hint.textContent=t(hintKey);
-      if(paged)$('assistant-text').removeAttribute('aria-keyshortcuts');
+      if(paged||threadFull)$('assistant-text').removeAttribute('aria-keyshortcuts');
       else $('assistant-text').setAttribute('aria-keyshortcuts','Control+Enter Meta+Enter');
     }
-    if($('assistant-agent-send')){$('assistant-agent-send').hidden=paged||privateSnapshot?.agentAvailable!==true;$('assistant-agent-send').disabled=blocked||paged||sessionOwnsVoice||!$('assistant-text').value.trim();}
-    $('assistant-mic').disabled=blocked||paged||sessionOwnsVoice;
+    if($('assistant-agent-send')){$('assistant-agent-send').hidden=threadFull||paged||privateSnapshot?.agentAvailable!==true;$('assistant-agent-send').disabled=threadFull||blocked||paged||sessionOwnsVoice||!$('assistant-text').value.trim();}
+    $('assistant-mic').disabled=threadFull||blocked||paged||sessionOwnsVoice;
     $('assistant-voice-session').hidden=!assistantState.transcribe;
     $('assistant-workspace-footer').hidden=$('assistant-workspace-dialog').open&&(sessionOwnsVoice||$('assistant-form').hidden||$('assistant-scene').open&&!$('assistant-scene').hidden);
     $('assistant-voice-start').hidden=session.phase!=='idle';$('assistant-voice-pause').hidden=!active;$('assistant-voice-resume').hidden=!paused;$('assistant-voice-end').hidden=!(active||paused);
@@ -2540,7 +2550,7 @@
     $('assistant-scene-reload').disabled=privateAssistantBusy||state.locked||!snapshot?.activeThread?.thread_id;
     const blocked=!snapshot?.sceneReady||!!snapshot?.scenePageActive===true||snapshot?.scenePageLoading===true||privateAssistantBusy||assistantState.busy||assistantState.captureStarting||!!assistantState.capture||assistantState.transcribing||assistantState.transcriptReviewPending||assistantState.voiceSession.phase!=='idle'||state.locked;
     input.disabled=blocked;$('assistant-scene-confirm').disabled=blocked;
-    $('assistant-scene-send').disabled=blocked||!text.trim()||bytes>512||/\p{Cc}/u.test(text)||!$('assistant-scene-confirm').checked;
+    $('assistant-scene-send').disabled=snapshot?.threadFull===true||blocked||!text.trim()||bytes>512||/\p{Cc}/u.test(text)||!$('assistant-scene-confirm').checked;
     const pages=$('assistant-scene-pages'),pageResult=snapshot?.scenePageResult,pageActive=snapshot?.scenePageActive===true,available=(snapshot?.scenePageAvailable===true&&snapshot?.sceneAvailable===true&&snapshot?.currentResult?.version===4&&snapshot.currentResult.total>20)||pageActive;
     if(pages){pages.hidden=!available;const current=pageResult?.page||1,total=snapshot?.currentResult?.total||0,pageCount=Math.ceil(total/20),shown=pageResult?.items?.length||Math.min(20,total),start=pageResult?(current-1)*20+1:total?1:0,end=pageResult?(current-1)*20+shown:shown;
       $('assistant-scene-page-position').textContent=pageResult?t('assistantScenePage').replace('{start}',String(start)).replace('{end}',String(end)).replace('{total}',String(total)).replace('{page}',String(current)).replace('{pages}',String(pageCount)):snapshot?.scenePageLoading?t('assistantScenePageBusy'):t('assistantScenePage').replace('{start}','1').replace('{end}',String(shown)).replace('{total}',String(total)).replace('{page}','1').replace('{pages}',String(pageCount));
@@ -2569,7 +2579,7 @@
     try{const envelope=await privateAssistant.sendScene(text);if(stale(epoch))return;
       if(envelope.status==='completed'){showPrivateAssistantResult(envelope,text);$('assistant-scene-status').textContent='';}
       else $('assistant-scene-status').textContent=envelope.status==='failed'&&envelope.error==='scene_query_unsupported'?'':t('assistantSceneFailed');
-    }catch(error){if(!stale(epoch)){const key=error.status===400||error.status===409?'assistantSceneRejected':'assistantSceneFailed';$('assistant-scene-status').textContent=t(key);$('assistant-status').textContent=t(key);}}
+    }catch(error){if(!stale(epoch)){const key=error?.code==='assistant_thread_full'?'assistantThreadFull':error.status===400||error.status===409?'assistantSceneRejected':'assistantSceneFailed';$('assistant-scene-status').textContent=t(key);$('assistant-status').textContent=t(key);}}
     finally{if(!stale(epoch)){privateAssistantBusy=false;assistantState.busy=false;renderPrivateAssistant(privateAssistant.state());syncAssistantControls();}}
   }
   function assistantMatchReason(reason,turn){
@@ -3049,7 +3059,7 @@
       renderAssistantTrail({followLatest:true});
     }
     $('assistant-status').textContent=t(statusKey);
-    pauseAssistantVoice('assistantVoiceReview');
+    pauseAssistantVoice(statusKey==='assistantThreadFull'?statusKey:'assistantVoiceReview');
   }
   async function submitAssistant(event,overrideText=null,voiceToken=null,agent=false) {
     event?.preventDefault();
@@ -3060,6 +3070,7 @@
     const text=(typeof overrideText==='string'?overrideText:$('assistant-text').value).trim();if(!text){retainVoiceRequestForReview(overrideText,voiceToken);return;}
     if(new TextEncoder().encode(text).length>1024){retainVoiceRequestForReview(text,voiceToken,'assistantTextTooLong');$('assistant-status').textContent=t('assistantTextTooLong');return;}
     const privateScope=privateAssistant?.state(),privateRoute=!!(privateScope?.activeThread||privateScope?.capabilities?.server_owned_turns);
+    if(privateScope?.threadFull){retainVoiceRequestForReview(overrideText,voiceToken,'assistantThreadFull');return;}
     if(privateRoute&&privateScope?.capabilities?.server_owned_turns!==true){$('assistant-status').textContent=t('assistantPrivateSearchOffline');retainVoiceRequestForReview(text,voiceToken,'assistantPrivateSearchOffline');return;}
     if(agent&&(!privateRoute||privateScope?.agentAvailable!==true)){$('assistant-status').textContent=t('assistantPrivateSearchOffline');retainVoiceRequestForReview(text,voiceToken,'assistantPrivateSearchOffline');return;}
     clearAssistantStorySelection({preservePrivate:privateRoute});
@@ -3522,7 +3533,7 @@
           else pauseAssistantVoice('assistantVoiceReview');
         }
       }else{if(Number.isSafeInteger(voiceToken)&&currentAssistantVoice(voiceToken,binding))retainVoiceRequestForReview(text,voiceToken,'assistantPrivateUnknown');else $('assistant-status').textContent=t('assistantPrivateUnknown');}
-    }catch(error){if(assistantBindingCurrent(binding)){const statusKey=error?.code==='context_changed'?'assistantPrivateContextChanged':'assistantPrivateUnknown';if(Number.isSafeInteger(voiceToken)&&currentAssistantVoice(voiceToken,binding))retainVoiceRequestForReview(text,voiceToken,statusKey);else{$('assistant-status').textContent=t(statusKey);$('assistant-text').value=privateAssistant.state().draft;}}}
+    }catch(error){if(assistantBindingCurrent(binding)){const statusKey=error?.code==='assistant_thread_full'?'assistantThreadFull':error?.code==='context_changed'?'assistantPrivateContextChanged':'assistantPrivateUnknown';if(Number.isSafeInteger(voiceToken)&&currentAssistantVoice(voiceToken,binding))retainVoiceRequestForReview(text,voiceToken,statusKey);else{$('assistant-status').textContent=t(statusKey);$('assistant-text').value=privateAssistant.state().draft;}}}
     finally{if(!stale(epoch)){assistantState.busy=false;assistantState.controller=null;privateAssistantBusy=false;renderPrivateAssistant(privateAssistant.state());syncAssistantControls();if(voiceMemoryAction&&currentAssistantVoice(voiceMemoryAction.token,binding))runAssistantMemoryAction(voiceMemoryAction.memory,voiceMemoryAction.turn,voiceMemoryAction.epoch,voiceMemoryAction.action,voiceMemoryAction.token);else if(Number.isSafeInteger(voiceToken)&&currentAssistantVoice(voiceToken,binding)&&assistantState.voiceSession.phase==='speaking')void playAssistantSpeech(voiceToken);}}
   }
 
@@ -6667,7 +6678,7 @@
   $('assistant-private-management-toggle').addEventListener('click',event=>{if(privateManagementRequired())event.preventDefault();});
   privateManagement.addEventListener('toggle',()=>{const snapshot=privateAssistant?.state();if(privateManagementRequired()&&!privateManagement.open)privateManagement.open=true;syncPrivateManagement(snapshot);});
   const clearPrivateView=()=>{stopAssistantSpeech();assistantState.context=null;assistantState.items=[];assistantState.turnTrail=[];assistantState.turnTrailHasNewer=false;assistantState.voicePendingText=null;assistantState.voicePendingStatusKey='assistantVoiceWorking';assistantState.pendingTurn=null;assistantState.turnReceipt=null;assistantState.turnRequestId=null;$('assistant-results').replaceChildren();$('assistant-reply').textContent='';clearAssistantSearchSummary();$('assistant-receipt').hidden=true;$('assistant-private-older').hidden=true;$('assistant-private-delete-confirm').hidden=true;renderAssistantTrail();syncAssistantControls();};
-  const newPrivateConversation=()=>privateAssistantAction(async()=>{await privateAssistant.create();clearPrivateView();$('assistant-text').value=privateAssistant.state().draft;await privateAssistant.list();});
+  const newPrivateConversation=()=>privateAssistantAction(async()=>{await privateAssistant.create();clearPrivateView();$('assistant-status').textContent='';$('assistant-text').value=privateAssistant.state().draft;await privateAssistant.list();});
   $('assistant-private-new').addEventListener('click',()=>void newPrivateConversation());
   $('assistant-private-continue-latest').addEventListener('click',async event=>{
     const action=event.currentTarget;

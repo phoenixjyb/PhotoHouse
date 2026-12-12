@@ -34,6 +34,11 @@ LibraryReadTests.setUp = set_up_story_selection
 sys.path.insert(0, str(ROOT / 'backend'))
 from app.access.runtime import RuntimeConfiguration
 
+if os.environ.get('PH_THREAD_CAP_CHECK') == '1':
+    # Exercise the actual refusal and fresh start with one real exchange.
+    from app.access import assistant_workspace_store
+    assistant_workspace_store.MAX_REQUESTS_PER_THREAD = 1
+
 joined_story_fixture = os.environ.get('PH_JOIN_SELECTED_STORY') == '1'
 if joined_story_fixture:
     from selected_story_browser_fixture import SyntheticLocalEngine, local_provider

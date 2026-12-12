@@ -12,7 +12,8 @@ const bridge=spawn(process.env.PH_BROWSER_PYTHON||path.join(root,'../.venv/bin/p
   cwd:root,env:{...process.env,PH_SCENE_FIXTURE:'1',PH_SCENE_PAGES:'1',PH_JOIN_SELECTED_STORY:process.env.PH_JOIN_SELECTED_STORY||'0'},stdio:['pipe','pipe','pipe']});
 const joinedStory=process.env.PH_JOIN_SELECTED_STORY==='1';
 const voiceSearch=process.env.PH_JOIN_VOICE_SEARCH==='1';
-assert(!(joinedStory&&voiceSearch),'select one generated journey per run');
+const threadCapacity=process.env.PH_THREAD_CAP_CHECK==='1';
+assert([joinedStory,voiceSearch,threadCapacity].filter(Boolean).length<=1,'select one generated journey per run');
 const bridgeClosed=new Promise(resolve=>bridge.once('close',resolve));
 let serial=0,readyResolve,readyReject;const pending=new Map();
 const ready=new Promise((resolve,reject)=>{readyResolve=resolve;readyReject=reject;});
@@ -86,6 +87,53 @@ let browser,context,page;
   const resultCards=page.locator('#assistant-results .assistant-result');
   const hideExisting=page.locator('#assistant-story-hide-existing');
   const keepSearching=page.locator('#assistant-add-keep-searching');
+  if(threadCapacity){
+    const composer=page.locator('#assistant-text'),selector=page.locator('#assistant-private-select');
+    const thread=await selector.inputValue();
+    await search('找示例儿童的照片');
+    assert.equal(turnPosts().at(-1).status,200);
+    const cards=await pickIds();
+    assert.equal(cards.length,20);
+    await page.setViewportSize({width:390,height:844});
+    await page.evaluate(()=>document.documentElement.style.fontSize='150%');
+    await search('只看2026年的');
+    assert.equal(turnPosts().at(-1).status,429);
+    assert.equal(turnPosts().at(-1).response.error,'assistant_thread_full');
+    const status=page.locator('#assistant-status');
+    assert.match(await status.innerText(),/对话已满.*新对话/);
+    const visibleHint=page.locator('#assistant-send-shortcut');
+    assert.match(await visibleHint.innerText(),/对话已满.*新对话/);
+    assert(await visibleHint.evaluate(node=>{
+      const rect=node.getBoundingClientRect();
+      return rect.top>=0&&rect.bottom<=innerHeight&&node.scrollWidth<=node.clientWidth;
+    }));
+    assert.equal(await page.locator('#assistant-send').isHidden(),true);
+    assert.equal(await composer.inputValue(),'只看2026年的');
+    assert.equal(await selector.inputValue(),thread);
+    assert.deepEqual(await pickIds(),cards);
+    assert.equal(turnPosts().length,2);
+    assert.equal(await page.locator('#assistant-clear').isEnabled(),true);
+    await page.screenshot({path:path.join(artifacts,'thread-full-phone.png'),animations:'disabled'});
+    await page.locator('#assistant-clear').click();
+    await page.waitForFunction(old=>{
+      const selected=document.querySelector('#assistant-private-select');
+      return selected.value&&selected.value!==old&&!document.querySelector('#assistant-private-new').disabled;
+    },thread);
+    assert.equal(await composer.inputValue(),'只看2026年的');
+    assert.equal(turnPosts().length,2);
+    assert.deepEqual(await pickIds(),[]);
+    assert.doesNotMatch(await visibleHint.innerText(),/对话已满/);
+    assert.doesNotMatch(await status.innerText(),/对话已满/);
+    assert.equal(await page.locator('#assistant-send').isVisible(),true);
+    await search('找2026年的照片');
+    assert.equal(turnPosts().at(-1).status,200);
+    assert.deepEqual(turnPosts().at(-1).response.result.filters,{date:{from:'2026-01-01',to:'2026-12-31'},media:['image']});
+    assert.equal(turnPosts().length,3);
+    pass('Full conversation keeps the question and current photos until an explicit fresh start with independent filters');
+    assert.deepEqual(blocked,[]);assert.deepEqual(errors,[]);
+    const summary={checks,turns:turnPosts().length,requests:requests.length,blockedOrigins:blocked,pageErrors:errors};
+    fs.writeFileSync(path.join(artifacts,'result.json'),JSON.stringify(summary,null,2));console.log('RESULT '+JSON.stringify(summary));return;
+  }
   if(voiceSearch){
     const waitPhase=async phase=>{
       await page.waitForFunction(p=>[p,'paused'].includes(document.querySelector('#assistant-voice-session').dataset.phase),phase);

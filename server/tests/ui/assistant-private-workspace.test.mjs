@@ -122,6 +122,43 @@ test('ambiguous turn keeps the draft and exact identity; recovery is GET-only',a
   assert.equal(h2.calls.at(-1).method,'GET');assert.equal(h2.controller.state().pendingTurn,null);
 });
 
+test('a full conversation accepts an explicit fresh start without resending or losing the draft',async()=>{
+  const nextId='33333333-3333-4333-8333-333333333333';
+  const h=harness(async(path,options)=>{
+    if(path.endsWith('/threads'))return {version:1,thread:thread(0,options.body.thread_id)};
+    if(path.endsWith('/turns'))throw Object.assign(new Error('private'),{status:429,code:'assistant_thread_full'});
+    throw Error('unexpected request');
+  },{ids:[threadId,requestId,nextId]});
+  const c=h.controller;
+  await c.create();
+  c.setDraft('My search');
+  await assert.rejects(c.send(),e=>e.code==='assistant_thread_full'&&e.status===429);
+  assert.equal(c.state().pendingTurn,null);
+  assert.equal(c.state().activeThread.thread_id,threadId);
+  assert.equal(c.state().threadFull,true);
+  await assert.rejects(c.send(),e=>e.code==='assistant_thread_full');
+  assert.equal(h.calls.length,2);
+  await c.create();
+  assert.equal(c.state().activeThread.thread_id,nextId);
+  assert.equal(c.state().threadFull,false);
+  assert.equal(c.state().draft,'My search');
+  assert.equal(c.state().currentResult,null);
+  assert.equal(h.calls.filter(r=>r.path.endsWith('/turns')).length,1);
+  c.close();
+});
+test('other 429s and unrecognized capacity responses still require receipt recovery',async()=>{
+  for(const failure of [{status:429,code:'assistant_busy'},{status:503,code:'assistant_thread_full'},{status:429}]){
+    const h=harness(async path=>{
+      if(path.endsWith('/threads'))return {version:1,thread:thread()};
+      throw Object.assign(new Error('private'),failure);
+    },{ids:[threadId,requestId]});
+    await h.controller.create();
+    await assert.rejects(h.controller.send('Question'),e=>e.code==='request_failed');
+    assert.equal(h.controller.state().pendingTurn.request_id,requestId);
+    await assert.rejects(h.controller.create(),e=>e.code==='conflict');
+    h.controller.close();
+  }
+});
 test('spoken turns never consume a composer draft, even on an identical transcript or receipt recovery',async()=>{
   for(const draft of ['unrelated private notes','find September photos'])for(const lost of [false,true]){
     const h=harness(async(path,options)=>{

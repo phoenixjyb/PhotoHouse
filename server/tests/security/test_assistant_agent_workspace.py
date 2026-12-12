@@ -150,6 +150,28 @@ class AssistantAgentWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('outcome_handle', response.text)
         self.assertNotIn('item_handle', response.text)
 
+    async def test_full_thread_does_not_disable_agent_for_other_conversations(self):
+        first = await self.post_turn('find photos of Sample Child in September 2032')
+        self.assertEqual(first.status_code, 200, first.text)
+        rid = str(uuid.uuid4())
+        owner = self.app.state.assistant_agent_supervisor
+        with patch('app.access.assistant_workspace_store.MAX_REQUESTS_PER_THREAD', 1):
+            refused = await self.post_turn('only videos', 1, request_id=rid, agent=True)
+            await self.settle()
+            self.assertTrue(owner.healthy)
+            self.assertIsNone(owner.active)
+            self.assertEqual(refused.status_code, 429, refused.text)
+            self.assertEqual(refused.json()['error'], 'assistant_thread_full')
+            self.assertEqual((await self.read_turn(rid)).status_code, 404)
+            self.assertEqual(self.runtime.calls, [])
+            created = await self._client.post(BASE + '/threads', headers=self.auth,
+                                              json={'library_id': 'family-a'})
+            self.thread = created.json()['thread']['thread_id']
+            response = await self.post_turn('find photos in September 2032', agent=True)
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.json()['status'], 'completed')
+            self.assertEqual(len(self.runtime.calls), 1)
+
     async def test_media_only_followup_changes_media_and_keeps_results(self):
         first = await self.post_turn(
             'Find photos of Sample Child in September 2032 containing "海边"', agent=True)
