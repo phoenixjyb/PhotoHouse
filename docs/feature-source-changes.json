@@ -41537,6 +41537,31 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Allow exact spoken media follow-ups after a fresh protected result check. Keep drafts, selections and pause intent, and contain the accessible reply within the scrolling conversation. Exercise both languages through the generated API with simulated speech."
+    },
+    {
+      "feature": "jude-paged-composer-return-dec13",
+      "source_commit": "c8ed80e0436a9ecdf5e68e5b6f8e78bdfdb9b9b5",
+      "base_commit": "ac0e23bc8e64a02a1da446804a7ddb58c000354d",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "92990699d1b9b7ee66e5bd316a58f62fa24092d3fb7c84842d63da5fe9c7d230",
+          "sha256": "7b354b92ccc6841eae61ece73a0551d64c73923fd9808bda2b241a3037cf4cc1"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "ff36d6fdf915828b1108bda05ac12f9b7dc686bd0c4b0f694adaa9561869a001",
+          "sha256": "10cf11b5fe5898d3bc25a1b35004bc6a654d29f83a431494ae2ab339b8cfab98"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "b9ac57c04f8321647b38811ba72f91716c57bf384c72d8ecfdffb6aee2ac6957",
+          "sha256": "36d034b7c03187fdd1332003d0e17bd94201c7ab245712e5468739fce8b53edf"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Offer an explicit Continue asking action on later pages and prepare editable filter drafts only after checking the same conversation. Protect edits made before or during that read. No automatic text submission."
     }
   ]
 }
