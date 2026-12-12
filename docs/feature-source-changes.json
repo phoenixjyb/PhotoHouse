@@ -41368,6 +41368,36 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Use the current full capture month for explicit adjacent-month requests in English and Chinese. Preserve all other restrictions and clarify on ambiguity or unsafe scene masking."
+    },
+    {
+      "feature": "jude-gallery-voice-controls",
+      "source_commit": "63462018bcadc5d13cdb79eb8ba144e36372bd49",
+      "base_commit": "22db4f635ed8166eb72c2826f30735b6cc990bcf",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "7036cb8a77cd8f8095d773092e349d09454251c63088fe14b6d71883a16ad81d",
+          "sha256": "bcc74c113c8dab788615c0d81ee0cb68b08e1c9e1d66b8df782188676b950942"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "5b47887d2099ff4294d893edd768be4ae3135e1b95d7bec33bcb014da62efe71",
+          "sha256": "d3852e51c957cc7f7983d5b581427cf8f1e7f54fdaa2e6c33915b734555ac86e"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "595cc7f0f3d2c3a628c9a4a7589cfc012a2b4021da7d0c7615b3b36af19e6614",
+          "sha256": "34e0ba4ce7e523fb1cc5d6ba9cdaf9a9f5da6c79a34beb2de0c05ec20309e416"
+        },
+        {
+          "path": "server/tests/security/test_assistant_voice_session_browser.cjs",
+          "before_sha256": "6cc91f6c0743c5167f81c65897c209ec5e7f2c0ec859010debff9223e171dc79",
+          "sha256": "53aa5d5437669075e6b8f764ca64cc46078737d0e59ef3881acf62853c2d20cb"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Keep voice controls in view while browsing, indicate preserved drafts and release the microphone on collapse or a covering dialog. Exercise pointer, keyboard, permission and enlarged-text transitions with generated browser fixtures."
     }
   ]
 }
