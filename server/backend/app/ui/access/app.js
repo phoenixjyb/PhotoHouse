@@ -856,10 +856,15 @@
       if(authorized&&!document.hidden&&storyState.asset?.id===draft.asset.id&&state.profile?.account_id===draft.account&&state.library===draft.library){editStory(draft.editing,draft.content);storyState.pending=draft.pending;lockStoryInputs(draft.locked);storyStatus(draft.locked?'storySaveError':'draftRecovered');}
     }
   }
+  words.en.checkLibrarySession='Please sign in again to check your access to this library.';
+  words.zh.checkLibrarySession='请重新登录，确认能否访问这个相册库。';
   let statusKey = '';
   function status(key) {
     statusKey = key;
-    for (const id of ['status','auth-feedback']) $(id).textContent = key ? t(key) : '';
+    const recheck=key==='checkLibrarySession';
+    $('auth-session-note').hidden=!recheck;
+    $('auth-session-note').textContent=recheck?t(key):'';
+    for (const id of ['status','auth-feedback']) $(id).textContent = key&&!recheck ? t(key) : '';
   }
   Object.assign(words.zh,{assistantPrivacyDetails:'隐私与使用说明',assistantComposerPlaceholder:'告诉小贾，你想找什么…',assistantWorkspaceKicker:'PHOTOHOUSE · 私密助手'});
   Object.assign(words.en,{assistantPrivacyDetails:'Privacy and voice',assistantComposerPlaceholder:'Tell Jude what you’re looking for…',assistantWorkspaceKicker:'PHOTOHOUSE · PRIVATE ASSISTANT'});
@@ -3304,7 +3309,19 @@
       button.disabled=privateAssistantBusy||!snapshot.savedMemoryActionReady||
         (open?snapshot.savedMemoryReaderReady!==true:snapshot.savedMemoryReadingReady!==true)||assistantState.voiceSession.phase!=='idle'||assistantStoryTarget&&open;
     }
-    if(snapshot.locked&&!state.locked&&state.profile){const epoch=state.generation;queueMicrotask(()=>{if(!stale(epoch)&&privateAssistant?.state().locked){showAuth();status('denied');}});}
+    if(snapshot.locked&&!state.locked&&state.profile){
+      const epoch=state.generation;
+      queueMicrotask(()=>{
+        if(stale(epoch)||!privateAssistant?.state().locked)return;
+        // A workspace denial clears this view but cannot clear an expired
+        // HttpOnly cookie. Reuse the session check on the next explicit
+        // sign-in. Never replay the denied request or resubmit credentials.
+        invalidate();
+        showAuth();
+        state.sessionCheckFailed=true;
+        status('checkLibrarySession');
+      });
+    }
     const available=snapshot.capabilities?.available===true&&snapshot.capabilities?.threads===true;
     const turnAvailable=snapshot.capabilities?.server_owned_turns===true;
     if(snapshot.activeThread&&!turnAvailable&&assistantState.voiceSession.phase!=='idle')queueMicrotask(()=>{if(privateAssistant?.state().activeThread&&privateAssistant.state().capabilities?.server_owned_turns!==true)endAssistantVoice();});
