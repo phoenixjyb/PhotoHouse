@@ -1146,7 +1146,9 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain}
 .assistant-panel .assistant-prompts{gap:.5rem}
 .assistant-panel .assistant-prompts button{border-radius:999px;background:#fff;padding-inline:1rem;color:var(--ink)}
 .assistant-search-summary{padding:1rem;border-color:var(--line);border-radius:14px;background:#f1f6f3}
-.assistant-search-summary h3{font-size:.9375rem;margin-block-end:.65rem}
+.assistant-summary-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.35rem;margin-block-end:.65rem}
+.assistant-summary-heading h3{font-size:.9375rem;margin:0;scroll-margin-block-start:1rem}
+.assistant-summary-heading button{min-block-size:44px;font-size:.875rem}
 .assistant-search-summary li{padding:.25rem .65rem;background:#e4eee7;color:#354c3d;border-radius:8px;font-size:.875rem}
 .assistant-search-summary .fine{color:var(--muted);line-height:1.6}
 .assistant-private-thread-pages{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:.35rem 0 .65rem}
@@ -1170,7 +1172,7 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain}
    large-text layouts can also scroll the dialog without collapsing messages. */
 .assistant-workspace-dialog{
   --jude-paper:#fff;--jude-ink:#202b25;--jude-muted:#56645d;--jude-line:#dce4df;
-  display:none;grid-template-rows:auto auto minmax(4rem,1fr) auto;grid-template-areas:"header" "voice" "conversation" "composer";gap:0;
+  display:none;grid-template-rows:auto auto minmax(min(12rem,208px,38dvh),1fr) auto;grid-template-areas:"header" "voice" "conversation" "composer";gap:0;
   inline-size:min(70rem,calc(100% - 3rem));max-inline-size:calc(100% - 3rem);
   block-size:min(58rem,calc(100dvh - 3rem));max-block-size:calc(100dvh - 3rem);
   margin:auto;padding:0;overflow:auto;border:1px solid #d5ded8;border-radius:22px;
@@ -1305,6 +1307,35 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain}
  .assistant-workspace-footer .assistant-form{padding:.5rem;border-radius:16px}
  .assistant-workspace-footer .assistant-form textarea{max-block-size:7rem;max-height:7rem}
 }
+/* Reduce empty space before squeezing large text or its touch targets. */
+@container assistant-shell (inline-size < 15rem){
+ .assistant-workspace-header,.assistant-workspace-footer{
+   padding-inline:max(.4rem,env(safe-area-inset-left)) max(.4rem,env(safe-area-inset-right))
+ }
+ .assistant-workspace-header{padding-block:max(.3rem,env(safe-area-inset-top)) .3rem;gap:.2rem}
+ .assistant-workspace-header>div:first-child,.assistant-workspace-header-actions{gap:.25rem}
+ .assistant-workspace-header-actions button,.assistant-workspace-footer .assistant-actions button{padding:.25rem .35rem}
+ .assistant-workspace-content{padding:.5rem}
+ .assistant-workspace-footer{padding-block:.35rem max(12px,env(safe-area-inset-bottom))}
+ .assistant-workspace-footer .assistant-form{padding:.3rem;gap:.2rem}
+ .assistant-workspace-footer .assistant-actions{gap:.25rem}
+}
+/* Give the composer its own column on a short phone in landscape.
+   Active calls hide the composer and retain the full-width conversation. */
+@media (min-width:580px) and (max-height:480px) and (orientation:landscape){
+ .assistant-workspace-dialog{inline-size:100%;max-inline-size:100%;block-size:100dvh;max-block-size:100dvh;margin:0;border:0;border-radius:0}
+ .assistant-workspace-header{padding:.35rem .85rem}
+ .assistant-workspace-content{padding:.5rem .85rem 1rem;scroll-padding-block:.5rem}
+ .assistant-workspace-dialog:has(>.assistant-workspace-footer:not([hidden])){
+   grid-template-columns:minmax(0,1fr) minmax(0,39%);
+   grid-template-rows:auto auto minmax(9rem,1fr);
+   grid-template-areas:"header header" "voice voice" "conversation composer"
+ }
+ .assistant-workspace-footer{min-block-size:0;overflow:auto;padding:.5rem max(.7rem,env(safe-area-inset-right)) max(.75rem,env(safe-area-inset-bottom)) .5rem;border:0}
+ .assistant-workspace-footer .assistant-form{padding:.45rem;gap:.25rem}
+ .assistant-workspace-footer .assistant-actions{gap:.25rem}
+ .assistant-workspace-footer .assistant-actions button{padding:.4rem .55rem}
+}
 /* The onscreen keyboard does not need the desktop shortcut hint. At very
    large text sizes the dialog may scroll as a whole; the conversation keeps
    a real minimum height instead of collapsing between fixed controls. */
@@ -1393,9 +1424,13 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain}
  .assistant-results--strip>.assistant-result:only-child>.assistant-result-actions{grid-area:4/1;margin-block-start:.5rem}
  .assistant-results--strip>.assistant-result:only-child>.assistant-story-choice{grid-area:4/2;margin-block-start:.5rem}
 }
-.assistant-strip-controls{display:none}
+.assistant-strip-tools{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;margin-block:.15rem .4rem}
+.assistant-strip-tools:not(:has(>:not([hidden]))){display:none}
+#assistant-filter-jump{min-block-size:44px;max-inline-size:100%;font-size:.875rem;padding:.35rem .65rem;text-align:start;overflow-wrap:anywhere}
+#assistant-filter-jump::after{content:"";display:inline-block;inline-size:.45em;block-size:.45em;margin:0 .25rem .15rem .65rem;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.assistant-strip-controls{display:none;margin-inline-start:auto}
 .assistant-result-block:has(.assistant-results--strip>.assistant-result:nth-child(2)) .assistant-strip-controls{
-  display:flex;justify-content:flex-end;gap:.35rem;margin-block:.15rem .4rem
+  display:flex;justify-content:flex-end;gap:.35rem
 }
 .assistant-strip-controls button{min-inline-size:44px;min-block-size:44px;padding:.25rem .6rem}
 
@@ -1439,6 +1474,7 @@ body:has(#assistant-form[data-voice-dock])::after{content:"";display:block;heigh
   border:1px solid #c2d8ca;border-radius:12px;background:#e4efe8;color:#20573c;font-weight:600
 }
 #assistant-results.assistant-results--strip{scroll-margin-top:var(--memory-navigation-offset,8rem)}
+.assistant-workspace-dialog #assistant-results.assistant-results--strip{scroll-margin-top:.5rem}
 
 .assistant-results--strip .assistant-thumbnail{margin:0}
 .assistant-thumbnail-unavailable{

@@ -2108,6 +2108,8 @@
     zh:{assistantStripJump:'看结果',assistantStripLabel:'搜索结果缩略图',assistantStripBack:'向前浏览缩略图',assistantStripForward:'向后浏览缩略图'}
   };
   for(const [language,entries] of Object.entries(assistantStripWords))Object.assign(words[language],entries);
+  Object.assign(words.en,{assistantFilterJump:'Filters',assistantFilterReturn:'Back to results'});
+  Object.assign(words.zh,{assistantFilterJump:'条件',assistantFilterReturn:'返回结果'});
   let assistantStripFrame=0;
   function scheduleAssistantStripControls(){
     if(assistantStripFrame)return;
@@ -2144,13 +2146,44 @@
       rendered.version!==4&&root.childElementCount&&root.__assistantRenderedEpoch===state.generation&&
       (privateReply||legacyReply)?latest:null;
   }
+  // Keep people, places and private text in the detailed section. Only
+  // summarize filters from this reply, never the date of a displayed item.
+  function assistantFilterPreview(filters){
+    const parts=[t('assistantFilterJump')];
+    const {from,to}=filters.date||{};
+    if(from&&to){
+      const month=from.slice(0,7);
+      if(from===to)parts.push(from);
+      else if(from===month+'-01'&&to.slice(0,7)===month){
+        const end=new Date(to+'T00:00:00Z');
+        if(end.getUTCDate()>=28&&new Date(+end+86400000).getUTCDate()===1){
+          parts.push(end.toLocaleDateString(state.language==='zh'?'zh-CN':'en',{timeZone:'UTC',month:'short',year:'numeric'}));
+        }
+      }else if(from.endsWith('-01-01')&&to===from.slice(0,4)+'-12-31')parts.push(from.slice(0,4));
+    }
+    if(filters.media?.length===1)parts.push(t(filters.media[0]==='image'?'photo':filters.media[0]==='video'?'video':'other'));
+    return parts.join(' · ');
+  }
   function syncAssistantStripJump(snapshot){
-    const visible=!$('assistant-workspace-dialog').open&&!state.locked&&!assistantState.busy&&!privateAssistantBusy&&
+    const workspace=$('assistant-workspace-dialog').open;
+    const current=!state.locked&&!assistantState.busy&&!privateAssistantBusy&&
       !assistantState.pendingTurn&&!snapshot?.pendingTurn&&!snapshot?.pendingCreation&&!snapshot?.resultPageLoading&&
       assistantState.voicePendingText===null&&!!assistantStripExchange(snapshot)&&
       !!$('assistant-results').querySelector('.assistant-result:not([hidden]) .assistant-thumbnail-open');
-    $('assistant-show-thumbnails').hidden=!visible;
-    return visible;
+    const jump=$('assistant-filter-jump');
+    const canInspect=workspace&&current&&!$('assistant-search-summary').hidden;
+    jump.hidden=$('assistant-filter-return').hidden=!canInspect;
+    const label=canInspect?assistantFilterPreview($('assistant-results').__assistantRenderedTurn.filters):'';
+    if(jump.textContent!==label)jump.textContent=label;
+    $('assistant-show-thumbnails').hidden=workspace||!current;
+    return !workspace&&current;
+  }
+  function navigateAssistantFilters(toFilters){
+    syncAssistantStripJump(privateAssistant?.state());
+    if($('assistant-filter-jump').hidden)return;
+    const target=$(toFilters?'assistant-search-summary-title':'assistant-results');
+    target.focus({preventScroll:true});
+    target.scrollIntoView({block:'start',inline:'nearest',behavior:'instant'});
   }
   function revealAssistantStrip(){
     if(!syncAssistantStripJump(privateAssistant?.state()))return;
@@ -2159,7 +2192,7 @@
     strip.scrollIntoView({block:'start',inline:'nearest',behavior:'instant'});
   }
   function placeAssistantResults(snapshot=privateAssistant?.state(),{revealThumbnails=false}={}){
-    const block=$('assistant-result-block'),root=$('assistant-results'),home=$('assistant-result-home'),controls=$('assistant-strip-controls');
+    const block=$('assistant-result-block'),root=$('assistant-results'),home=$('assistant-result-home'),controls=$('assistant-strip-tools');
     let target=home;
     const latest=assistantStripExchange(snapshot);
     if($('assistant-workspace-dialog').open&&latest){
@@ -2220,7 +2253,7 @@
     const strip=$('assistant-results'),scrollLeft=strip.scrollLeft;
     if(list.contains(block)){
       $('assistant-result-home').append(block);
-      block.append(strip,$('assistant-strip-controls'));
+      block.append(strip,$('assistant-strip-tools'));
     }
     list.replaceChildren();
     for(const exchange of assistantState.turnTrail){
@@ -2416,7 +2449,16 @@
     rangeRow.append(useRange,rangeError);box.append(rangeRow);
   }
 
-  function clearAssistantSearchSummary(){$('assistant-search-refinements')?.remove();const summary=$('assistant-search-summary'),items=$('assistant-search-summary-items');if(items)items.replaceChildren();if(summary)summary.hidden=true;const ranking=$('assistant-scene-ranking');if(ranking)ranking.hidden=true;}
+  function clearAssistantSearchSummary(){
+    $('assistant-search-refinements')?.remove();
+    const summary=$('assistant-search-summary'),items=$('assistant-search-summary-items');
+    if(items)items.replaceChildren();
+    if(summary)summary.hidden=true;
+    const jump=$('assistant-filter-jump');
+    jump.hidden=$('assistant-filter-return').hidden=true;
+    jump.textContent='';
+    const ranking=$('assistant-scene-ranking');if(ranking)ranking.hidden=true;
+  }
   function assistantSearchLines(turn){
     if(![2,3,4].includes(turn?.version)||!turn.interpretation||!turn.filters)return [];
     const lines=[],labels=rows=>rows.map(row=>row.label).join('、');
@@ -6554,6 +6596,8 @@
   });
   $('assistant-show-thumbnails').addEventListener('click',revealAssistantStrip);
   $('assistant-strip-back').addEventListener('click',()=>scrollAssistantStrip(-1));
+  $('assistant-filter-jump').addEventListener('click',()=>navigateAssistantFilters(true));
+  $('assistant-filter-return').addEventListener('click',()=>navigateAssistantFilters(false));
   $('assistant-strip-forward').addEventListener('click',()=>scrollAssistantStrip(1));
   $('assistant-results').addEventListener('scroll',scheduleAssistantStripControls,{passive:true});
   if(typeof ResizeObserver==='function')new ResizeObserver(scheduleAssistantStripControls).observe($('assistant-results'));

@@ -114,6 +114,33 @@ let browser,context,page;
       assert.match(await page.locator('#assistant-voice-session-status').innerText(),/21/);
     };
     const composer=page.locator('#assistant-text');
+    const filterJump=page.locator('#assistant-filter-jump');
+    const checkFilters=async(phase,kind)=>{
+      const before=[transcripts().length,turnPosts().length,speech().length,freshReads().length];
+      await filterJump.waitFor({state:'visible',timeout:3000});
+      const label=await filterJump.innerText();
+      assert.match(label,/2026年1月|Jan 2026/);
+      assert.match(label,kind==='video'?/视频|Video/:/照片|Photo/);
+      assert.doesNotMatch(label,/Sample|示例|301/);
+      const x=await page.locator('#assistant-results').evaluate(el=>el.scrollLeft);
+      await filterJump.focus();
+      await page.keyboard.press('Enter');
+      assert.equal(await page.evaluate(()=>document.activeElement.id),'assistant-search-summary-title');
+      const summary=await page.locator('#assistant-search-summary-items').innerText();
+      assert.match(summary,/2026-01-01.*2026-01-31/);
+      assert.match(summary,/Sample|示例/);
+      await checkPhoneControls();
+      assert(await page.locator('#assistant-search-summary-title').evaluate(el=>{
+        const r=el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+      }));
+      await page.locator('#assistant-filter-return').click();
+      assert.equal(await page.evaluate(()=>document.activeElement.id),'assistant-results');
+      assert.equal(await page.locator('#assistant-results').evaluate(el=>el.scrollLeft),x);
+      assert.equal(await composer.inputValue(),'A separate unsent question');
+      assert.deepEqual([transcripts().length,turnPosts().length,speech().length,freshReads().length],before);
+      await waitPhase(phase);
+    };
     const checkPhoneControls=async()=>{
       const metrics=await page.evaluate(()=>{
         const dialog=document.getElementById('assistant-workspace-dialog');
@@ -145,6 +172,7 @@ let browser,context,page;
     assert.match(await page.locator('#assistant-voice-session-status').innerText(),/只看视频|only videos/);
     await checkPhoneControls();
     await page.screenshot({path:path.join(artifacts,'voice-filter-page.png')});
+    await checkFilters('listening','image');
     const before=freshReads().length;
     await speak();
     await waitPhase('speaking');
@@ -164,6 +192,8 @@ let browser,context,page;
     await page.locator('#assistant-results').scrollIntoViewIfNeeded();
     await checkPhoneControls();
     await page.screenshot({path:path.join(artifacts,'voice-filter-video.png')});
+    await checkFilters('speaking','video');
+    pass('The applied month is visible under the right reply and keyboard navigation keeps voice, scroll position and an unrelated draft');
     await page.setViewportSize({width:1280,height:900});
     pass('A voice follow-up from a later page preserves dates, people, the draft and the current ASR parent');
     await finishPlayback();
@@ -481,8 +511,34 @@ let browser,context,page;
     assert.equal(freshCount(),reads,'existing draft prevents an unrequested page reset');
     assert.equal(await page.locator('#assistant-send').isHidden(),true);
     assert.equal(await composer.getAttribute('aria-keyshortcuts'),null);
-    await page.setViewportSize({width:390,height:844});
-    await page.evaluate(()=>document.documentElement.style.fontSize='150%');
+    const jump=page.locator('#assistant-filter-jump');
+    for(const [width,height,font] of [[670,320,100],[320,844,200],[390,844,150]]){
+      await page.setViewportSize({width,height});
+      await page.evaluate(size=>document.documentElement.style.fontSize=size+'%',font);
+      await page.locator('#assistant-results').evaluate(el=>{el.scrollLeft=el.scrollWidth;});
+      const x=await page.locator('#assistant-results').evaluate(el=>el.scrollLeft);
+      assert(x>0);
+      await jump.scrollIntoViewIfNeeded();
+      const tools=await page.locator('#assistant-strip-tools button').evaluateAll(items=>items.map(el=>{
+        const r=el.getBoundingClientRect();
+        return {left:r.left,right:r.right,width:r.width,height:r.height};
+      }));
+      assert(tools.every(r=>r.left>=0&&r.right<=width+1&&r.width>=44&&r.height>=44),JSON.stringify({width,tools}));
+      await page.screenshot({path:path.join(artifacts,'applied-filters-'+width+'.png')});
+      await jump.click();
+      assert.equal(await page.evaluate(()=>document.activeElement.id),'assistant-search-summary-title');
+      const space=await page.locator('#assistant-workspace-content').evaluate(el=>{
+        const r=el.getBoundingClientRect();
+        return Math.min(r.bottom,innerHeight)-Math.max(r.top,0);
+      });
+      assert(space>=Math.min(200,height*.5),'the conversation needs room to read conditions at '+width+'px, got '+space);
+      await page.screenshot({path:path.join(artifacts,'review-filters-'+width+'.png')});
+      await page.locator('#assistant-filter-return').click();
+      assert.equal(await page.evaluate(()=>document.activeElement.id),'assistant-results');
+      assert.equal(await page.locator('#assistant-results').evaluate(el=>el.scrollLeft),x);
+    }
+    assert.equal(freshCount(),reads);
+    assert.equal(await composer.inputValue(),'My unfinished question');
     await resumeQuestion.scrollIntoViewIfNeeded();
     await page.screenshot({path:path.join(artifacts,'later-page-compose-mobile.png')});
     const box=await resumeQuestion.boundingBox();
