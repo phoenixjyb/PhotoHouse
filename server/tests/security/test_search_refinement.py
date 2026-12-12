@@ -138,6 +138,14 @@ class SearchRefinementTests(unittest.TestCase):
 
     def test_bilingual_year_followups_keep_the_requested_calendar_precision(self):
         for words, start, end, desired in (
+                ('上一年的同月呢？', '2033-02-01', '2033-02-28', ('2032-02-01', '2032-02-29')),
+                ('the same month the following year', '2031-02-01', '2031-02-28', ('2032-02-01', '2032-02-29')),
+                ('那下一年同期呢', '2025-07-20', '2025-08-02', ('2026-07-20', '2026-08-02')),
+                ('How about the same dates the year before?', '2029-07-20', '2029-08-02', ('2028-07-20', '2028-08-02')),
+                ('What about the same month last year?', '2023-02-01', '2023-02-28', ('2031-02-01', '2031-02-28')),
+                ('去年同期', '2023-04-10', '2023-04-12', ('2031-04-10', '2031-04-12')),
+                ('同一月份的2024年', '2025-02-01', '2025-02-28', ('2024-02-01', '2024-02-29')),
+                ('上一年的同一月份', '2033-09-01', '2033-09-30', ('2032-09-01', '2032-09-30')),
                 ('What about the same month in 2024?', '2023-02-08', '2023-02-20', ('2024-02-01', '2024-02-29')),
                 ('换到2023年同月', '2024-02-01', '2024-02-29', ('2023-02-01', '2023-02-28')),
                 ('same dates in 2031', '2032-08-24', '2032-09-02', ('2031-08-24', '2031-09-02')),
@@ -188,6 +196,10 @@ class SearchRefinementTests(unittest.TestCase):
 
     def test_year_followups_fail_closed_without_exact_prior_dates(self):
         for words, date_filter, reason in (
+                ('上一年同月', {'from': '0001-01-01', 'to': '0001-01-31'}, 'invalid_date'),
+                ('same month the following year', {'from': '9999-01-01', 'to': '9999-01-31'}, 'invalid_date'),
+                ('上一年同期', {'from': '2032-02-28', 'to': '2032-02-29'}, 'date_reference_invalid_day'),
+                ('same month last year', {'from': '2032-08-24', 'to': '2032-09-02'}, 'month_reference_unavailable'),
                 ('same month in 2031', {'from': None, 'to': '2032-09-02'}, 'date_reference_unavailable'),
                 ('2031年同期', {'from': '2031-12-28', 'to': '2032-01-04'}, 'date_reference_unavailable'),
                 ('2031年同月', {'from': '2032-08-24', 'to': '2032-09-02'}, 'month_reference_unavailable'),
@@ -207,6 +219,20 @@ class SearchRefinementTests(unittest.TestCase):
         ambiguous = plan_query(words, now=NOW, entities=entities, previous_filters=PREVIOUS, refine=True)
         self.assertEqual((ambiguous.status, ambiguous.reason), ('clarification', 'ambiguous_date_entity'))
         self.assertEqual(ambiguous.filters, PREVIOUS)
+
+    def test_year_comparisons_need_an_authorized_and_unambiguous_reference(self):
+        for words in ('去年同期', 'same month last year', '上一年同月', '同一月份的2024年'):
+            with self.subTest(words=words):
+                self.assertEqual(plan(words, previous=None).reason, 'refine_without_context')
+                self.assertEqual(plan(words, previous={'media': ['video']}).reason, 'date_reference_unavailable')
+                entities = resolved_entities(words)
+                ambiguous = {**entities, 'labels': [words],
+                             'groups': {'people': ['301'], 'locations': [], 'tags': []}}
+                result = plan_query(words, now=NOW, entities=ambiguous, previous_filters=PREVIOUS, refine=True)
+                self.assertEqual((result.status, result.filters), ('clarification', PREVIOUS))
+                disabled = {**entities, 'enabled': [key for key in entities['enabled'] if key != 'date']}
+                result = plan_query(words, now=NOW, entities=disabled, previous_filters=PREVIOUS, refine=True)
+                self.assertEqual((result.status, result.filters), ('clarification', PREVIOUS))
 
     def test_adjacent_month_keeps_other_filters_across_year_and_leap_boundaries(self):
         for words, before, after in (

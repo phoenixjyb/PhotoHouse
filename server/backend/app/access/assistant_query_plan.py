@@ -425,6 +425,9 @@ def _extract_dates(text, today, *, month_year=None):
     for match in chinese_month.finditer(text):
         if overlaps(match):
             continue
+        # 同一月份 refers to the selected month. Its suffix isn't January.
+        if match.group(0) == '一月份' and match.start() and text[match.start() - 1] == '同':
+            continue
         if not month_year:
             return [], text, 'conflicting_dates'
         add(match, *_month_bounds(month_year, _ZH_MONTHS[match.group(1)]))

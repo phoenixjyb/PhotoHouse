@@ -55,8 +55,12 @@ _RELATIVE_EARLIER = re.compile(
     r'(?:a\s+bit|a\s+little)\s+earlier(?:\s+please)?|'
     r'earlier(?:\s+please)?|earlier一点)[\s,，。.!！?？]*$', re.I)
 _DATE_YEAR_REFERENCE = re.compile(
-    r'(?:(?:(?:what|how)\s+about\s+)?(?:the\s+)?same\s+(?P<en>month|dates?|day)\s+in\s+(?P<en_year>(?:19|20)[0-9]{2})'
-    r'|(?:换到\s*)?(?P<zh_year>(?:19|20)[0-9]{2})\s*年\s*(?P<zh>同月|同期|同一天|同一日期范围))'
+    r'(?:(?:(?:what|how)\s+about\s+)?(?:the\s+)?same\s+(?P<en>month|dates?|day)\s+'
+    r'(?:in\s+(?P<en_year>(?:19|20)[0-9]{2})|(?P<last>last\s+year)'
+    r'|the\s+(?P<earlier>previous\s+year|year\s+before)|the\s+(?P<later>following\s+year|year\s+after))'
+    r'|(?:(?:换到|那)\s*)?(?:(?:(?P<zh_year>(?:19|20)[0-9]{2})\s*年|(?P<relative>上一年|下一年|去年))'
+    r'\s*的?\s*(?P<zh>同月|同一个月|同一月份|同期|同一天|同一日期范围)'
+    r'|同一月份的\s*(?P<trailing_year>(?:19|20)[0-9]{2})\s*年)(?:呢)?)'
     r'[\s,，。.!！?？]*$', re.I)
 # These forms move from the result's month, unlike "last month" and 上个月.
 _ADJACENT_MONTH_PHRASE = (
@@ -204,8 +208,19 @@ def _plan_date_year_reference(words, match, *, now, entities, previous_filters, 
     start, end = date.fromisoformat(prior['from']), date.fromisoformat(prior['to'])
     if start.year != end.year:
         return clarify('date_reference_unavailable')
-    year = int(match.group('en_year') or match.group('zh_year'))
-    if match.group('en') == 'month' or match.group('zh') == '同月':
+    # “Last year” uses the same calendar as a fresh search. “The previous
+    # year” steps from the selected dates, even for an older family album.
+    explicit = match.group('en_year') or match.group('zh_year') or match.group('trailing_year')
+    if explicit:
+        year = int(explicit)
+    elif match.group('last') or match.group('relative') == '去年':
+        year = now.year - 1
+    else:
+        year = start.year + (1 if match.group('later') or match.group('relative') == '下一年' else -1)
+    if not date.min.year <= year <= date.max.year:
+        return clarify('invalid_date')
+    if (match.group('en') == 'month' or match.group('zh') in {'同月', '同一个月', '同一月份'}
+            or match.group('trailing_year')):
         if start.month != end.month:
             return clarify('month_reference_unavailable')
         start, end = _month_bounds(year, start.month)

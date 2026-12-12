@@ -167,6 +167,23 @@ class AssistantIntentSearchTests(unittest.TestCase):
                     self.assertEqual(back['items'], first['items'])
         self.assertEqual(self.planner.calls, [])
 
+    def test_year_comparisons_preserve_people_and_media_across_empty_results(self):
+        for version in (2, 3):
+            ask = self.intent if version == 3 else self.turn
+            initial = ask('find photos of Sample Child in September 2032').json()
+            for words in ('上一年的同月', 'the same month the previous year'):
+                with self.subTest(version=version, words=words):
+                    past = ask(words, context=initial['context']).json()
+                    self.assertEqual(past['kind'], 'results', past)
+                    self.assertEqual(past['filters'], {**initial['filters'],
+                        'date': {'from': '2031-09-01', 'to': '2031-09-30'}})
+                    self.assertEqual(past['items'], [])
+                    restored = ask('那下一年同月呢？', context=past['context']).json()
+                    self.assertEqual(restored['filters'], initial['filters'])
+                    self.assertEqual(restored['items'], initial['items'])
+                    self.assertIsNone(restored['effect'])
+        self.assertEqual(self.planner.calls, [])
+
     def test_adjacent_month_followups_keep_descriptive_search_without_provider_calls(self):
         initial = self.intent(
             'find photos of Sample Child and Sample Adult at Example region in October 2032 playing in snow').json()
@@ -202,6 +219,7 @@ class AssistantIntentSearchTests(unittest.TestCase):
         for words in ('the month before red coat that', 'the month after\u3000red coat\u3000that',
                       'the next red coat month', 'videos from that red coat month',
                       'October red coat instead', 'the same red coat month in 2024',
+                      'the same red coat month the previous year', 'the same red coat month last year',
                       'ｔｈｅ month before red coat that'):
             with self.subTest(words=words):
                 self.planner.calls.clear()
@@ -250,6 +268,8 @@ class AssistantIntentSearchTests(unittest.TestCase):
                 self.assertIn('reviewed name', ambiguous['reply'])
 
                 for words, literal in (('find photos containing "the following month"', 'the following month'),
+                                       ('找包含“去年同期”的照片', '去年同期'),
+                                       ('find photos containing "same month last year"', 'same month last year'),
                                        ('找包含“下一个月呢”的照片', '下一个月呢')):
                     quoted = turn(words, context=first['context']).json()
                     self.assertEqual(quoted['kind'], 'results', quoted)
