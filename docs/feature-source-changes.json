@@ -41198,6 +41198,46 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Make thumbnail arrows follow real overflow and scroll position. Accept short explicit bilingual media follow-ups. Reuse the ascending catalog order and check each bounded row before serialization while preserving source authorization, budget and result behavior."
+    },
+    {
+      "feature": "jude-spoken-return-from-paged-results",
+      "source_commit": "fb810e1d68f2330d307cb367b83be9eadb2e3fb4",
+      "base_commit": "69b081df131ff3b64646858faf9bbe8bff3cfa4c",
+      "files": [
+        {
+          "path": "docs/product-roadmap/data.js",
+          "before_sha256": "681f97b91cc4d01543a3601bd75f42bb6eb22e3e30e14053709e35e27aaf08ff",
+          "sha256": "9867ad8e3683335d74b1a65127919f2a094680ac8b504e7077b324b8dc09fa09"
+        },
+        {
+          "path": "docs/product-roadmap/roadmap.md",
+          "before_sha256": "1bb4853108d369bcb3c1ed3577cbca49117a0c6e634e1772ed2f032546d1eb3d",
+          "sha256": "874201f3388091da406693bca05480b6bf2113dc68c1e8fc929cb007b9d352fd"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "2e36bf4d27893ffd02b18fec26adac3ac08285770b10adeee0b0c5008ee34fb9",
+          "sha256": "caf2d0bf74d648f74526d18c4a9284a7de78577f1d180ccb6a5fd65bc5976090"
+        },
+        {
+          "path": "server/backend/app/ui/access/voice-session-control.js",
+          "before_sha256": "265a002401f5ceb74bd8ca3b0a8857f2b253698098358a9ad9f6d3628e48a724",
+          "sha256": "9d0ddc7c2ce8fc9128a9e22d1995fd35751ab0e696f212fbead669408cfc0164"
+        },
+        {
+          "path": "server/tests/security/test_assistant_voice_session_browser.cjs",
+          "before_sha256": "f42c16ff83cf370521a5f9b83e674094c324787ebda69d9c2e2c36394f54c142",
+          "sha256": "6cc91f6c0743c5167f81c65897c209ec5e7f2c0ec859010debff9223e171dc79"
+        },
+        {
+          "path": "server/tests/ui/voice-session-control.test.mjs",
+          "before_sha256": "bcf733c774aab5ed8c1067f527ef603f6e505f391fc545bbcb07b6a6e2a5d251",
+          "sha256": "01272eec69e6987f5495152760cfb1723af501783dc36839e4a4181a6b1b2c8d"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Allow a foreground bilingual voice command to return from authorized paged results to the same conversation. Revalidate the existing result and respect Pause while the read is pending."
     }
   ]
 }
