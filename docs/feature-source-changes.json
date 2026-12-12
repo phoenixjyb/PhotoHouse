@@ -41862,6 +41862,26 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "A definite per-thread refusal is scoped before reservation. Keep the optional agent available, show the new conversation action by the preserved draft, and retain receipt recovery for uncertain failures."
+    },
+    {
+      "feature": "jude-reply-language-dec13",
+      "source_commit": "ad5eef228c1bff1e191cac83477304ae4c2aa14b",
+      "base_commit": "309b4181cd31c4ee0d413e422ea56c3b51ad281d",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "aa735f04d9c721a4df123e24b5844d7f360f476e6f5193e6ccc739f0ae2fee50",
+          "sha256": "e19cc8c76a375fcffacdf1b3784bfcb3e12e4b20b11b7d0aab82752283596985"
+        },
+        {
+          "path": "server/tests/security/test_assistant_workspace_browser.cjs",
+          "before_sha256": "de4116f5da3c9321547a046f3c249be3759798533948d15a3a5ab32d16cad138",
+          "sha256": "2bbf946627551f4c56262819f2b0aba230e91eb7bd8053653c49218bcfed7a77"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Capture the requested locale before repaint and verify the actual preference payload and reply using a prompt in the opposite language."
     }
   ]
 }
