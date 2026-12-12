@@ -42007,6 +42007,36 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Share derived facts only within the same private turn and runtime. Preserve complete account, source, binding and response checks at each read."
+    },
+    {
+      "feature": "jude-month-dialogue",
+      "source_commit": "b6ac2d71bf90cb6730f05a695c07ffb952ae1a68",
+      "base_commit": "745803e0586d78c11cfa712551cfab95658ed4d6",
+      "files": [
+        {
+          "path": "server/backend/app/access/search_intent.py",
+          "before_sha256": "8bfad7c740c467fd866ec5eabba4e32dffcf3ecd50fabb5cf7717a02f064bc39",
+          "sha256": "62e3f7067d0b97f890c0154fb4332881f92818518201ad40512c06a6b4678ad1"
+        },
+        {
+          "path": "server/backend/app/access/search_refinement.py",
+          "before_sha256": "ec93be776b1c5b64237caf25872001f470e68b6c98e3e4d4d1db29dc2191c35e",
+          "sha256": "0a79906e4af3880d18b1f6c82d264f15c0968976e09a7858893987aff6959de1"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_search.py",
+          "before_sha256": "f5c53a3fd70dbc592efacc4b427d4da3505f02d5f26937bb1f3e421fe3de16ca",
+          "sha256": "7ee017addd980bb1d3c2cbba30044dac06a20b8f599c6878021a5f86e71d3d91"
+        },
+        {
+          "path": "server/tests/security/test_search_refinement.py",
+          "before_sha256": "b7a97eea6cd575a777f90545d6ddf3edecc4744bd996ad015162879b8f574c13",
+          "sha256": "006c51b584cc9d528aa65cc6a030878652f2ba5b4d911ce4dcd19a01b35d851d"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Constrain relative month references, correction phrases and media changes to a validated conversation. Refuse ambiguous ranges and fabricated commands."
     }
   ]
 }
