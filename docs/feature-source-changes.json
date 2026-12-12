@@ -41722,6 +41722,81 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Recognize a question stem separately from later caption cues. Preserve exact quotes, pronoun grounding, reviewed-label collisions and unsupported constraints in v2 and v3. Rejoin checked media follow-ups by voice on later pages."
+    },
+    {
+      "feature": "jude-current-search-counts-dec13",
+      "source_commit": "d7515a64a74ec2c8b7d2bd7454c5274eff21650e",
+      "base_commit": "74fd86b4f7a884910715745ad1d64292f38da65e",
+      "files": [
+        {
+          "path": "server/backend/app/access/assistant.py",
+          "before_sha256": "3c65106bf5979566405f45d0dbb9fcb58aeae7229ebf19143e001d8ae3fee11c",
+          "sha256": "1c58eed26cef5ee7548b06a6912259ad020b09501c7980030b56353b38cc5f6b"
+        },
+        {
+          "path": "server/backend/app/access/assistant_search.py",
+          "before_sha256": "7665594367eccc039a0d22f2e53941be8a16bf1cc62d2db8e07cc58feab3cdb9",
+          "sha256": "3d225e2558023f51771d565306f8943499492d75f7f3d48cbd151a1b9be2d80f"
+        },
+        {
+          "path": "server/backend/app/access/discovery.py",
+          "before_sha256": "f156e186b8b8f9dcf065601d3ea720092cebed9df8ebb22bf2558570a77fc334",
+          "sha256": "00b4867faa84301ff6f3df8d0d8cfb29ad09b6aef3e4d5d3374b13281dfbf566"
+        },
+        {
+          "path": "server/backend/app/access/search_explanation.py",
+          "before_sha256": "c7b4d630ed196003e91d3038ec35ffd4f8e3c9de194f259584acd47bca885a94",
+          "sha256": "3abbc83ddc09a3babc68e023de7902a4f2d6708e36c7d66e127d243322972136"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "b87f49c809ddf371b9043439a65d295564b030d3dde58770d89c9578b77dd436",
+          "sha256": "d8050bed4ed23b64ff1c780432a53b9459f8450e02db5bbe0bbbaef02861696c"
+        },
+        {
+          "path": "server/backend/app/ui/access/assistant-private-workspace.js",
+          "before_sha256": "78d6a64dc5208f42d1b77cd5ea1122ea28bc24c1effcfe38be622c1e2d365287",
+          "sha256": "c83833c5b2f60ee423537453dcc2a62d21fc0fe0e894495dc8ccc030c0e5366e"
+        },
+        {
+          "path": "server/tests/security/assistant_story_selection_browser_bridge.py",
+          "before_sha256": "4cbe16ec011a0671d428afce2c83a6bea57ca986d572167d5b2ddaea8f3ef88b",
+          "sha256": "676c4e5440475862113d08f64985d7b6dcc9579555eba409e90b2f95b2a0ac86"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_search.py",
+          "before_sha256": "37c97fc020c211f6d588de57c59de75f4d52a6be20bde71b6042c822209c70e9",
+          "sha256": "f5c53a3fd70dbc592efacc4b427d4da3505f02d5f26937bb1f3e421fe3de16ca"
+        },
+        {
+          "path": "server/tests/security/test_assistant_result_pages.py",
+          "before_sha256": "dd8b8f2f0b3e64528dc3795441f3ba4747caaa9820fa9ce7fbf8f34300575b10",
+          "sha256": "9c4a117658493b93ed83253cf4e558932d3acb1c23e6c30c234a669349697df8"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection.cjs",
+          "before_sha256": "ae4bb428b3e78a064b5144fa402192ea2e9e28da321e597531e22af72a00bbb6",
+          "sha256": "5412af80a4856f1dbda46e2ebcaaa8939b7ec17ad0563d0e797314d2d5154628"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "ecc29f421832f5e80813a4030e9c3e424a72ff6f9f753b2866503d9cf5122873",
+          "sha256": "7861b06d71df2aae2ef7b3530a6a777f06ee543464ebaa2b076f37a85e58267d"
+        },
+        {
+          "path": "server/tests/security/test_search_explanation.py",
+          "before_sha256": "52ca87fed067d93c7dfe78c88770d06c261e341328f32594dbdc5423776e2fe2",
+          "sha256": "f43f894546e957e88c6fa4214d8264fe9143a5f33b18b4d3a261f6840be175a6"
+        },
+        {
+          "path": "server/tests/ui/assistant-private-workspace.test.mjs",
+          "before_sha256": "e18e338294bbe74962756d82f534b1a3e955325cbf49a5a827f2c40cbf1a3688",
+          "sha256": "fcc2e8673515731eb1282dd757e7ff04f08793c8cc9f959371e9e9626f136bd0"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Jude counts all authorized matches by media type using the active search, handles spoken counts from a later page, and preserves ordered picks when the confirmed result is identical."
     }
   ]
 }
