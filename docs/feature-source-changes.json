@@ -42447,6 +42447,56 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Run the initial closed filter lookup after gallery rendering. Keep open filters immediate, discard obsolete reads, and verify request ordering in the browser."
+    },
+    {
+      "feature": "jude-later-page-typed-media-followup",
+      "source_commit": "afcc851105fb8eee542a588dd0b558f258dd293f",
+      "base_commit": "9f81370731ff6eb618420a59f96c9ecd4464ca45",
+      "files": [
+        {
+          "path": "docs/JUDE_ASSISTANT.md",
+          "before_sha256": "8e4769a7b656351955acedec19dbab68c84de5cc5c1e56dded4ec8998b1bfeef",
+          "sha256": "ad897562b54e5f2c0376ebe2ffa87a0fe465fcc0a66923903f3472ce2b3d879c"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "ee3da4e72745c31eb9c72cfd148cee2f4efc32ea455d417af094fcafd958ee1a",
+          "sha256": "509dc883dcb6ab3da066d5c74cbe6deabcc223f1e2924adbe851b32eebc7e2d7"
+        },
+        {
+          "path": "server/backend/app/ui/access/assistant-private-workspace.js",
+          "before_sha256": "2c89ab32230537826affb18fc4a5d100cd5d22a7e1e43732cbecfeac21810a24",
+          "sha256": "31fe860f3ab3cf0925ce54626c596a6c0876b3f58a5e48e8f4c32a2b861b4b5d"
+        },
+        {
+          "path": "server/backend/app/ui/access/voice-session-control.js",
+          "before_sha256": "9b2f59386882f21ed7878eee3bcd8e0144090822661095974088e51e3ab7df9b",
+          "sha256": "23ea542b68c92234f2bdbfa05d970a9216f988305133871cbe29c8dbddbbad2b"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_search.py",
+          "before_sha256": "56581089ee73e8d904fd1cf06b19efceea3d0f2f1983e43c372b86ea7a048c51",
+          "sha256": "1414a534ca23c7d87027a35a800c87b3a3702eb947b68c1167dccfa63ba81dbf"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection.cjs",
+          "before_sha256": "a94a7059d95c18ff48d04fea096958329f11f222b46533179ecb81f222aed88a",
+          "sha256": "454301a80dd7c76ca2572c4d3240edf31a37154a7bb79a7d0b111985b63cf49c"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "f63501693d3e933ad8415170ff1e0eb1c8ac965035fcc2dda361eea05832938b",
+          "sha256": "0dad7fb5c094296e2e3b5fa78ce6f5b68f0f87804263120987de1fbd7e5115c6"
+        },
+        {
+          "path": "server/tests/ui/voice-session-control.test.mjs",
+          "before_sha256": "0220429412f9049070b3ff31856c41cbaf6afda66ce9a9fb49a2a89221377a91",
+          "sha256": "324e09e411018828c970f55dadd21486f170d2b8ba7c5c990482ff0c4b919c20"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Explicit short media filters recheck the same thread and search. Preserve edits and picks, and prevent a retry from dropping prior filters after a failed return. Includes bilingual tested examples."
     }
   ]
 }
