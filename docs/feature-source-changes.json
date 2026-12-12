@@ -42067,6 +42067,26 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Read capability, preference and history dependencies in bounded groups. Keep sends gated until all reads settle. A denied old request cannot clear another account's draft."
+    },
+    {
+      "feature": "jude-suspended-question",
+      "source_commit": "6502f9ba7e53205afc2e11119c72f5398aadad5f",
+      "base_commit": "004fa8164eebd055377b130bc9ff410b15c94ac0",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "02976d3eb1b5fa1d51fbf79fcc9964e7fc057dec571091f8b2be1742eaf869a9",
+          "sha256": "38ed7d8f7a1b7183dac20aa79233ed543c0f0188955689e3f881800765c8235c"
+        },
+        {
+          "path": "server/tests/security/test_assistant_locale_resume_browser.cjs",
+          "before_sha256": "b5e3a860c64e2f4be8b3b75ab756043c7996f2c4ff280afddfdb709b7cb689a6",
+          "sha256": "4fe69e26ae26debc7513aa294cd8cf36f2146f8b591c2abbce1c3c45c9668a72"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Let the same authenticated account and library recover unsent text after a brief tab switch. Keep the draft only in tab memory for up to 15 minutes and require a fresh same-revision read. Never activate the microphone or send on return."
     }
   ]
 }
