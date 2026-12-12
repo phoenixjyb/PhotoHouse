@@ -42777,6 +42777,36 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Measure an incoming private search strip after the idle voice prompt finishes wrapping. Check that the first photo can be tapped on a phone after reopening, with no new turn or speech."
+    },
+    {
+      "feature": "web-explicit-account-session-recovery-20261213",
+      "source_commit": "419cac2868bb7eee3c1f4395c9cd021564b3d9b0",
+      "base_commit": "1b80a0435ab2605978ac758e8a337a025e129425",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "738ff186c203552291cb5f25741d147060b009ca7c880a9b7c925d90a636a486",
+          "sha256": "9a8d4a86000666d7b90925c97c9a410b06ce7fe6551354fcd7b629c481d399e1"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "51a0bf495e5d6bf77709b11c1059d2e642ab5701f2e4a78c3160055f16c93485",
+          "sha256": "8f4d9e4bc01450fc8d36228466b5e726eaf12976283cdfd853006ba9ed382704"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "363b6d2296285792d49c7deb2e67688cefbade6aaa160e6e6ba06ca442b73864",
+          "sha256": "9b3e264b2c76611f4453d3556345aa8549da3cea665e068a789cece6db2cd280"
+        },
+        {
+          "path": "server/tests/security/test_assistant_locale_resume_browser.cjs",
+          "before_sha256": "9f3e3bcd6fe6c9ef6aa04ee12f6c50a2ac7f338d173f29d91325620c02740231",
+          "sha256": "55c5c14eda35af2f9cdcba015ab5f060f75268fea8fc8eac91a44fb66fb5c7d2"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Require the entered phone on both the probe and the restored session. Offer explicit browser sign-out for account switches and registration without replaying login or losing invitation details."
     }
   ]
 }
