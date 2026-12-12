@@ -41662,6 +41662,66 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Use the current reply to summarize active dates and media in the call view. Jump to conditions and back without sending a request, clearing the composer, or changing voice state. Verify mobile text resizing, landscape space, keyboard focus and current gallery position."
+    },
+    {
+      "feature": "assistant_about_opener_refinements",
+      "source_commit": "d12969f15410a5a288f94193c73edaa12d75ac21",
+      "base_commit": "2076408d1957e9ba5cbaf946bf79290cdcc36b87",
+      "files": [
+        {
+          "path": "server/backend/app/access/assistant_query_plan.py",
+          "before_sha256": "79324ce8ce720c15babb55d24bc25e296fa801ce4e1c4c828dcdf8982c093d09",
+          "sha256": "72a7983a72c0be35618be84f3fdae417c92631f140bbb8f93057a37101bb88dc"
+        },
+        {
+          "path": "server/backend/app/access/search_intent.py",
+          "before_sha256": "e8a41987fe2746fc276542a140fb8d755b0caacce39237d7e6534cabd870f5d4",
+          "sha256": "8bfad7c740c467fd866ec5eabba4e32dffcf3ecd50fabb5cf7717a02f064bc39"
+        },
+        {
+          "path": "server/backend/app/access/search_refinement.py",
+          "before_sha256": "f018f42542ab6dc610334ce84aecf775421b43b5175758943ea14e085715454e",
+          "sha256": "ec93be776b1c5b64237caf25872001f470e68b6c98e3e4d4d1db29dc2191c35e"
+        },
+        {
+          "path": "server/backend/app/ui/access/voice-session-control.js",
+          "before_sha256": "1f37a1926f1659b6976dbd57b9321255525dc6a7efc1d324bbcc9a4600b44863",
+          "sha256": "9b2f59386882f21ed7878eee3bcd8e0144090822661095974088e51e3ab7df9b"
+        },
+        {
+          "path": "server/tests/security/assistant_story_selection_browser_bridge.py",
+          "before_sha256": "a2ef313449374fdf10d169260d0111a53a8fae41911579c249cb9e4297ee4c8d",
+          "sha256": "4cbe16ec011a0671d428afce2c83a6bea57ca986d572167d5b2ddaea8f3ef88b"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_search.py",
+          "before_sha256": "da586bb2eb16f9c46e1b29128c4b22ef96fe53f74c778161101410d6e35d9f51",
+          "sha256": "37c97fc020c211f6d588de57c59de75f4d52a6be20bde71b6042c822209c70e9"
+        },
+        {
+          "path": "server/tests/security/test_assistant_query_plan.py",
+          "before_sha256": "86620c398643dea5d47b59b060f725bac8a5172ef489000cfcafb63af81dd0ce",
+          "sha256": "38392f0720975af1d9a1d80c4126687c04bc4c6050914768b9656ffdaee8e5a3"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "0c36ce97a8e2ba5ff369fdba329b14b0d4a20a7cfee8e58d80a4fac3a57c1211",
+          "sha256": "ecc29f421832f5e80813a4030e9c3e424a72ff6f9f753b2866503d9cf5122873"
+        },
+        {
+          "path": "server/tests/security/test_search_refinement.py",
+          "before_sha256": "e1c184311a8ee716e683a4b84cb6a28f40a9dccab45f0d94a18bb7337e8053a9",
+          "sha256": "b7a97eea6cd575a777f90545d6ddf3edecc4744bd996ad015162879b8f574c13"
+        },
+        {
+          "path": "server/tests/ui/voice-session-control.test.mjs",
+          "before_sha256": "264714b78d703f2c1f449844403bd6f28c2288eec41d241bfde5a7e02ece2caf",
+          "sha256": "0220429412f9049070b3ff31856c41cbaf6afda66ce9a9fb49a2a89221377a91"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Recognize a question stem separately from later caption cues. Preserve exact quotes, pronoun grounding, reviewed-label collisions and unsupported constraints in v2 and v3. Rejoin checked media follow-ups by voice on later pages."
     }
   ]
 }
