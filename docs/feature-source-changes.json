@@ -41303,6 +41303,36 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Include the same scoped, count-free navigation catalogue in the opt-in web session response and retain the separate request on older servers."
+    },
+    {
+      "feature": "jude-structured-page-and-text-projection",
+      "source_commit": "e9f3261995dbb526b61138391ec98cd3cb68c8c8",
+      "base_commit": "dee451daa1bd1f53cd2e931e72185aad4da46e84",
+      "files": [
+        {
+          "path": "server/backend/app/access/assistant_search.py",
+          "before_sha256": "ece7b3f1c53607c37f842c39b83d26250772de3c4ab4a410a5291a9ac55d1467",
+          "sha256": "e30807557c77dd21af8472bac33bc8aadd50d84b0a521eac04c9c2a04dbaa36f"
+        },
+        {
+          "path": "server/backend/app/access/discovery.py",
+          "before_sha256": "db58e9751564052c420d752893709ea6010f9cb8f54e63e0eac50c73e43c4080",
+          "sha256": "f156e186b8b8f9dcf065601d3ea720092cebed9df8ebb22bf2558570a77fc334"
+        },
+        {
+          "path": "server/tests/security/test_discovery_index_document.py",
+          "before_sha256": "9a4f3fe623dfd2db05257fd64e753ef23349113d8b5867731731138411908059",
+          "sha256": "0b3c70b07362b944ff638df4dd818cd467b9c031c9aa48d15bafde68ab4d42e5"
+        },
+        {
+          "path": "server/tests/security/test_search_turn_projection.py",
+          "before_sha256": "ebc3e4c9b0436f8ffa6a50d494f1c2b63879490c153102cbcdc19c8e0206fa92",
+          "sha256": "b6a8b0cd6c4b038aa969efc17e1a676353429c2643a00c3dd532b55007a9bd30"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Validate canonical IDs in a single pass, count structured matches without building off-page cards, and derive lexical evidence only when required after full authorization and current source checks."
     }
   ]
 }
