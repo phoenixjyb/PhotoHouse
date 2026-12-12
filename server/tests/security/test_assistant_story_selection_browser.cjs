@@ -581,9 +581,12 @@ let browser,context,page;
       const shown=await page.evaluate(()=>{
         const viewport=document.getElementById('assistant-workspace-content').getBoundingClientRect();
         const first=document.querySelector('#assistant-results .assistant-thumbnail-open').getBoundingClientRect();
-        return {top:Math.round(first.top-viewport.top),bottom:Math.round(viewport.bottom-first.bottom)};
+        const nav=document.getElementById('assistant-result-pages'),row=nav.getBoundingClientRect();
+        return {top:Math.round(first.top-viewport.top),bottom:Math.round(viewport.bottom-first.bottom),
+          pagerTop:Math.round(row.top-viewport.top),before:row.bottom<=first.top,overflow:nav.scrollWidth-nav.clientWidth};
       });
       assert(shown.top>=0&&shown.bottom>=0,`paging must reveal the first thumbnail ${JSON.stringify(shown)}`);
+      assert(shown.before&&shown.pagerTop>=0&&shown.overflow<=1,`show the current range immediately above the photos ${JSON.stringify(shown)}`);
     };
     const secondPage=async(keyboard=false)=>{
       const next=page.locator('#assistant-result-page-next');
@@ -593,6 +596,17 @@ let browser,context,page;
       await checkThumbnails();
       if(keyboard)assert.equal(await page.evaluate(()=>document.activeElement.id),'assistant-results');
     };
+    await page.setViewportSize({width:390,height:844});
+    await search('找2026年1月示例儿童的照片');
+    await checkThumbnails();
+    await page.locator('#assistant-result-page-next').click();
+    await page.waitForFunction(()=>!document.getElementById('assistant-result-page-previous').disabled);
+    await checkThumbnails();
+    assert.match(await page.locator('#assistant-result-page-position').innerText(),/21–40/);
+    await page.locator('#assistant-result-page-return').click();
+    await page.waitForFunction(()=>document.getElementById('assistant-result-page-return').hidden&&
+      !document.getElementById('assistant-result-page-next').disabled);
+    await page.setViewportSize({width:1280,height:900});
     await search('找示例儿童的照片');
     await secondPage(true);
     await page.locator('#assistant-result-page-previous').click();
@@ -612,6 +626,15 @@ let browser,context,page;
     for(const [width,height,font] of [[670,320,100],[320,844,200],[390,844,150]]){
       await page.setViewportSize({width,height});
       await page.evaluate(size=>document.documentElement.style.fontSize=size+'%',font);
+      const pages=page.locator('#assistant-result-pages');
+      const row=await pages.evaluate(nav=>({
+        width:nav.clientWidth,scroll:nav.scrollWidth,height:nav.clientHeight,
+        targets:[...nav.querySelectorAll('button')].map(el=>[el.offsetWidth,el.offsetHeight])
+      }));
+      assert(row.scroll<=row.width+1&&row.height<=90&&row.targets.every(([w,h])=>w>=44&&h>=44),
+        JSON.stringify({width,font,row}));
+      assert.equal(await pages.getByRole('button',{name:'上一页'}).count(),1);
+      assert.equal(await pages.getByRole('button',{name:'下一页'}).count(),1);
       await page.locator('#assistant-results').evaluate(el=>{el.scrollLeft=el.scrollWidth;});
       const x=await page.locator('#assistant-results').evaluate(el=>el.scrollLeft);
       assert(x>0);

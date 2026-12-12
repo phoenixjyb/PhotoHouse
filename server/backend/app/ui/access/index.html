@@ -296,11 +296,14 @@
         <div id="assistant-result-home">
         <div id="assistant-result-block" class="assistant-result-block">
         <nav id="assistant-result-pages" class="assistant-scene-pages" hidden aria-label="Search result pages">
-          <button id="assistant-result-page-previous" class="quiet" type="button" data-i18n="assistantResultPrevious">上一页</button>
-          <span id="assistant-result-page-position" class="fine" aria-live="polite"></span>
-          <button id="assistant-result-page-next" class="quiet" type="button" data-i18n="assistantResultNext">下一页</button>
-          <button id="assistant-result-page-return" class="quiet" type="button" data-i18n="assistantResultReturn">返回首批结果并继续提问</button>
+          <button id="assistant-result-page-previous" class="quiet" type="button" aria-controls="assistant-results"><span data-i18n="assistantResultPrevious">上一页</span></button>
+          <span id="assistant-result-page-position" class="fine" aria-live="polite" aria-atomic="true">
+            <span id="assistant-result-page-description"></span>
+            <span id="assistant-result-page-range" aria-hidden="true"></span>
+          </span>
+          <button id="assistant-result-page-next" class="quiet" type="button" aria-controls="assistant-results"><span data-i18n="assistantResultNext">下一页</span></button>
         </nav>
+        <button id="assistant-result-page-return" class="quiet" type="button" data-i18n="assistantResultReturn" hidden>返回首批结果并继续提问</button>
         <section id="assistant-story-selection" class="assistant-story-selection" hidden aria-labelledby="assistant-story-selection-title">
           <div class="assistant-story-selection-heading">
             <h3 id="assistant-story-selection-title" data-i18n="assistantStoryTitle">挑选照片和视频</h3>

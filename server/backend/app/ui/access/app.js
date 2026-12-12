@@ -1492,7 +1492,9 @@
     session.phase='listening';
     syncAssistantControls();
     if(action!=='continue_search'){
-      $('assistant-results').scrollIntoView({block:'start',inline:'nearest',behavior:'instant'});
+      const strip=$('assistant-results'),first=strip.querySelector('.assistant-result:not([hidden]) .assistant-thumbnail-open');
+      if(first&&$('assistant-workspace-dialog').open)revealAssistantPreview($('assistant-workspace-content'),first);
+      else strip.scrollIntoView({block:'start',inline:'nearest',behavior:'instant'});
     }
     void captureAssistantVoice(voiceToken,binding);
   }
@@ -2144,6 +2146,9 @@
     const scroller=assistantTrailScroller(list);
     if(scroller===list)return list.scrollHeight-list.clientHeight-list.scrollTop<=2;
     const bounds=scroller.getBoundingClientRect(),tail=list.getBoundingClientRect();
+    // The pick and story controls can extend well below the current reply.
+    const preview=list.lastElementChild?.querySelector('#assistant-results .assistant-thumbnail-open');
+    if(preview&&tail.bottom>bounds.top&&preview.getBoundingClientRect().top<bounds.bottom)return true;
     return tail.bottom>bounds.top&&tail.bottom<=bounds.bottom+2;
   }
   function captureAssistantTrailPosition(list){
@@ -2162,12 +2167,29 @@
     }
     scroller.scrollTop=saved.entries.length?0:saved.scrollTop;
   }
+  function revealAssistantPreview(scroller,thumbnail){
+    const bounds=scroller.getBoundingClientRect(),image=thumbnail.getBoundingClientRect();
+    const pages=$('assistant-result-pages');
+    const top=pages.hidden?image.top:pages.getBoundingClientRect().top;
+    // Keep the range beside the first preview whenever both fit. With large
+    // type or a very short viewport, give the preview the available space.
+    const start=image.bottom-top+16<=bounds.height?top:image.top;
+    const available=start-bounds.top-Math.max(0,Math.min(8,bounds.height-image.height));
+    const offset=Math.min(available,Math.max(0,image.bottom-bounds.bottom+8));
+    if(offset)scroller.scrollTop+=offset;
+  }
   function revealAssistantTrailTail(list,{explicit=false}={}){
     const scroller=assistantTrailScroller(list);
     if(scroller===list){list.scrollTop=list.scrollHeight;return;}
+    const preview=list.lastElementChild?.querySelector('#assistant-results .assistant-thumbnail-open');
+    if(preview){
+      const pages=$('assistant-result-pages'),first=pages.hidden?preview:pages;
+      if(list.getBoundingClientRect().bottom-first.getBoundingClientRect().top+16>scroller.clientHeight)
+        return revealAssistantPreview(scroller,preview);
+    }
     const distance=list.getBoundingClientRect().bottom-scroller.getBoundingClientRect().bottom+8;
     // Change only the owned pane; scrollIntoView could scroll the page or move
-    // the sticky voice controls. Automatic following never jumps upwards.
+    // the sticky voice controls. A short row can show all of its actions.
     if(explicit||distance>0)scroller.scrollTop+=distance;
   }
   function updateAssistantTrailLatest(){
@@ -2285,14 +2307,13 @@
       root.scrollLeft=scrollLeft;
       focused?.focus({preventScroll:true});
     }
+    // Keep the page numbers between the initial spoken summary and the
+    // current thumbnails. The return action stays below the strip.
+    const pages=$('assistant-result-pages');
+    if(target!==home&&!pages.hidden&&block.firstElementChild!==pages)block.prepend(pages);
     if(revealThumbnails&&target!==home&&!assistantState.turnTrailHasNewer){
       const thumbnail=root.querySelector('.assistant-thumbnail-open');
-      if(thumbnail){
-        const scroller=assistantTrailScroller($('assistant-turn-trail-list'));
-        const bounds=scroller.getBoundingClientRect(),image=thumbnail.getBoundingClientRect();
-        const offset=Math.min(image.top-bounds.top-8,image.bottom-bounds.bottom+8);
-        if(offset>0)scroller.scrollTop+=offset;
-      }
+      if(thumbnail)revealAssistantPreview(assistantTrailScroller($('assistant-turn-trail-list')),thumbnail);
     }
     syncAssistantStripJump(snapshot);
     scheduleAssistantStripControls();
@@ -2639,10 +2660,20 @@
   }
   function renderAssistantResultPages(snapshot){
     const nav=$('assistant-result-pages');if(!nav)return;
+    nav.setAttribute('aria-label',state.language==='zh'?'查找结果分页':'Search result pages');
     const result=snapshot?.currentResult,page=snapshot?.resultPageResult,active=snapshot?.resultPageActive===true;
     nav.hidden=!(result?.kind==='results'&&[1,2,3].includes(result.version)&&snapshot?.resultPageAvailable&&result.total>20)&&!active;
     const total=result?.total||0,current=page?.page||1,shown=page?.items.length??Math.min(total,20),start=total?(current-1)*20+1:0;
-    $('assistant-result-page-position').textContent=snapshot?.resultPageLoading?t('assistantResultPageBusy'):t('assistantResultPage').replace('{start}',String(start)).replace('{end}',String(start+shown-1)).replace('{total}',String(total)).replace('{page}',String(current)).replace('{pages}',String(Math.ceil(total/20)));
+    const end=start+shown-1,loading=snapshot?.resultPageLoading;
+    const description=loading?t('assistantResultPageBusy'):t('assistantResultPage')
+      .replace('{start}',String(start)).replace('{end}',String(end)).replace('{total}',String(total))
+      .replace('{page}',String(current)).replace('{pages}',String(Math.ceil(total/20)));
+    // Avoid announcing the same range again on every keystroke.
+    const label=$('assistant-result-page-description');
+    if(label.textContent!==description){
+      label.textContent=description;
+      $('assistant-result-page-range').textContent=loading?'…':`${start}–${end} / ${total}`;
+    }
     const blocked=!resultPageActionAllowed(snapshot);
     $('assistant-result-page-previous').disabled=blocked||current<=1;
     $('assistant-result-page-next').disabled=blocked||(active&&!page)||!(page?.has_more??total>20);
@@ -6866,15 +6897,14 @@
         if(!read.current_result||read.current_result!==latest.currentResult||latest.resultPageActive)return;
         showPrivateAssistantResult({status:'completed',result:read.current_result,recovered:true},'',{historical:true});
       }else if(latest.resultPageResult!==read||read.page!==page)return;
-      // The navigation row is below the cards. Bring the new previews back
-      // into view, without moving someone who has started another action.
+      // Reveal the new range without moving someone who has started another action.
       if(modal!==dialog.open||edit!==assistantTextEditRevision||
          ![button,document.body,dialog].includes(document.activeElement))return;
       const strip=$('assistant-results');
       const first=strip.querySelector('.assistant-result:not([hidden]) .assistant-thumbnail-open');
       if(!first)return;
       if(keyboard)strip.focus({preventScroll:true});
-      if(modal)first.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+      if(modal)revealAssistantPreview($('assistant-workspace-content'),first);
       else strip.scrollIntoView({block:'start',inline:'nearest',behavior:'instant'});
     });
   }
