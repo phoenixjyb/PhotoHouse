@@ -41488,6 +41488,55 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Keep a typed question separate from the spoken request, including when both texts match. Preserve that distinction through receipt lookup without changing the wire format. Stop before sending if the user paused while opening a new conversation."
+    },
+    {
+      "feature": "jude-voice-media-filter-paged-search-dec13",
+      "source_commit": "afc2d44669bb766e799a262e01fbe9275e6a97a6",
+      "base_commit": "8f00974729b4e6aeb32fe1b4983d37a8a7017a94",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "f9cc103bac47b5d8a6263a6b648e46b90f86f489db063c06aa165a8f86a2d5e0",
+          "sha256": "92990699d1b9b7ee66e5bd316a58f62fa24092d3fb7c84842d63da5fe9c7d230"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "3bd8ef7282ad45514ff5ec0646bdd75689daade521ebee7c09b9c76b186d3ef2",
+          "sha256": "5eaa6aaa6569406e4db802f7f78761748ac5fd926414e52ec394f5d06471a023"
+        },
+        {
+          "path": "server/backend/app/ui/access/voice-session-control.js",
+          "before_sha256": "beca5e16ec476f610e3e6e837955c5bfd8ffade92617a0b3a3d039140ce72549",
+          "sha256": "1f37a1926f1659b6976dbd57b9321255525dc6a7efc1d324bbcc9a4600b44863"
+        },
+        {
+          "path": "server/tests/security/assistant_story_selection_browser_bridge.py",
+          "before_sha256": "d072c85ea090a87ebe2a8eeb6e2f5c83efbb9f529e3742cb34d996321546f9d6",
+          "sha256": "a2ef313449374fdf10d169260d0111a53a8fae41911579c249cb9e4297ee4c8d"
+        },
+        {
+          "path": "server/tests/security/assistant_voice_device.cjs",
+          "sha256": "14e823b6147ec647b9074447a8f3bd71457207716bff1452ba36d98e41607109"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "4b6d01143294cab2affd6a0ae510a251c253ad3df87737f3081c47fb815291dd",
+          "sha256": "b9ac57c04f8321647b38811ba72f91716c57bf384c72d8ecfdffb6aee2ac6957"
+        },
+        {
+          "path": "server/tests/security/test_assistant_voice_session_browser.cjs",
+          "before_sha256": "94b7b8fff34186e2adea01201406472648c7f812539274e6e48eaaecdcfb4803",
+          "sha256": "e8298ee4f813dffd50eac2b09f5fe576690a1cb31876896b6dcead779f095296"
+        },
+        {
+          "path": "server/tests/ui/voice-session-control.test.mjs",
+          "before_sha256": "035b8cf6e7bd13416da0ceb923de2f0069e04e483154a7e941f5d861a9915c38",
+          "sha256": "264714b78d703f2c1f449844403bd6f28c2288eec41d241bfde5a7e02ece2caf"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Allow exact spoken media follow-ups after a fresh protected result check. Keep drafts, selections and pause intent, and contain the accessible reply within the scrolling conversation. Exercise both languages through the generated API with simulated speech."
     }
   ]
 }
