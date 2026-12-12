@@ -42182,6 +42182,26 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Only offer a month from an immediately preceding successful private search. Fill an editable follow-up for explicit Send. Avoid redundant media restrictions and verify recovery before selecting story frames."
+    },
+    {
+      "feature": "refresh-scope-identity",
+      "source_commit": "c2044ff2cc6d882f685dd33e866cad07ff877a6a",
+      "base_commit": "80c21770d16ee07da8ec8291ccf59fdbe1a963c6",
+      "files": [
+        {
+          "path": "server/backend/app/access/discovery.py",
+          "before_sha256": "00b4867faa84301ff6f3df8d0d8cfb29ad09b6aef3e4d5d3374b13281dfbf566",
+          "sha256": "c640c89c43f5d4a2e499719c3b9a6dfbf9f5fe7210426ae48181a329695336b2"
+        },
+        {
+          "path": "server/tests/security/test_refreshing_people.py",
+          "before_sha256": "c19007799bd5b84700093248b540ad4cd82a29088d9a5860f243c66dbad22a6b",
+          "sha256": "d3df6c2a03a3c6757c0ef22f559687f59f9049a7f6623e53bec7fe7b3d0eef7d"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Derive ordered IDs and the full canonical digest from the authorized in-transaction rows once per refresh. Compare both with the assembled index. Test fresh reads, corrupt replacements and both refresh policies."
     }
   ]
 }
