@@ -28,9 +28,13 @@ function rpc(m){return new Promise((resolve,reject)=>{
   pending.set(id,{resolve,reject,timer});bridge.stdin.write(JSON.stringify({...m,id})+'\n',error=>{if(error)failBridge(error);});
 });}
 let historyUnavailable=false,holdHistory=false,releaseHistory,historyHeld,holdNoteTextSave=false,releaseNoteTextSave,noteTextSaveHeld,nextNoteTextFailure=false,holdNoteAudioSave=false,releaseNoteAudioSave,noteAudioSaveHeld,nextNoteAudioFailure=false,malformedNoteLimit=false;const errors=[],outside=[],requests=[],noteTextMutations=[],noteAudioMutations=[];
-let browser,guardPage=null,bootstrapCatalogueEnteredResolve,releaseBootstrapCatalogue;
-const bootstrapCatalogueEntered=new Promise(resolve=>bootstrapCatalogueEnteredResolve=resolve);
+let browser,guardPage=null,releaseBootstrapCatalogue,releaseFirstGallery;
+let bundledSession=false,legacySession=false;
 const bootstrapCatalogueRelease=new Promise(resolve=>releaseBootstrapCatalogue=resolve);
+const firstGalleryRelease=new Promise(resolve=>releaseFirstGallery=resolve);
+function waitForRead(page,path){
+  return page.waitForRequest(request=>request.method()==='GET'&&new URL(request.url()).pathname===path,{timeout:15000});
+}
 (async()=>{
   const seed=await ready;
   browser=await chromium.launch({headless:true,executablePath:process.env.PH_BROWSER_EXECUTABLE,
@@ -50,8 +54,19 @@ const bootstrapCatalogueRelease=new Promise(resolve=>releaseBootstrapCatalogue=r
       noteAudioMutations.push(headers['x-annotation-mutation-id']);
       if(nextNoteAudioFailure){nextNoteAudioFailure=false;requests.push([request.method(),url.pathname,503]);return route.fulfill({status:503,contentType:'application/json',body:'{}'});}
     }
-    if(request.method()==='GET'&&url.pathname==='/library-catalogue'&&guardPage&&request.frame().page()===guardPage){bootstrapCatalogueEnteredResolve();await bootstrapCatalogueRelease;}
+    const legacy=guardPage&&request.frame().page()===guardPage;
+    const session=request.method()==='GET'&&url.pathname==='/auth/session';
+    // Model the older server contract on the second tab only. Current
+    // sessions already contain navigation and never request this catalogue.
+    if(session&&legacy)delete headers['x-photohouse-session-view'];
+    if(request.method()==='GET'&&legacy&&url.pathname==='/library-catalogue')await bootstrapCatalogueRelease;
+    if(request.method()==='GET'&&!legacy&&url.pathname==='/photo-stacks/gallery')await firstGalleryRelease;
     const result=await rpc({method:request.method(),path:url.pathname+url.search,headers,body:(request.postDataBuffer()||Buffer.alloc(0)).toString('base64')});
+    if(session&&result.status===200){
+      const profile=JSON.parse(Buffer.from(result.body,'base64').toString());
+      if(legacy)legacySession=profile.navigation_catalogue===undefined;
+      else bundledSession=Array.isArray(profile.navigation_catalogue?.items);
+    }
     requests.push([request.method(),url.pathname,result.status]);
     if(request.method()==='POST'&&url.pathname==='/upload-annotations/text'&&holdNoteTextSave){holdNoteTextSave=false;await new Promise(resolve=>{releaseNoteTextSave=resolve;noteTextSaveHeld?.();});}
     if(request.method()==='POST'&&url.pathname==='/upload-annotations/audio'&&holdNoteAudioSave){holdNoteAudioSave=false;await new Promise(resolve=>{releaseNoteAudioSave=resolve;noteAudioSaveHeld?.();});}
@@ -69,7 +84,13 @@ const bootstrapCatalogueRelease=new Promise(resolve=>releaseBootstrapCatalogue=r
   });
   const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
   await page.goto('https://photohouse.test/ui');
-  await page.locator('#phone').fill('+12025550102');await page.locator('#password').fill('Synthetic family passphrase!');await page.locator('#auth-submit').click();
+  await page.locator('#phone').fill('+12025550102');await page.locator('#password').fill('Synthetic family passphrase!');
+  await Promise.all([waitForRead(page,'/photo-stacks/gallery'),page.locator('#auth-submit').click()]);
+  assert.equal(bundledSession,true);
+  assert.equal(requests.some(r=>r[1]==='/library-catalogue'),false);
+  assert.equal(await page.locator('#my-uploads-open').isVisible(),false,'history stays hidden until the bundled gallery loads');
+  assert.equal(await page.locator('#my-uploads-panel').evaluate(panel=>panel.hidden),true);
+  releaseFirstGallery();
   await page.locator('#my-uploads-open').waitFor();
   if(await page.locator('#my-uploads-open').textContent()==='我的上传'){await page.locator('#language').click();await page.waitForFunction(()=>document.querySelector('#my-uploads-open').textContent==='My uploads');}
   await page.waitForFunction(()=>document.querySelectorAll('#grid .asset').length>0&&document.querySelector('#status').textContent==='');
@@ -86,9 +107,9 @@ const bootstrapCatalogueRelease=new Promise(resolve=>releaseBootstrapCatalogue=r
   await page.locator('.receipt-card').getByRole('button',{name:'Open',exact:true}).waitFor();
   malformedNoteLimit=true;
   guardPage=await context.newPage();guardPage.on('pageerror',e=>errors.push(e.message));
-  await guardPage.goto('https://photohouse.test/ui');
+  await Promise.all([waitForRead(guardPage,'/library-catalogue'),guardPage.goto('https://photohouse.test/ui')]);
   await guardPage.locator('#my-uploads-open').waitFor({state:'attached'});
-  await bootstrapCatalogueEntered;
+  assert.equal(legacySession,true);
   assert.equal(await guardPage.locator('#my-uploads-open').isVisible(),false,'upload history remains unavailable while restore is loading the library catalogue');
   assert.equal(await guardPage.locator('#my-uploads-panel').evaluate(panel=>panel.hidden),true,'history panel remains hidden during bootstrap');
   releaseBootstrapCatalogue();
@@ -210,6 +231,7 @@ const bootstrapCatalogueRelease=new Promise(resolve=>releaseBootstrapCatalogue=r
   assert.deepEqual(errors,[]);assert.deepEqual(outside,[]);
   console.log(JSON.stringify({passed:['member history distinct from owner review','10 plus 2 pagination','pending has no open','notes load only when dialog opens','real promotion reflected after refresh','folder and item notes saved and scoped through signed-in browser','approved opens authorized viewer','Chinese narrow dialog without overflow','closing clears receipts','503 clears rows while gallery remains usable','late closed-panel response discarded','revocation clears private history'],artifacts}));
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{
+  releaseFirstGallery();releaseBootstrapCatalogue();
   stopping=true;clearTimeout(readyTimer);for(const call of pending.values())clearTimeout(call.timer);pending.clear();
   if(browser)await browser.close();
   if(bridge.exitCode===null&&bridge.signalCode===null){
