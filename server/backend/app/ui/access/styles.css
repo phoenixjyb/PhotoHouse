@@ -1277,7 +1277,7 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain}
 .assistant-workspace-footer .assistant-voice>button{min-block-size:44px;padding:.4rem .6rem;border-color:transparent;font-size:.8125rem}
 @container assistant-shell (inline-size < 38rem){
  .assistant-workspace-header{gap:.4rem .6rem}
- .assistant-workspace-header>div:first-child{flex:1 1 0;gap:.35rem .55rem}
+ .assistant-workspace-header>div:first-child{flex:1 1 min(7rem,100%);gap:.35rem .55rem}
  .assistant-workspace-header-actions{margin-inline-start:auto}
  .assistant-library-chip span{display:none}
  .assistant-workspace-dialog .assistant-private-current{grid-template-columns:minmax(0,1fr) auto;gap:.35rem}
@@ -1379,7 +1379,20 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain}
 }
 .assistant-thumbnail-number{inset-block-start:.35rem;inset-inline-start:.35rem}
 .assistant-thumbnail-kind{inset-block-end:.35rem;inset-inline-end:.35rem}
-.assistant-results--strip .assistant-result>p{margin:.4rem .2rem;font-size:.875rem}
+.assistant-results--strip .assistant-result>p{margin:.4rem .2rem;font-size:.875rem;text-wrap:balance}
+/* A single match has no neighbours to hint at. Use the available width for
+   its preview, keeping the evidence and actions next to it when they fit. */
+.assistant-results--strip>.assistant-result:only-child{flex-basis:min(100%,19rem)}
+@container assistant-thread (inline-size >= 21rem){
+ .assistant-results--strip>.assistant-result:only-child{
+   flex-basis:min(100%,34rem);display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);
+   column-gap:.7rem;align-items:start;padding:.55rem
+ }
+ .assistant-results--strip>.assistant-result:only-child>.assistant-thumbnail-open{grid-area:1/1/4/2}
+ .assistant-results--strip>.assistant-result:only-child>:is(p,ul){grid-column:2;margin-block:.2rem}
+ .assistant-results--strip>.assistant-result:only-child>.assistant-result-actions{grid-area:4/1;margin-block-start:.5rem}
+ .assistant-results--strip>.assistant-result:only-child>.assistant-story-choice{grid-area:4/2;margin-block-start:.5rem}
+}
 .assistant-strip-controls{display:none}
 .assistant-result-block:has(.assistant-results--strip>.assistant-result:nth-child(2)) .assistant-strip-controls{
   display:flex;justify-content:flex-end;gap:.35rem;margin-block:.15rem .4rem

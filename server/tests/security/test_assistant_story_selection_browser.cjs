@@ -450,11 +450,28 @@ let browser,context,page;
     const composer=page.locator('#assistant-text');
     const videoFilter=page.locator('#assistant-search-refinements').getByRole('button',{name:'只看视频',exact:true});
     const freshCount=()=>requests.filter(item=>item.method==='GET'&&freshReadPath(item.path)).length;
-    const secondPage=async()=>{
-      await page.locator('#assistant-result-page-next').click();
+    const checkThumbnails=async()=>{
+      const shown=await page.evaluate(()=>{
+        const viewport=document.getElementById('assistant-workspace-content').getBoundingClientRect();
+        const first=document.querySelector('#assistant-results .assistant-thumbnail-open').getBoundingClientRect();
+        return {top:Math.round(first.top-viewport.top),bottom:Math.round(viewport.bottom-first.bottom)};
+      });
+      assert(shown.top>=0&&shown.bottom>=0,`paging must reveal the first thumbnail ${JSON.stringify(shown)}`);
+    };
+    const secondPage=async(keyboard=false)=>{
+      const next=page.locator('#assistant-result-page-next');
+      if(keyboard){await next.focus();await page.keyboard.press('Enter');}
+      else await next.click();
       await page.waitForFunction(()=>!document.getElementById('assistant-result-page-previous').disabled);
+      await checkThumbnails();
+      if(keyboard)assert.equal(await page.evaluate(()=>document.activeElement.id),'assistant-results');
     };
     await search('找示例儿童的照片');
+    await secondPage(true);
+    await page.locator('#assistant-result-page-previous').click();
+    await page.waitForFunction(()=>document.getElementById('assistant-result-page-return').hidden&&
+      !document.getElementById('assistant-result-page-next').disabled);
+    await checkThumbnails();
     await secondPage();
     const before=turnPosts().length,reads=freshCount();
     const resumeQuestion=page.locator('#assistant-resume-question');
@@ -511,6 +528,19 @@ let browser,context,page;
   await search('找示例儿童的视频');
   assert.deepEqual(turnPosts().at(-1).response.result.items.map(item=>item.kind),['video']);
   assert.equal(await picks().count(),1,'a video result also has an asset-bound selection control');
+  for(const [width,font] of [[1280,100],[390,150]]){
+    await page.setViewportSize({width,height:844});
+    await page.evaluate(size=>document.documentElement.style.fontSize=size+'%',font);
+    await page.locator('#assistant-results .assistant-thumbnail-open').scrollIntoViewIfNeeded();
+    const metrics=await page.locator('#assistant-results').evaluate(strip=>{
+      const first=strip.querySelector('.assistant-thumbnail-open').getBoundingClientRect();
+      return {width:first.width,overflow:strip.scrollWidth-strip.clientWidth};
+    });
+    assert(metrics.width>220&&metrics.overflow<=1,`single match at ${width}px: ${JSON.stringify(metrics)}`);
+    await page.screenshot({path:path.join(artifacts,`single-match-${width}.png`)});
+  }
+  await page.evaluate(()=>document.documentElement.style.fontSize='');
+  await page.setViewportSize({width:1280,height:900});
   await search('找示例儿童');
   assert.equal(await page.locator('.assistant-result').evaluateAll(cards=>cards.length>0),true);
   assert.equal(await page.locator('#assistant-story-selection').isVisible(),true);
