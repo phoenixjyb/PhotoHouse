@@ -42342,6 +42342,26 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Distinguish unavailable result readback from uncertain submissions. Let the user edit the exact last question in a new chat without copying old results or submitting it. Restore recovery guidance on touch and keep landscape conversation details readable."
+    },
+    {
+      "feature": "gallery-reflow-at-large-text",
+      "source_commit": "337ae53b79d44bf6645f14582c4555ff05ab589c",
+      "base_commit": "14f91a72a654d2a01fed80860bdb483355a5918d",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "18e05245012babd0468b87422bc26618590988f31969751c53e0f5df187becbf",
+          "sha256": "c3042f5f7c138c1124ce68a226c00fad66a2b6f997457cc5a4c03445d1c48fbf"
+        },
+        {
+          "path": "server/tests/security/test_memory_home_navigation_browser.cjs",
+          "before_sha256": "b65cf17f4532f0f8cbddb5ef70a575a61769b64d2995efd0c57fb6aebffdde1d",
+          "sha256": "3b9dbf287be9be02f728440f21ea47dfa43b9638886f1ba5aef22edb403a3233"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Fit the English and Chinese gallery, saved stories, navigation and page chooser on small screens with enlarged text. Check focus clearance and wrapping in the browser."
     }
   ]
 }
