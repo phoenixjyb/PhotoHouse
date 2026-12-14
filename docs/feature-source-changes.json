@@ -42807,6 +42807,41 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Require the entered phone on both the probe and the restored session. Offer explicit browser sign-out for account switches and registration without replaying login or losing invitation details."
+    },
+    {
+      "feature": "incremental-library-semantic-staging-20261214",
+      "source_commit": "2d8a9ead665b35bfc6b89429661322e414fea243",
+      "base_commit": "a0706f7332da5020bd51e570c54f931c95de7707",
+      "files": [
+        {
+          "path": "docs/INCREMENTAL_SEMANTIC_IMPORTS.md",
+          "before_sha256": null,
+          "sha256": "b789c97ea14648b0b8cc2adb666598ef2a2f728639ee32646c7efa99d28687c5"
+        },
+        {
+          "path": "server/scripts/incremental_library_refresh.py",
+          "before_sha256": null,
+          "sha256": "c628afd6fba5f160390a29a093ebced4b01f9cd1f349a2a51f77976cf5b1976c"
+        },
+        {
+          "path": "server/scripts/incremental_semantic_index.py",
+          "before_sha256": null,
+          "sha256": "e8e889b214b0de93dcde476fdea0c17b250a88020ab4945d76f613bc12ab78ef"
+        },
+        {
+          "path": "server/tests/security/test_incremental_library_refresh.py",
+          "before_sha256": null,
+          "sha256": "69a3ea8cb1e1776c1ce9e0ee24700348f64af527b67da22fedd89d0189b5f2de"
+        },
+        {
+          "path": "server/tests/security/test_incremental_semantic_index.py",
+          "before_sha256": null,
+          "sha256": "7cf0c2da5404a76ffb410c3ee88c1eee5f2cf6ed7dd4efeebfee06a6ad39b07e"
+        }
+      ],
+      "runtime_changed": false,
+      "authorization_changed": false,
+      "notes": "Offline only. Recheck membership, original bytes and pending vector receipts before preparing an additive generation. No serving, task or catalog changes."
     }
   ]
 }
