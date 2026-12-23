@@ -60,7 +60,7 @@ def _catalog(db, library_id, identity):
 
 def stage_imports(directory: Path, *, database, library_id, roots, binding, guard, store,
                   load_model, check, max_additions=128, max_bytes=8 * 1024**3,
-                  pending: PendingGeneration | None = None):
+                  pending: PendingGeneration | None = None, previous_additions=None):
     """Stage only new files, or return a no-op without loading any model.
 
     Fail closed on membership loss, modified files and incomplete batches. The
@@ -81,6 +81,11 @@ def stage_imports(directory: Path, *, database, library_id, roots, binding, guar
         check()
         require(_catalog(database, library_id, store.identity) == observed)
         sources, records = observed
+        if previous_additions is not None:
+            require(type(previous_additions) is dict and records.keys().isdisjoint(previous_additions))
+            # stage() verifies the complete union against the current approved
+            # policy and bulk cohort before deriving the new request.
+            records = records | previous_additions
         return ({k: row[0] for k, row in sources.items()}, records,
                 sha256(index.canonical(sources)).hexdigest())
 

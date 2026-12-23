@@ -78,3 +78,34 @@ They use temporary catalogs and generated images.
 python -I -B server/tests/security/test_incremental_semantic_index.py
 python -I -B server/tests/security/test_incremental_library_refresh.py
 ```
+
+## Automatic Family refresh
+
+For an authorized deployment, call [refresh](../server/scripts/automatic_semantic_refresh.py)
+under a single writer lock. Use the same approved Family policy, model pair and
+bulk store on every invocation. Give the first invocation an empty private root
+and explicit bootstrap permission. If a verified batch exists, pass its
+trusted receipt and corresponding delta directory. The scheduler must omit
+bootstrap permission and pending inputs on all later runs.
+
+The [publisher](../server/scripts/incremental_publication.py) checks every
+addition against the active catalog and original bytes. It validates retained
+vectors and omissions, writes an immutable generation, then returns its hashes.
+The worker replaces one small selector atomically. Keep the previous generation
+for rollback. No SQLite artifact rows, gallery membership or original files
+change. A repeat scan with no additions never loads the image encoder.
+
+Set `PHOTOHOUSE_SEMANTIC_REFRESH_ROOT` only on the API process for a verified
+generation. Without it the original search policy remains in effect. After
+authorization, each search binds one selection to the current catalog.
+A changed generation invalidates continuations. At most 128 new photos can
+wait for encoding with partial coverage. A changed or missing reviewed photo,
+invalid selector, stale digest or larger backlog requires operator attention.
+Pause the writer before restoring an earlier verified selector. Verify the
+restored selection against the current catalog before reopening search.
+
+Run the worker and serving checks with generated photos from the repository root.
+
+```sh
+python -I -B -m pytest server/tests/security/test_automatic_semantic_refresh.py server/tests/security/test_incremental*.py
+```
