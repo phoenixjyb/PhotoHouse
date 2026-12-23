@@ -7,6 +7,7 @@ must supply the complete current ready-artifact cohort on every snapshot.
 from __future__ import annotations
 
 from dataclasses import asdict
+from functools import lru_cache
 import hashlib
 import json
 import math
@@ -20,6 +21,8 @@ import sys
 import threading
 from typing import Callable
 
+from . import semantic_eligibility as eligibility_format
+from .semantic_eligibility import SemanticEligibilityStore, SemanticEligibilityUnavailable
 from .private_storage import require_private_directory, require_private_file
 from .vector_acceleration import backend as _vector_backend
 from .visual_candidates import MAX_DIMENSION, VectorRecord, VectorSpaceIdentity, _canonical_components
@@ -924,3 +927,101 @@ def _canonical_matrix(payload, artifacts, identity, check):
         raise
     except (ValueError, TypeError, OverflowError, struct.error, MemoryError):
         _unavailable()
+
+
+_ARTIFACT_KEYS = frozenset(_COLUMNS.split(','))
+_REFRESH_SELECTOR_FIELDS = frozenset(
+    ('version', 'base', 'generation', 'bulk_sha256', 'policy_sha256', 'records_sha256'))
+_REFRESH_MAX_SELECTOR_BYTES = 4096
+
+
+def _read_incremental_selection(root, guard, check):
+    """Read the single mutable selector through a bounded, stable private handle."""
+    if not eligibility_format._safe_path(root) or _checked_root(root) != root:
+        raise SemanticEligibilityUnavailable()
+    parent_snapshot = eligibility_format._ancestor_snapshot(root)
+    if parent_snapshot is None:
+        raise SemanticEligibilityUnavailable()
+    path = root / 'current.json'
+    try:
+        check()
+        require_private_directory(root)
+        require_private_file(path)
+        original = path.lstat()
+        if (not stat.S_ISREG(original.st_mode) or eligibility_format._reparse(original)
+                or original.st_nlink != 1 or not 0 < original.st_size <= _REFRESH_MAX_SELECTOR_BYTES):
+            raise SemanticEligibilityUnavailable()
+        flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_BINARY', 0)
+        with os.fdopen(os.open(path, flags), 'rb') as stream:
+            opened = os.fstat(stream.fileno())
+            if not eligibility_format._same_identity(original, opened):
+                raise SemanticEligibilityUnavailable()
+            raw = stream.read(_REFRESH_MAX_SELECTOR_BYTES + 1)
+            final = os.fstat(stream.fileno())
+        require_private_file(path)
+        require_private_directory(root)
+        if (len(raw) != opened.st_size
+                or not eligibility_format._same_identity(original, final)
+                or not eligibility_format._same_identity(original, path.lstat())
+                or eligibility_format._ancestor_snapshot(root) != parent_snapshot):
+            raise SemanticEligibilityUnavailable()
+        check()
+        result = eligibility_format._strict_json(raw)
+        if (type(result) is not dict or set(result) != _REFRESH_SELECTOR_FIELDS
+                or type(result['version']) is not int or result['version'] != 1
+                or result['base'] != guard.descriptor
+                or type(result['generation']) is not str
+                or re.fullmatch(r'[a-f0-9]{32}', result['generation']) is None
+                or any(not eligibility_format._valid_hash(result[name])
+                       for name in ('bulk_sha256', 'policy_sha256', 'records_sha256'))):
+            raise SemanticEligibilityUnavailable()
+        return result
+    except (OSError, TypeError, ValueError, RecursionError, OverflowError):
+        raise SemanticEligibilityUnavailable() from None
+
+
+@lru_cache(maxsize=1)
+def _incremental_bulk_store(path, digest, library_id, identity):
+    # BulkVectorStore reopens/pins bytes and compares the whole artifact cohort
+    # even on a warm cache hit. The cache only retains a validated matrix.
+    return BulkVectorStore(path, digest, library_id, identity)
+
+
+@eligibility_format._unwrap_callbacks
+def _load_incremental_generation(root, guard, store, check):
+    if (type(guard) is not SemanticEligibilityStore or type(store) is not BulkVectorStore
+            or not eligibility_format._safe_path(root)
+            or store.file_sha256 != guard.bulk_sha256 or store.library_id != guard.library_id
+            or any(not eligibility_format._outside_source(root, path)
+                   for path in (guard.source_root, guard.path, store.path))):
+        raise SemanticEligibilityUnavailable()
+    selection = _read_incremental_selection(root, guard, check)
+    directory = root / selection['generation']
+    payload = eligibility_format._read_private(
+        directory / 'records.json', selection['records_sha256'], check, lambda _: None)
+    rows = eligibility_format._strict_json(payload)
+    if type(rows) is not list or not 0 < len(rows) <= eligibility_format.MAX_ENTRIES:
+        raise SemanticEligibilityUnavailable()
+    extras, record_ids, last_id = {}, set(), 0
+    for values in rows:
+        check()
+        if type(values) is not dict or set(values) != _ARTIFACT_KEYS:
+            raise SemanticEligibilityUnavailable()
+        record = ImmutableVectorArtifact(**values)
+        if (not validate_artifact(record, store.identity) or int(record.asset_id) <= last_id
+                or record.record_id in record_ids):
+            raise SemanticEligibilityUnavailable()
+        last_id = int(record.asset_id)
+        extras[record.asset_id] = record
+        record_ids.add(record.record_id)
+    bulk = _incremental_bulk_store(
+        directory / 'vectors.bulk', selection['bulk_sha256'], guard.library_id, store.identity)
+    policy = SemanticEligibilityStore(
+        directory / 'eligibility.json', selection['policy_sha256'], guard.library_id,
+        guard.binding_sha256, bulk.file_sha256, guard.source_root)
+    return selection, (policy, bulk, extras)
+
+
+def load_incremental_generation(root, guard, store, check):
+    """Load one selector's hash-pinned metadata for an explicitly selected base."""
+    return _load_incremental_generation(root, guard, store, check)[1]

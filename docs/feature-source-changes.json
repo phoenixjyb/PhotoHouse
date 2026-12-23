@@ -42807,6 +42807,96 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Require the entered phone on both the probe and the restored session. Offer explicit browser sign-out for account switches and registration without replaying login or losing invitation details."
+    },
+    {
+      "feature": "incremental-library-semantic-staging-20261214",
+      "source_commit": "2d8a9ead665b35bfc6b89429661322e414fea243",
+      "base_commit": "a0706f7332da5020bd51e570c54f931c95de7707",
+      "files": [
+        {
+          "path": "docs/INCREMENTAL_SEMANTIC_IMPORTS.md",
+          "before_sha256": null,
+          "sha256": "b789c97ea14648b0b8cc2adb666598ef2a2f728639ee32646c7efa99d28687c5"
+        },
+        {
+          "path": "server/scripts/incremental_library_refresh.py",
+          "before_sha256": null,
+          "sha256": "c628afd6fba5f160390a29a093ebced4b01f9cd1f349a2a51f77976cf5b1976c"
+        },
+        {
+          "path": "server/scripts/incremental_semantic_index.py",
+          "before_sha256": null,
+          "sha256": "e8e889b214b0de93dcde476fdea0c17b250a88020ab4945d76f613bc12ab78ef"
+        },
+        {
+          "path": "server/tests/security/test_incremental_library_refresh.py",
+          "before_sha256": null,
+          "sha256": "69a3ea8cb1e1776c1ce9e0ee24700348f64af527b67da22fedd89d0189b5f2de"
+        },
+        {
+          "path": "server/tests/security/test_incremental_semantic_index.py",
+          "before_sha256": null,
+          "sha256": "7cf0c2da5404a76ffb410c3ee88c1eee5f2cf6ed7dd4efeebfee06a6ad39b07e"
+        }
+      ],
+      "runtime_changed": false,
+      "authorization_changed": false,
+      "notes": "Offline only. Recheck membership, original bytes and pending vector receipts before preparing an additive generation. No serving, task or catalog changes."
+    },
+    {
+      "feature": "automatic-family-semantic-refresh-20261223",
+      "source_commit": "8d47b5944db2779097ff7b26b3e2379335b1d725",
+      "base_commit": "7f5e85770ada8f72083e4e28e4eb8ac8f9ebe245",
+      "files": [
+        {
+          "path": "docs/INCREMENTAL_SEMANTIC_IMPORTS.md",
+          "before_sha256": "b789c97ea14648b0b8cc2adb666598ef2a2f728639ee32646c7efa99d28687c5",
+          "sha256": "275faba736bf1cac7344723c60115d7c21c7989f5a567a0185591fa5bb1a0770"
+        },
+        {
+          "path": "server/backend/app/access/semantic_bulk_vectors.py",
+          "before_sha256": "bcafe71dc943e7581ec4e7cd3f049ee53bf5bb740514734f5f38d6e9ec6f4dd8",
+          "sha256": "2a9492a7e15b6078d90b12926f799ca799db669d026d40bda1b8dc75cf0a0304"
+        },
+        {
+          "path": "server/backend/app/access/semantic_search.py",
+          "before_sha256": "ec0eb28d3c8ecbe5dcb420d0dd7e63109bc1c40bdd59b4c0a99cae1804e3fcf3",
+          "sha256": "f5fd0f701d5e2f568ddd4a742e1ca424983eb06b3cf7d96d956a798fc60e85e0"
+        },
+        {
+          "path": "server/scripts/automatic_semantic_refresh.py",
+          "before_sha256": null,
+          "sha256": "f4273c4a5504ced290a727e814035595013020cf69a7c149293062aba670415a"
+        },
+        {
+          "path": "server/scripts/incremental_library_refresh.py",
+          "before_sha256": "c628afd6fba5f160390a29a093ebced4b01f9cd1f349a2a51f77976cf5b1976c",
+          "sha256": "5a7c048434c1ff565087a66dd2d9946f87229eaff87c231ee16578261289a504"
+        },
+        {
+          "path": "server/scripts/incremental_publication.py",
+          "before_sha256": null,
+          "sha256": "3ce81780d11b6dddba99444a65ba463d63f6c711c4a4aff00bfd22379095150a"
+        },
+        {
+          "path": "server/tests/security/test_automatic_semantic_refresh.py",
+          "before_sha256": null,
+          "sha256": "062b8f4236bd849a5474c91754bd191b4d1bebbaeafafda7629541579a8dd3c1"
+        },
+        {
+          "path": "server/tests/security/test_incremental_publication.py",
+          "before_sha256": null,
+          "sha256": "3878e90d2ac091ebc8b52948195f7dd3543839644f39c2b0f86eec0f8957ed73"
+        },
+        {
+          "path": "server/tests/security/test_incremental_serving.py",
+          "before_sha256": null,
+          "sha256": "9854d1114d6399f5f2b9a0d8056db174614cded838a1048a6322d5a75dfa1f9a"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Select complete additive photo generations after authorization. Preserve the original catalog, reviewed exclusions, model and default serving path."
     }
   ]
 }

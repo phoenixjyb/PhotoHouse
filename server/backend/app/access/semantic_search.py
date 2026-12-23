@@ -4,10 +4,11 @@ The ordinary assistant wire stays literal. This explicit pilot shares its
 authorization, reviewed metadata and hard-filter implementation, then ranks a
 complete bounded cohort using a separately qualified joint text/image space.
 """
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field, replace
 import hashlib
 import math
 import operator
+import os
 from pathlib import Path
 import re
 import struct
@@ -26,7 +27,9 @@ from .visual_vector_loader import _COLUMNS, _checked_root, _read_vector, _valida
 from .visual_vector_schema import verify_visual_vector_schema
 from .semantic_streaming import SemanticServingLimits, VECTOR_BATCH_SIZE, MAX_VECTOR_READ_BYTES, rank_semantic_batches
 from .semantic_bulk_vectors import BulkVectorStore, BulkVectorUnavailable
+from . import semantic_eligibility as eligibility_format
 from .semantic_eligibility import SemanticEligibilityStore, SemanticEligibilityUnavailable
+from .semantic_bulk_vectors import _load_incremental_generation, _read_incremental_selection
 from .semantic_request_snapshot import NativeSnapshotDatabase, create_request_source_snapshot
 
 
@@ -38,6 +41,12 @@ SCORE_PRESENTATION_POLICY_VERSION = 1
 _SCORE_PRESENTATION_ROUNDOFF = 16 * math.ulp(1.0)
 _ARTIFACT_FIELDS = tuple(_COLUMNS.split(','))
 _ARTIFACT_GETTER = operator.attrgetter(*_ARTIFACT_FIELDS)
+_REFRESH_MAX_PENDING = 128
+
+
+def _refresh_root_from_environment():
+    value = os.environ.get('PHOTOHOUSE_SEMANTIC_REFRESH_ROOT')
+    return Path(value) if value is not None else None
 
 
 def _present_semantic_score(score):
@@ -117,7 +126,7 @@ class SemanticSearchReads(AssistantSearchReads):
     def __init__(self, access, provider, budget, *, vector_root, encoder, query,
                  server_snapshot=None, serving_limits=None, bulk_vectors=None, eligibility=None,
                  text_projection_required=True, media_only_facts=False,
-                 ranking_observer=None):
+                 ranking_observer=None, incremental_generation=None):
         # This reader belongs to exactly one runtime call. Reuse derived facts
         # for an identical opaque binding during that call, while every _run
         # still reauthorizes and reads/validates the complete current source.
@@ -139,6 +148,12 @@ class SemanticSearchReads(AssistantSearchReads):
         self._library_id = None
         self._vector_read_bytes = 0
         self.eligibility = eligibility
+        self._base_bulk = bulk_vectors
+        self._base_eligibility = eligibility
+        self._supplemental_records = None
+        self._reviewed_omissions = None
+        if incremental_generation is not None:
+            self.eligibility, self.bulk_vectors, self._supplemental_records = incremental_generation
         self._eligibility_policy = None
         self._policy_read_bytes = 0
         self._matched_omitted_count = 0
@@ -271,7 +286,7 @@ class SemanticSearchReads(AssistantSearchReads):
                     snapshot = _freeze_rows(rows, check)
                     if self.bulk_vectors is not None:
                         try:
-                            records = self.bulk_vectors._artifacts_from_current_sql(
+                            records = self._base_bulk._artifacts_from_current_sql(
                                 snapshot, library_id=index.library_id,
                                 identity=image_identity, check=check,
                             )
@@ -291,9 +306,13 @@ class SemanticSearchReads(AssistantSearchReads):
                 if len(records) != len(rows):
                     raise d.DiscoveryUnavailable()
             try:
-                self._eligibility_policy = self.eligibility.read_and_validate(
-                    self._source_hashes, records, library_id=index.library_id,
-                    check=check, charge=self._charge_policy_bytes)
+                if self._supplemental_records is None:
+                    self._eligibility_policy = self.eligibility.read_and_validate(
+                        self._source_hashes, records, library_id=index.library_id,
+                        check=check, charge=self._charge_policy_bytes)
+                else:
+                    self._eligibility_policy, effective_records = self._validate_incremental(
+                        records, index.library_id, check)
             except SemanticEligibilityUnavailable:
                 raise d.DiscoveryUnavailable() from None
             if self.bulk_vectors is not None:
@@ -302,6 +321,15 @@ class SemanticSearchReads(AssistantSearchReads):
                 # still run for every pass before this cache is refreshed.
                 self._eligibility_records_cache = (
                     image_identity_digest, index.library_id, snapshot, frozen_records)
+            if self._supplemental_records is not None:
+                records = effective_records
+                effective_rows = []
+                for record in sorted(records.values(), key=lambda item: int(item.asset_id)):
+                    check()
+                    fields = _ARTIFACT_GETTER(record)
+                    effective_rows.append((fields[0], int(fields[1]), *fields[2:]))
+                snapshot = tuple(effective_rows)
+                self._vector_rows = snapshot
             self._bulk_artifacts = tuple(sorted(records.values(), key=lambda item: int(item.asset_id)))
             if self.bulk_vectors is not None:
                 self._eligibility_bulk_generation = (
@@ -316,6 +344,50 @@ class SemanticSearchReads(AssistantSearchReads):
                 'joint_space_binding': self.encoder.binding.binding_sha256,
                 'semantic_query': d.digest(self.query), 'image_vector_records': rows,
                 'image_source_hashes': hashes}
+
+    def _validate_incremental(self, base_records, library_id, check):
+        # Both guards still use the exact normal validation. Partition only
+        # after SQL has read every current in-scope image and ready artifact.
+        if self._reviewed_omissions is None:
+            def omissions(guard):
+                raw = eligibility_format._read_private(
+                    guard.path, guard.file_sha256, check, self._charge_policy_bytes)
+                doc = eligibility_format._strict_json(raw)
+                if type(doc) is not dict or type(doc.get('omitted')) is not list:
+                    raise SemanticEligibilityUnavailable()
+                entries = doc['omitted']
+                if any(type(entry) is not dict
+                       or not eligibility_format._valid_asset(entry.get('asset_id')) for entry in entries):
+                    raise SemanticEligibilityUnavailable()
+                return entries
+
+            original = omissions(self._base_eligibility)
+            if omissions(self.eligibility) != original:
+                raise SemanticEligibilityUnavailable()
+            self._reviewed_omissions = frozenset(entry['asset_id'] for entry in original)
+
+        base_ids = base_records.keys() | self._reviewed_omissions
+        hashes = self._source_hashes
+        extras = self._supplemental_records
+        if (len(hashes) > eligibility_format.MAX_ENTRIES or extras.keys() & base_ids
+                or not (base_ids | extras.keys()) <= hashes.keys()):
+            raise SemanticEligibilityUnavailable()
+        self._base_eligibility.read_and_validate(
+            {asset_id: hashes[asset_id] for asset_id in base_ids}, base_records,
+            library_id=library_id, check=check, charge=self._charge_policy_bytes)
+        reviewed_ids = base_ids | extras.keys()
+        pending = hashes.keys() - reviewed_ids
+        if len(pending) > _REFRESH_MAX_PENDING:
+            raise SemanticEligibilityUnavailable()
+        for asset_id in pending:
+            check()
+            if not eligibility_format._valid_asset(asset_id) or not eligibility_format._valid_hash(hashes[asset_id]):
+                raise SemanticEligibilityUnavailable()
+        effective = base_records | extras
+        approved = self.eligibility.read_and_validate(
+            {asset_id: hashes[asset_id] for asset_id in reviewed_ids}, effective,
+            library_id=library_id, check=check, charge=self._charge_policy_bytes)
+        return replace(approved, omitted_ids=approved.omitted_ids | pending), effective
 
     def _charge_policy_bytes(self, amount):
         self._check()
@@ -557,6 +629,7 @@ class SemanticSearchRuntime:
     bulk_vectors: BulkVectorStore | None = None
     eligibility: SemanticEligibilityStore | None = None
     request_source_snapshot: bool = False
+    incremental_root: Path | None = field(default_factory=_refresh_root_from_environment)
 
     def __post_init__(self):
         if type(self.request_source_snapshot) is not bool:
@@ -584,6 +657,10 @@ class SemanticSearchRuntime:
                 or self.eligibility.binding_sha256 != self.encoder.binding.binding_sha256
                 or self.eligibility.bulk_sha256 != self.bulk_vectors.file_sha256):
             raise ValueError('Eligibility requires the exact owner bulk runtime and joint binding')
+        if self.incremental_root is not None and (
+                self.eligibility is None or not eligibility_format._safe_path(self.incremental_root)
+                or not eligibility_format._outside_source(self.incremental_root, self.vector_root)):
+            raise ValueError('Incremental search requires a separate private root and reviewed base')
 
     @property
     def access(self):
@@ -714,6 +791,24 @@ class SemanticSearchRuntime:
         media_only_facts = (set(filters) == {'media'}
                             and type(filters['media']) is list
                             and filters['media'] == ['image'])
+        selection = incremental_generation = None
+
+        def generation_check():
+            if bounded_cancelled():
+                raise d.DiscoveryCancelled()
+
+        if self.incremental_root is not None:
+            if library != self.eligibility.library_id:
+                raise d.DiscoveryUnavailable()
+            if not budget.slots.acquire(blocking=False):
+                raise d.DiscoveryBusy()
+            try:
+                selection, incremental_generation = _load_incremental_generation(
+                    self.incremental_root, self.eligibility, self.bulk_vectors, generation_check)
+            except (SemanticEligibilityUnavailable, BulkVectorUnavailable):
+                raise d.DiscoveryUnavailable() from None
+            finally:
+                budget.slots.release()
         snapshot = None
         factory = self.access.connection_factory
         from .runtime import ExistingDatabase
@@ -737,7 +832,8 @@ class SemanticSearchRuntime:
                     eligibility=self.eligibility,
                     text_projection_required=('text' in filters or 'descriptive' in filters),
                     media_only_facts=media_only_facts,
-                    ranking_observer=ranking_observer)
+                    ranking_observer=ranking_observer,
+                    incremental_generation=incremental_generation)
                 binding = values.get('binding')
                 page = values.get('page', 1)
                 page_size = values.get('page_size', 20)
@@ -770,6 +866,14 @@ class SemanticSearchRuntime:
                     finally:
                         if snapshot is not None:
                             snapshot.stop_final_replay()
+                    if selection is not None:
+                        try:
+                            current = _read_incremental_selection(
+                                self.incremental_root, self.eligibility, generation_check)
+                        except SemanticEligibilityUnavailable:
+                            raise d.DiscoveryUnavailable() from None
+                        if current != selection:
+                            raise d.DiscoveryChanged()
 
                 if binding is None and not unbound_first_page:
                     # presentation intentionally omits the internal binding; use
