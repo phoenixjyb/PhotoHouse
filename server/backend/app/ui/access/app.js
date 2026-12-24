@@ -5343,8 +5343,15 @@
     }
     if(!s.busy)strip.querySelector('[aria-current="true"]')?.scrollIntoView({block:'nearest',inline:'nearest'});
   }
+  words.en.viewerBackToStory='Back to story';
+  words.zh.viewerBackToStory='返回故事';
   function updateSequence(){
     const s=sequenceState;
+    const close=$('close-viewer'),key=s.relatedPreview?.fromReader?'viewerBackToStory':'close';
+    if(close.dataset.i18n!==key){
+      close.dataset.i18n=key;
+      close.textContent=t(key);
+    }
     const askDate=$('viewer-ask-date');
     askDate.hidden=!s.assistantReturn?.dateQuestion(storyState.asset);
     askDate.disabled=askDate.hidden||s.busy||s.playing;

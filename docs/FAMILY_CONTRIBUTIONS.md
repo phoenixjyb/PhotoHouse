@@ -103,6 +103,12 @@ that library to see. A preview does not save or publish the story. Closing
 **My uploads**, refreshing the browser, or switching accounts or libraries
 clears the temporary selection.
 
+### Watch a video without losing your place
+
+Pick a video frame in a story and tap **Open video**. Press Play when you’re
+ready. **Back to story** returns to the same chapter and frame. If the video
+is still being prepared, you can return to the story and try again later.
+
 ## 在 iPhone 上使用
 
 1. **相册主人**在目标相册库里邀请家人。输入对方的手机号，选择**浏览者**或
@@ -181,6 +187,12 @@ MP4、MOV 视频每个最多 **16 GiB**。长视频建议使用稳定的 Wi-Fi�
 **挑选画面**步骤。你可以调整顺序、添加文字并检查故事。准备好后轻点**保存到相册库**，
 相册库成员才能看到。预览不会保存或自动发布故事。关闭**我的上传**、刷新浏览器，
 或切换账号、相册库时，临时选择会清空。
+
+### 看完视频，接着读故事
+
+在故事里选中带播放标记的画面，轻点**打开视频**，再按播放键。
+轻点**返回故事**，就能回到刚才的章节和画面。如果视频还在处理中，
+可以先回去接着读，稍后再试。
 
 ## Operational details
 

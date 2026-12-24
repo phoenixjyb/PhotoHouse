@@ -252,11 +252,11 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
   const frozen = () => busy || localBusy || Boolean(pendingSave) || Boolean(draftPreparation.pending) || readOnly();
   const node = (tag, value, cls) => {const el=document.createElement(tag);if(value!==undefined)el.textContent=value;if(cls)el.className=cls;return el;};
   const button = (label, action, cls='quiet') => {const el=node('button',label,cls);el.type='button';el.addEventListener('click',action);return el;};
-  function mountPreviewRetry({visual,retryHost,id,alt,isCurrent,classes,focusTarget}){
+  function mountPreviewRetry({visual,retryHost,id,alt,isCurrent,classes,focusTarget,missingKey='previewMissing'}){
     const status=node('p',undefined,classes.status);status.setAttribute('role','status');status.setAttribute('aria-live','polite');
     const retry=button(text('retryPreview'),()=>start(true),classes.retry);retry.hidden=true;retry.dataset.storyWord='retryPreview';retry.setAttribute('aria-disabled','false');
-    const fallback=node('span',text('previewMissing'),classes.fallback);fallback.setAttribute('aria-hidden','true');fallback.dataset.storyWord='previewMissing';
-    const setStatus=key=>{status.dataset.storyWord=key;status.classList.toggle('preview-status-sr-only',key==='previewMissing');status.textContent=text(key);};
+    const fallback=node('span',text(missingKey),classes.fallback);fallback.setAttribute('aria-hidden','true');fallback.dataset.storyWord=missingKey;
+    const setStatus=key=>{status.dataset.storyWord=key;status.classList.toggle('preview-status-sr-only',key===missingKey);status.textContent=text(key);};
     retryHost.append(status,retry);
     const current=()=>retry.isConnected&&retryHost.contains(retry)&&isCurrent();
     let attempt=0,activeImage=null,busy=false;
@@ -271,7 +271,7 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
       const valid=()=>busy&&ticket===attempt&&activeImage===image&&image.isConnected&&current();
       const fail=()=>{
         if(!valid())return;
-        busy=false;activeImage=null;image.remove();visual.append(fallback);setStatus('previewMissing');retry.hidden=false;retry.setAttribute('aria-disabled','false');
+        busy=false;activeImage=null;image.remove();visual.append(fallback);setStatus(missingKey);retry.hidden=false;retry.setAttribute('aria-disabled','false');
       };
       image.addEventListener('error',()=>{
         if(!valid())return;
@@ -1911,6 +1911,10 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
     if(controlRect.left<hostRect.left)host.scrollLeft-=hostRect.left-controlRect.left;
     else if(controlRect.right>hostRect.right)host.scrollLeft+=controlRect.right-hostRect.right;
   }
+  labels.en.videoPosterMissing='No video cover available';
+  labels.zh.videoPosterMissing='暂无视频封面';
+  labels.en.openVideo='Open video';
+  labels.zh.openVideo='打开视频';
   function renderReader(revealSelected=false) {
     if(!draft)return;
     const c=draft.chapters[chapter],item=draft.items.find(i=>i.id===c.asset_ids[frame]);
@@ -1919,9 +1923,17 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
     if(readerFromShelf&&!dirty&&!pendingSave)rememberStoryPosition(draft,c,item);
     const frameHost=$('story-reader-frames'),priorScrollLeft=frameHost.scrollLeft;
     const stage=$('story-reader-stage');stage.replaceChildren();
-    mountPreviewRetry({visual:stage,retryHost:stage,id:item.id,alt:`${text(item.kind==='video'?'video':'photo')} ${item.id}`,isCurrent:()=>readerStillCurrent()&&draft.items.includes(item)&&c.asset_ids[frame]===item.id,classes:{status:'story-reader-preview-status',retry:'quiet story-reader-preview-retry',fallback:'story-reader-preview-fallback'}});
+    mountPreviewRetry({visual:stage,retryHost:stage,id:item.id,missingKey:item.kind==='video'?'videoPosterMissing':'previewMissing',alt:`${text(item.kind==='video'?'video':'photo')} ${item.id}`,isCurrent:()=>readerStillCurrent()&&draft.items.includes(item)&&c.asset_ids[frame]===item.id,classes:{status:'story-reader-preview-status',retry:'quiet story-reader-preview-retry',fallback:'story-reader-preview-fallback'}});
     if(item.kind==='video'){
-      const videoOpen=button(text('video'),()=>{if(!readerStillCurrent()||!videoOpen.isConnected||scope().locked||!confirmReaderLeave($('story-reader-community'),draft&&{...draft,type:'story'}))return;stopPlaying();stopNarration();$('story-reader').close();$('story-workspace').close();openAsset(item);},'story-video-open');
+      const isCurrent=()=>readerStillCurrent()&&videoOpen.isConnected&&c.asset_ids[frame]===item.id&&!scope().locked;
+      const videoOpen=button(text('openVideo'),()=>{
+        if(!isCurrent()||!confirmReaderLeave($('story-reader-community'),{...draft,type:'story'})||!isCurrent())return;
+        stopPlaying();stopNarration();
+        // Use the nested preview so closing or retrying the clip keeps the
+        // original reader, chapter and frame. Expose only this video.
+        if(openRelatedAsset)openRelatedAsset(item,{trigger:videoOpen,isCurrent,items:[item],fromReader:true});
+        else{$('story-reader').close();$('story-workspace').close();openAsset(item);}
+      },'story-video-open');
       stage.append(videoOpen);
     }
     $('story-reader-memory-title').textContent=draft.title;

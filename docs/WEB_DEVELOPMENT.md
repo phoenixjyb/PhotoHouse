@@ -158,7 +158,12 @@ changes and logout. It also renders the controls at phone/desktop widths and
 checks do not establish family-photo grouping quality or release delivery.
 
 Provide an existing Node.js executable, an already provisioned Playwright
-module, and a compatible Chromium executable. The check wrapper does not run a
+module and a Chromium executable with H.264 support. Set `PH_BROWSER_EXECUTABLE`
+if the bundled headless browser cannot decode H.264. The shared-story test uses
+an isolated prepared copy of the generated half-second MP4. It checks an
+unavailable clip, playback after the index is ready and returning to the same
+reader frame. This exercises playback independently of the Windows video worker.
+The check wrapper does not run a
 package manager, install dependencies, download a browser, invoke a provider,
 or contact a production origin. It starts each CJS suite in its own Node
 process. The suites use a pipe bridge to the API test process and intercept

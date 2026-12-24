@@ -62,7 +62,9 @@ async function screenshotLargeText(page,container,filename,label){
 let browser,page,sessionCookie;
 (async()=>{
   await ready;
-  browser=await engine.launch({headless:true,args:webkit?[]:['--disable-background-networking','--disable-component-update','--no-first-run','--host-resolver-rules=MAP * ~NOTFOUND']});
+  browser=await engine.launch({headless:true,
+    ...(!webkit&&process.env.PH_BROWSER_EXECUTABLE?{executablePath:process.env.PH_BROWSER_EXECUTABLE}:{}),
+    args:webkit?[]:['--disable-background-networking','--disable-component-update','--no-first-run','--host-resolver-rules=MAP * ~NOTFOUND']});
   const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,serviceWorkers:'block'});
   await context.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url());
@@ -91,7 +93,9 @@ let browser,page,sessionCookie;
       receipts.push(JSON.parse(Buffer.from(result.body,'base64').toString()));
     }
     if(url.pathname.endsWith('/approve'))posts++;
-    const outputHeaders={...result.headers};delete outputHeaders['content-length'];delete outputHeaders['content-encoding'];
+    const outputHeaders={...result.headers};
+    if(request.method()!=='HEAD')delete outputHeaders['content-length'];
+    delete outputHeaders['content-encoding'];
     await route.fulfill({status:result.status,headers:outputHeaders,body:Buffer.from(result.body,'base64')});
   });
   page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
@@ -415,6 +419,56 @@ let browser,page,sessionCookie;
   assert.equal(shared.response.can_edit,false);
   assert.deepEqual(shared.response.chapters.flatMap(chapter=>chapter.asset_ids),ids);
   assert.equal(await page.locator('#story-reader-text').textContent(),authored);
+  const clipFrame=reader.locator('#story-reader-frames button[data-kind="video"]');
+  await clipFrame.click();
+  const playClip=reader.locator('.story-video-open');
+  const missingPoster=reader.locator('.story-reader-preview-fallback');
+  await missingPoster.waitFor();
+  assert.equal(await missingPoster.textContent(),'No video cover available','A missing poster does not mean playback failed.');
+  assert.equal(await playClip.textContent(),'Open video');
+  const probePath='/assets/'+video.asset_id+'/playback';
+  const waiting=page.waitForResponse(r=>new URL(r.url()).pathname===probePath&&r.request().method()==='HEAD');
+  await playClip.click();
+  await page.locator('#viewer[open]').waitFor();
+  const initial=await waiting;
+  assert.equal(initial.status(),503,'the test starts without a prepared video provider');
+  await page.locator('#viewer-media button').waitFor();
+  const backToStory=page.locator('#viewer').getByRole('button',{name:'Back to story',exact:true});
+  await backToStory.click();
+  await page.locator('#viewer').waitFor({state:'hidden'});
+  assert.ok(await reader.isVisible(),'closing a video awaiting preparation returns to the same story');
+  assert.equal(await clipFrame.getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('#story-reader-text').textContent(),authored);
+  assert.ok(await playClip.evaluate(el=>el===document.activeElement));
+  const prepared=await rpc({command:'prepare-fixture-video',asset:video.asset_id});
+  const checking=page.waitForResponse(r=>new URL(r.url()).pathname===probePath&&r.request().method()==='HEAD');
+  await playClip.click();
+  const readback=await checking;
+  assert.equal(readback.status(),200);
+  assert.equal(Number(await readback.headerValue('content-length')),prepared.size);
+  const player=page.locator('#viewer-media video');
+  await player.waitFor({timeout:6500});
+  assert.ok(await player.evaluate(el=>el.controls&&el.paused&&!el.autoplay),'open without autoplay');
+  assert.ok(await player.evaluate(el=>el.canPlayType('video/mp4; codecs="avc1.42E01E"')),
+    'The generated video needs a browser with H.264 playback. Set PH_BROWSER_EXECUTABLE for Chromium.');
+  await page.waitForFunction(()=>document.querySelector('#viewer-media video')?.videoWidth===320);
+  await player.evaluate(async el=>{el.muted=true;await el.play();});
+  await page.waitForFunction(()=>document.querySelector('#viewer-media video')?.currentTime>0);
+  await player.evaluate(el=>el.pause());
+  assert.ok(await backToStory.isVisible());
+  assert.ok(requests.some(([m,url,status])=>m==='GET'&&url===probePath&&[200,206].includes(status)));
+  assert.ok(!requests.some(([,url])=>url==='/assets/'+video.asset_id+'/media'),'never request the original');
+  await page.screenshot({path:path.join(artifacts,'story-video-viewer.png')});
+  await page.keyboard.press('Escape');
+  await page.locator('#viewer').waitFor({state:'hidden'});
+  assert.ok(await reader.isVisible());
+  assert.equal(await clipFrame.getAttribute('aria-pressed'),'true');
+  assert.ok(await playClip.evaluate(el=>el===document.activeElement));
+  assert.equal(await page.locator('#viewer-media video').count(),0);
+  assert.equal(await page.locator('#close-viewer').textContent(),'Close');
+  assert.equal(storyCalls('GET','/memory-stories/'+saved.id).length,2,'the original reader remains open');
+  await page.screenshot({path:path.join(artifacts,'back-to-story.png')});
+  console.log('PASS back to the selected story frame after an unavailable clip and real prepared H.264 playback');
   await page.locator('#story-reader-close').click();
   await page.locator('#my-uploads-open').click();
   await page.locator('#my-uploads-list .receipt-card').first().waitFor();
