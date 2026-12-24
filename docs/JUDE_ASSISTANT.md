@@ -21,9 +21,10 @@ are still pending for these changes.
 
 1. Ask “Hey Jude, could you show me photos from September 2024?” and choose
    **Find**. Check **Filters** to see which conditions Jude used. Choose
-   **Back to results** to browse. If Jude asks what “my photos” means, repeat
-   the search with a registered name to find that person, or say “Find photos
-   in September 2024” to search the whole library.
+   **Back to results** to browse. If Jude asks what “my photos” means, answer
+   with a registered name, such as “Sample Child”, to find that person, or
+   answer “The whole library”. Reply within 15 minutes to reuse the other
+   search conditions. After that, repeat the full request.
 2. Say or type “Show me videos instead”, then “Back to photos”. Both
    turns keep September 2024 and any people or places you selected.
    Ask “Any videos in August?” to keep the year, person and place. If the
@@ -63,13 +64,26 @@ are still pending for these changes.
     standard reply, Jude gives separate photo and video totals across all
     pages. “Undo that last filter” goes back to videos. Asking for a count
     in between still lets you undo the filter.
+11. Ask “When was the second photo taken?”, then “Show photos and videos
+    from that day.” Jude uses its recorded capture date and keeps the other
+    active filters. After “Why result 2?” you can also ask “When was it taken?”
+    In a first-page result preview, **Ask Jude when this was taken**
+    drafts the question for the item currently shown. After the answer, tap
+    **Photos and videos from that day** below the thumbnails. These actions
+    fill an empty composer. Review and choose **Find** to send. An
+    existing draft and your picks are preserved. A new search clears picks.
+12. To correct one selected person or place, try “Actually, I meant Sample
+    Adult” or “Not Example region, but Sample lake.” Jude keeps the other
+    conditions. If the name or the filter to replace is unclear, specify it
+    or give a complete new search.
 
 ### 中文
 
 1. 输入“小贾，帮我找一下 2024 年 9 月的照片”，点击 **查找**。点 **条件** 查看
    小贾实际使用的筛选条件，再点 **返回结果** 浏览。如果小贾问“我的照片”指什么，
-   想找某个人出镜的照片时，请带上已登记的姓名再说一遍。想查整个相册库，
-   直接说“2024 年 9 月的照片有吗？”就可以。
+   想找某个人出镜的照片时，可以回答已登记的姓名，例如“示例儿童”。想查整个
+   相册库，就回答“整个相册库”。请在 15 分钟内回答，小贾会保留其他查找条件。
+   超时后请重新说一遍完整的查找条件。
 2. 继续说或输入“只看视频”，再说“换回照片”或“再换回照片”。小贾会保留
    2024 年 9 月和已选的人物、地点。问“八月的视频有吗？”会沿用年份、人物和地点。
    如果当前范围跨年，请明确说出年份。点缩略图即可打开。
@@ -99,6 +113,15 @@ are still pending for these changes.
 10. 从照片切换到视频后，试试“两种都看看吧”。如果前后两次查找只换了媒体
     类型，小贾会一起显示照片和视频。标准回复会告诉你总共有多少张照片、
     多少段视频。说“撤销上一次筛选”就能回到只看视频的状态，中间问过数量也可以。
+11. 问“第二张照片是什么时候拍的？”，再问“看看那天的照片和视频”。小贾会
+    使用记录的拍摄日期，并保留其他已有条件。问过“为什么是第 2 项？”后，
+    也可以接着问“那这张是哪天拍的？”预览第一页的结果时，点 **问小贾拍摄日期**
+    可为当前画面填写问题。得到回答后，可点缩略图下方的 **看当天照片和视频** 继续追问。
+    这些操作只会填入空白输入框。检查后再点 **查找** 发送。已有草稿和勾选会
+    保留。重新查找会清空勾选。
+12. 想改掉一个已选人物或地点，可以说“我说的是示例成人”或“不是示例地区，
+    是示例湖”。小贾会保留其他条件。如果姓名或要替换的条件不明确，请说清楚，
+    或完整地重新提出查找。
 
 ### What Jude remembers / 小贾能记住什么
 
@@ -109,14 +132,18 @@ you signed in again, changed libraries or the results changed, start a fresh
 search. An unresolved exclusion still needs a complete revised question.
 If “both” is unclear, say “include videos too” or “both photos and videos”.
 If the last search changed several filters, name the one to change or
-ask to go back to the previous search.
+ask to go back to the previous search. A reference to an item's date belongs
+to that private conversation and the current results. After a new search or
+history jump, identify the item again. Only media you can access is included.
 
 小贾只回看同一段私密对话中最近的 20 轮。询问数量或按顺序打开某一项，
 都不会多算一次搜索。恢复首页前，小贾会重新检查访问权限和结果顺序。
 如果重新登录、切换了相册库或结果已经变化，请重新查找。如果小贾仍在确认
 你想排除的内容，请先完整说一遍新的查找条件。
 如果“两种”指代不明，可以说“把视频也加上”或“照片和视频都要”。如果上次
-同时改了好几个条件，请指明要改哪一个，或说“回到上一次搜索”。
+同时改了好几个条件，请指明要改哪一个，或说“回到上一次搜索”。画面的日期
+只在当前私密对话和结果中作为追问依据。重新查找或返回历史结果后，请重新
+指明画面。结果只包含你有权访问的照片和视频。
 
 ### Resume an unsent question / 继续编辑未发送的问题
 
@@ -196,6 +223,31 @@ result context and receipts, so a fresh Search is required for a new context.
 The focused client CJS and syntax checks and synthetic ASGI/Chromium case passed
 with screenshot review. This is local source-preview evidence, not Windows
 installation or family/device acceptance.
+
+### Rolling back a release with a pending “my photos” question
+
+The earlier reader in PR #165 rejects stored `library_scope` questions. The
+15-minute window limits answers. A question can remain in history much longer.
+Before deploying a writer, prepare the compatible fallback from commit
+[`df4fde2f`](https://github.com/phoenixjyb/PhotoHouse/commit/df4fde2ffed7d739905c4c24c21fc005c38fc704)
+or a newer reader that passes the same checks. This commit is the previous
+application with a narrow reader update. It creates no new scope questions.
+
+1. Verify both source trees with `tools/verify_current_source.py`. Run the
+   pending intent, description and exclusion tests on both. Keep the reviewed
+   configuration and the existing private workspace when switching readers.
+2. In an isolated generated library, ask “Find my photos from September” on
+   the writer. Reopen the same conversation on the fallback. Check its history
+   and replay the request. A name alone must prompt for a complete search,
+   with no results and no change to the original deadline.
+3. Switch back within the deadline and give one registered name. Check the
+   September and photo filters. Repeat after expiry and check that the old
+   request still opens but its answer no longer runs a search. A fresh full
+   search must work on either reader. Never delete private history to downgrade.
+
+**回退说明**　如果小贾刚问过“查整个相册库还是找某个人？”，请使用上面的兼容版本回退。
+旧版仍能打开原对话，收到简短回答时会请你重新说完整的条件。15 分钟是回答时限，
+对话记录会保留。不要为了回退而删除记录。
 
 ## Search conversation context and qualification history
 

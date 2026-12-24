@@ -1,8 +1,7 @@
-"""Strict private state for bounded date and description clarifications.
+"""Strict private state for bounded search clarifications.
 
-This module recognizes a closed set of literal age/vague-time phrases and
-resolves only a date answer. It does not inspect people, captions, or media,
-call a model, or rewrite the original query. A caller must independently bind
+The planner uses only the original request and currently authorized resolver
+hits. It does not read media or call a model. A caller must independently bind
 the pending object to its authenticated thread and fresh source snapshot.
 Description continuations bind the exact prior v3 result context by digest.
 """
@@ -12,7 +11,8 @@ import json
 import re
 
 from . import discovery as d
-from .assistant_query_plan import _QUOTE, _consumed_label, _extract_dates
+from .assistant_query_plan import (_PERSONAL_MEDIA, _QUOTE, _consumed_label,
+                                   _entity_filters, _extract_dates)
 from .search_refinement import plan_query as literal_plan
 
 
@@ -240,8 +240,83 @@ def make_exclusion_pending(query, binding, context, created_at):
     })
 
 
+def _scope_mask(query):
+    """Remove just one possessive in the parse copy, never quoted content."""
+    folded = _query(query)
+    outside, _, valid = _quote_mask(folded)
+    hits = list(_PERSONAL_MEDIA.finditer(outside))
+    if not valid or len(hits) != 1:
+        raise _invalid()
+    match = hits[0]
+    start, end = match.span('en' if match['en'] else 'zh')
+    return query[:start] + ' ' * (end - start) + query[end:]
+
+
+def scope_filters(query, entities, now):
+    """Only offer a short answer if every other condition is understood."""
+    try:
+        masked = _scope_mask(query)
+    except ValueError:
+        return None
+    data, error = _entity_filters(entities)
+    if error:
+        return None
+    groups, labels, enabled = data
+    if ('people' not in enabled or groups['people'] or
+            _consumed_label(d.fold(query), d.fold(masked), labels)):
+        return None
+    plan = literal_plan(masked, now=now, entities=entities, previous_filters=None, refine=False)
+    if plan.status != 'ready' or len(plan.filters.get('media', [])) != 1:
+        return None
+    return plan.filters
+
+
+def make_scope_pending(query, binding, version, created_at):
+    return validate_pending({'version': 1, 'question': 'library_scope',
+                             'search_version': version, 'binding': binding,
+                             'created_at': created_at, 'query': query})
+
+
+_WHOLE_LIBRARY = frozenset((
+    'the whole library', 'whole library', 'the entire library', 'entire library',
+    '整个相册库', '全库', '整个图库',
+))
+
+
+def resolve_scope_answer(answer, entities, now):
+    """Return an explicit all-library choice or one reviewed name. Never infer self."""
+    data, error = _entity_filters(entities)
+    if error:
+        return None
+    groups, labels, enabled = data
+    if 'people' not in enabled:
+        return None
+    text = d.fold(' '.join(answer.split())).rstrip('。.!！?？')
+    text = re.sub(r'(?:,? please|吧|就好)$', '', text).strip()
+    if text in _WHOLE_LIBRARY and not labels and not any(groups.values()):
+        return {}
+    if len(groups['people']) != 1 or groups['locations'] or groups['tags'] or len(labels) != 1:
+        return None
+    name = d.fold(labels[0].strip())
+    if (not name or name in _WHOLE_LIBRARY or
+            text not in (name, 'just ' + name, 'i meant ' + name, '就看' + name, '我说的是' + name)):
+        return None
+    plan = literal_plan(name, now=now, entities=entities, previous_filters=None, refine=False)
+    expected = {'people': {'ids': groups['people'], 'match': 'any'}}
+    return expected if plan.status == 'ready' and plan.filters == expected else None
+
+
 def validate_pending(value):
     """Validate private pending structure without applying its expiry."""
+    if type(value) is dict and value.get('question') == 'library_scope':
+        fields = {'version', 'question', 'search_version', 'query', 'binding', 'created_at'}
+        if (set(value) != fields or type(value['version']) is not int or value['version'] != 1
+                or type(value['search_version']) is not int or value['search_version'] not in (2, 3)
+                or type(value['created_at']) is not int or value['created_at'] < 0
+                or type(value['binding']) is not str or _BINDING.fullmatch(value['binding']) is None):
+            raise _invalid()
+        _scope_mask(value['query'])
+        return dict(value)
     if type(value) is dict and value.get('question') == 'exclusion':
         fields = {'version', 'question', 'query', 'binding', 'context_digest', 'created_at'}
         if (set(value) != fields or type(value['version']) is not int or

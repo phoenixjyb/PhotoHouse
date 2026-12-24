@@ -129,6 +129,11 @@ _KEEP_DATE_MEDIA = re.compile(
     r'|(?:还是同样的日期|同样的日期|保留日期范围|日期不变)\s*[,，、]?\s*'
     r'(?:只看|只要)(?P<zh>照片|图片|相片|视频|影片))'
     r'[\s,，。.!！?？]*$', re.I)
+_KEEP_PERSON_PLACE_MEDIA = re.compile(
+    rf'(?:{_POLITE_EN}(?:keep\s+)?(?:the\s+)?same\s+person\s+and\s+(?:the\s+same\s+)?'
+    rf'(?:place|location)\s*[,，]?\s+(?:just|only)\s+(?P<en>{_MEDIA_ONLY_EN}){_PLEASE_END}'
+    rf'|(?:人|人物)(?:和|跟|、)(?:地点|地方)都?不变\s*[,，]?\s*(?:只看|只要)(?P<zh>{_MEDIA_ZH})(?:吧|就好)?)'
+    r'[\s,，。.!！?？]*', re.I)
 _MEDIA_QUESTION = re.compile(
     rf'(?:{_MEDIA_ASK_EN}(?P<en>photos|videos|pictures|images)(?:\s+too)?'
     rf'|(?:那\s*)?{_MEDIA_ASK_ZH}\s*(?P<zh>照片|图片|相片|视频|影片)(?:吗|呢)?)'
@@ -169,9 +174,24 @@ def _period_media(english, chinese):
 
 _THEN_MEDIA = _period_media(r'from\s+(?:back\s+)?then', r'(?:当时|那时候|那会儿)')
 _SAME_MONTH_MEDIA = _period_media(r'(?:from|in)\s+(?:that|the\s+same)\s+month', r'(?:那个月|同月)')
-_SAME_DAY_MEDIA = _period_media(r'(?:(?:from|on)\s+)?(?:that|the\s+same)\s+day', r'(?:那一天|那天|当天|同一天)')
-_DATED_MEDIA = (_KEEP_DATE_MEDIA, _THEN_MEDIA, _SAME_MONTH_MEDIA, _SAME_DAY_MEDIA)
-_MEDIA_REFINEMENTS = (*_DATED_MEDIA, _SWITCH_MEDIA, _MEDIA_INSTEAD, _SHOW_ONLY_MEDIA)
+_DAY_REF = r'(?:that(?:\s+same)?|the\s+same)\s+day'
+_DAY_REF_ZH = r'(?:那一天|那天|当天|同一天)'
+_SAME_DAY_MEDIA = _period_media(rf'(?:(?:from|on)\s+)?{_DAY_REF}', _DAY_REF_ZH)
+_DAY_PHRASE = re.compile(
+    rf'(?:{_DAY_REF_ZH}(?:拍的|的)?(?P<zh>{_MEDIA_ZH})(?:有吗|呢)'
+    rf'|{_POLITE_EN}show\s+(?P<en>{_MEDIA_ONLY_EN})\s+from\s+{_DAY_REF})'
+    r'[\s,，。.!！?？]*', re.I)
+_DAY_ONLY = re.compile(
+    rf'(?:(?:(?:just|only)\s+{_DAY_REF}|{_DAY_REF}\s+only){_PLEASE_END}'
+    rf'|(?:就|请)?(?:只看|只要|看){_DAY_REF_ZH}(?:的)?(?:吧|就好)?)'
+    r'[\s,，。.!！?？]*', re.I)
+_DAY_BOTH = re.compile(
+    rf'(?:(?:(?:{_SEE_EN}|{_POLITE_EN}show)\s+)?(?:both\s+)?(?:photos and videos|videos and photos)'
+    rf'\s+(?:from|on)\s+{_DAY_REF}{_PLEASE_END}|(?:我想)?(?:看看?|只看|找)?{_DAY_REF_ZH}'
+    r'(?:拍的|的)?(?:照片和?视频|视频和?照片)(?:都看看|都要|呢|吧)?)[\s,，。.!！?？]*', re.I)
+_DAY_REQUESTS = (_SAME_DAY_MEDIA, _DAY_PHRASE, _DAY_ONLY, _DAY_BOTH)
+_DATED_MEDIA = (_KEEP_DATE_MEDIA, _THEN_MEDIA, _SAME_MONTH_MEDIA, *_DAY_REQUESTS)
+_MEDIA_REFINEMENTS = (*_DATED_MEDIA, _KEEP_PERSON_PLACE_MEDIA, _SWITCH_MEDIA, _MEDIA_INSTEAD, _SHOW_ONLY_MEDIA)
 _MONTH_REPLACEMENT = re.compile(
     rf'(?:(?:{_POLITE_EN}try\s+|sorry,?\s+)?(?P<en>{_MONTH_PATTERN})\s+instead{_PLEASE_END}'
     rf'|(?:能不能|可以|请|麻烦你?)?(?:把月份)?(?:改成|换成|换到|改到)\s*'
@@ -217,6 +237,15 @@ def standalone_refinement(words):
                 _MEDIA_QUESTION, _MONTH_MEDIA_QUESTION, _MEDIA_EXPANSION, *_MEDIA_REFINEMENTS))
 
 
+def asks_about_that_day(words, *, date_question=True):
+    """An explicit day may reference an open. 'Then' follows a spoken date
+    only when the user asked about it, otherwise it keeps the search range.
+    """
+    surface = d.fold(words.strip())
+    return (any(pattern.fullmatch(surface) for pattern in _DAY_REQUESTS)
+            or bool(date_question and (_THEN_MEDIA.fullmatch(surface) or _ADJACENT_DAY.fullmatch(surface))))
+
+
 def _correction_parts(words):
     """Recognize only anchored correction forms; conditions remain untrusted."""
     surface = d.fold(words.strip())
@@ -247,6 +276,47 @@ def _correction_parts(words):
     return surface, ''.join(masked), *parts
 
 
+def _named_replacement(conditions, entities, previous, now):
+    """Resolve each whole operand using hits from the same authorized read."""
+    names = entities.get('matched_names')
+    if not names:
+        return None
+
+    def refuse(reason):
+        return QueryPlan(1, 'clarification', dict(previous), reason)
+
+    # Never remap a relation, partial name, or entity inside extra conditions.
+    if len(names) != len(conditions) or len(names) != len(entities['labels']):
+        return refuse('ambiguous_entities')
+    replacements = []
+    for condition in conditions:
+        hits = [(key, ident, label) for key, ident, label in names
+                if d.fold(label.strip()) == condition]
+        if len(hits) != 1:
+            return refuse('ambiguous_entities')
+        key, ident, label = hits[0]
+        if (key not in ('people', 'locations') or ident not in entities['groups'].get(key, ())
+                or key not in entities['enabled'] or label not in entities['labels']):
+            return refuse('unsupported_correction')
+        # Reparse a single known operand, so calendar and media collisions
+        # still clarify. The result must name exactly this one identity.
+        single = {**entities, 'groups': {key: [ident]}, 'labels': [label]}
+        checked = _plan_query(condition, now=now, entities=single, previous_filters={}, refine=True)
+        target = {'ids': [ident], 'match': 'any'} if key == 'people' else [ident]
+        if checked.status != 'ready' or checked.filters != {key: target}:
+            return refuse(checked.reason or 'unsupported_correction')
+        replacements.append((key, ident))
+    key, replacement = replacements[-1]
+    current = previous.get(key)
+    ids = current['ids'] if current and key == 'people' else current
+    if not ids or len(ids) != 1:
+        return refuse('correction_target_unavailable')
+    if len(replacements) == 2 and replacements[0] != (key, ids[0]):
+        return refuse('correction_mismatch')
+    updated = {**current, 'ids': [replacement]} if key == 'people' else [replacement]
+    return QueryPlan(1, 'ready', {**previous, key: updated})
+
+
 def _plan_correction(words, parts, *, now, entities, previous_filters, refine):
     if not refine or previous_filters is None:
         return QueryPlan(1, 'clarification', {}, 'refine_without_context')
@@ -265,9 +335,12 @@ def _plan_correction(words, parts, *, now, entities, previous_filters, refine):
     surface, masked, old, new = parts
     if _consumed_label(surface, masked, entities.get('labels', [])):
         return clarify('ambiguous_entities')
+    conditions = (new,) if old is None else (old, new)
+    if named := _named_replacement(conditions, entities, previous_filters, now):
+        return named
     previous_date = previous_filters.get('date')
     replacements = []
-    for condition in (new,) if old is None else (old, new):
+    for condition in conditions:
         operations = _operations(condition)
         if operations[2] or operations[3]:
             return clarify('unsupported_correction')
@@ -277,8 +350,7 @@ def _plan_correction(words, parts, *, now, entities, previous_filters, refine):
                               refine=True, date_reference=previous_date)
         if planned.status != 'ready':
             return clarify(planned.reason)
-        # This is a single media/date replacement, not an exclusion, person
-        # change, removal, scene rewrite or a multi-slot conversation reset.
+        # Unbound words may only replace a single date or media filter.
         if len(planned.filters) != 1 or not set(planned.filters) <= {'media', 'date'}:
             return clarify('unsupported_correction')
         replacements.append(planned.filters)
@@ -398,29 +470,44 @@ def _plan_adjacent_period(words, match, *, unit, now, entities, previous_filters
 def _plan_media_choice(words, match, *, now, entities, previous_filters, refine):
     original = _plan_query(words, now=now, entities=entities,
                            previous_filters=previous_filters, refine=refine)
-    if original.status != 'ready' and original.reason not in {'unsupported_condition', 'unsupported_negation'}:
+    # Here the connector joins two filter names, not two people. Only
+    # the complete, anchored phrase can disambiguate this relation.
+    if (original.status != 'ready' and original.reason not in {'unsupported_condition', 'unsupported_negation'}
+            and not (match.re is _KEEP_PERSON_PLACE_MEDIA and original.reason == 'incomplete_people_relation')
+            and not (match.re is _DAY_BOTH and original.reason == 'conflicting_media')):
         return original
     if match.re is not _MEDIA_QUESTION and (not refine or previous_filters is None):
         return QueryPlan(1, 'clarification', {}, 'refine_without_context')
-    media = match.group('en') or match.group('zh')
     surface = match.group(0)
     if _consumed_label(surface, ' ' * len(surface), entities.get('labels', [])):
         return QueryPlan(1, 'clarification', dict(previous_filters or {}), 'ambiguous_entities')
+    if match.re is _KEEP_PERSON_PLACE_MEDIA:
+        if (len(previous_filters.get('people', {}).get('ids', ())) != 1 or
+                len(previous_filters.get('locations', ())) != 1 or
+                not {'people', 'locations'} <= set(entities['enabled'])):
+            return QueryPlan(1, 'clarification', dict(previous_filters), 'correction_target_unavailable')
     if match.re in _DATED_MEDIA:
         if 'date' not in previous_filters:
             return QueryPlan(1, 'clarification', dict(previous_filters), 'date_context_unavailable')
         if 'date' not in entities['enabled']:
             return QueryPlan(1, 'clarification', dict(previous_filters), 'date_unavailable')
-    if match.re is _SAME_DAY_MEDIA:
+    if match.re in _DAY_REQUESTS:
         prior = previous_filters['date']
         if not prior['from'] or prior['from'] != prior['to']:
             return QueryPlan(1, 'clarification', dict(previous_filters), 'day_reference_unavailable')
+        if match.re is _DAY_ONLY:
+            return QueryPlan(1, 'ready', dict(previous_filters))
+        if match.re is _DAY_BOTH:
+            if 'media' not in entities['enabled']:
+                return QueryPlan(1, 'clarification', dict(previous_filters), 'media_unavailable')
+            return QueryPlan(1, 'ready', {**previous_filters, 'media': ['image', 'video']})
     if match.re is _SAME_MONTH_MEDIA:
         prior = previous_filters['date']
         start = date.fromisoformat(prior['from']) if prior['from'] else None
         # "That month" cannot widen a day or pick one of several months.
         if not start or _date_range(*_month_bounds(start.year, start.month)) != prior:
             return QueryPlan(1, 'clarification', dict(previous_filters), 'month_reference_unavailable')
+    media = match.group('en') or match.group('zh')
     return _plan_query(media, now=now, entities=entities,
                        previous_filters=previous_filters, refine=refine)
 

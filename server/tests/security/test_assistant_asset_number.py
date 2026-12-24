@@ -30,6 +30,14 @@ class AssetNumberTests(unittest.TestCase):
         self.assertEqual((found['kind'], found['effect']), ('results', None))
         self.assertEqual(found['items'][0]['kind'], 'video')
 
+    def test_an_explicit_type_must_match_before_opening_a_number(self):
+        for words in ('open video number 101', '打开照片编号102', 'find video id 101'):
+            with self.subTest(words=words):
+                result = self.turn(words).json()
+                self.assertEqual(result, self.turn(words[:-3] + '999').json())
+                self.assertIsNone(result['effect'])
+        self.assertEqual(self.turn('打开视频编号102').json()['effect']['asset_id'], '102')
+
     def test_outside_first_page_is_looked_up_without_changing_public_facets(self):
         with closing(sqlite3.connect(self.database)) as db, db:
             db.execute('PRAGMA foreign_keys=ON')

@@ -913,8 +913,8 @@ def _recall_search(engine, token, library, current, target, action, lang, reply_
 
 
 def _workspace_search_turn(engine, token, library, words, previous, clock, *, language,
-                            pending_intent=None, reply_length=None, prior_search=None):
-    """Resolve one server-owned date slot without changing either user input.
+                            pending_intent=None, reply_length=None, prior_search=None, result_focus=None):
+    """Resolve a server-owned clarification without changing either user input.
 
     Explicit v2/v3 searches may create pending state when the selected parser
     can account for the whole date-masked query. The slot belongs to the
@@ -929,7 +929,8 @@ def _workspace_search_turn(engine, token, library, words, previous, clock, *, la
     from .search_pending import (current_pending, description_context_digest,
                                  exclusion_context_digest, find_date_slot,
                                  make_description_pending, make_exclusion_pending,
-                                 make_pending, resolve_date_answer, validate_pending)
+                                 make_pending, make_scope_pending, resolve_date_answer,
+                                 resolve_scope_answer, scope_filters, validate_pending)
 
     if (type(previous) is dict and previous.get('search_version') == 4 and
             not isinstance(engine, SearchRuntime)):
@@ -937,6 +938,8 @@ def _workspace_search_turn(engine, token, library, words, previous, clock, *, la
             raise assistant_engine.AssistantChanged()
         previous = None
     if not isinstance(engine, SearchRuntime) or engine.search_version not in (2, 3):
+        if pending_intent is not None and pending_intent.get('question') == 'library_scope':
+            raise assistant_engine.AssistantChanged()
         return assistant_engine._turn(engine, token, library, words, previous, clock,
                                        language=language), None
     stamp = int(clock())
@@ -1024,7 +1027,47 @@ def _workspace_search_turn(engine, token, library, words, previous, clock, *, la
                 'has_more': existing['has_more'] if existing else False,
                 'effect': None, 'interpretation': interpretation}
 
+    def scope_prompt():
+        return ('想查整个相册库，还是找某个人出镜的画面？直接说“整个相册库”或已登记的姓名就好，其他条件会保留。'
+                if lang == 'zh' else
+                'The whole library or someone in the pictures? Say “the whole library” or a registered name. '
+                'I’ll keep your other filters.')
+
     if pending_intent is not None and not new_search:
+        if pending_intent.get('question') == 'library_scope':
+            state = validate_pending(pending_intent)
+            if previous is not None or state['search_version'] != engine.search_version:
+                raise assistant_engine.AssistantChanged()
+            active = current_pending(state, stamp)
+            if active:
+                binding = state['binding']
+                choices = engine.call('entities', token, library, lambda: False,
+                                      {'words': words, 'binding': binding})
+                choice = resolve_scope_answer(words, choices, now)
+                if choice is not None:
+                    # Derive the original conditions afresh on the same source.
+                    # A reply across midnight must not shift "last month".
+                    unquoted = re.sub(r'[“"][^“”"]+[”"]', ' ', state['query'])
+                    original = engine.call('entities', token, library, lambda: False,
+                                           {'words': unquoted, 'binding': binding})
+                    filters = scope_filters(state['query'], original,
+                                            datetime.fromtimestamp(state['created_at']))
+                    if filters is None:
+                        raise assistant_engine.AssistantChanged()
+                    source = {}
+                    result = assistant_engine._search_reply(engine, token, library, binding,
+                        {**filters, **choice}, source, lang, reply_length)
+                    result['version'] = result['context']['search_version'] = engine.search_version
+                    result['interpretation'] = source['interpretation']
+                    return result, None
+            reply = scope_prompt() if active else (
+                '这次提问已过期，请重新说完整的查找条件。' if lang == 'zh' else
+                'This question has expired. Please repeat the full search request.')
+            summary = dict(version=engine.search_version, kind='clarification', reply=reply,
+                           context=None, filters=None, total=0, has_more=False, effect=None)
+            if active:
+                summary['pending_intent'] = state
+            return _turn_result(engine, token, library, summary, recovered=False), active
         if pending_intent.get('question') == 'exclusion':
             # Unlike date/description continuations, this pending question is
             # intentionally retained past TTL until the user starts a full
@@ -1110,7 +1153,11 @@ def _workspace_search_turn(engine, token, library, words, previous, clock, *, la
     planner_outcome = {}
     result = assistant_engine._turn(engine, token, library, words, previous, clock,
                                     language=language, planner_outcome=planner_outcome,
-                                    reply_length=reply_length, prior_search=prior_search)
+                                    reply_length=reply_length, prior_search=prior_search, result_focus=result_focus)
+    if (new_search and result['kind'] == 'clarification' and result['context'] is None
+            and planner_outcome.get('can_answer_scope')):
+        result['reply'] = scope_prompt()
+        return result, make_scope_pending(words, planner_outcome['binding'], engine.search_version, stamp)
     if (not new_search and reply_length != 'brief' and previous and previous['total'] and
             previous['filters'] and result['kind'] == 'results' and result['total'] == 0 and
             result['filters'] and previous['binding'] == result['context']['binding']):
@@ -1244,7 +1291,7 @@ async def _agent_turn(operation, *, store, access, engine, token, journal, journ
         dialogue = _agent_dialogue(history['exchanges'])
         tools = AgentTools(engine=engine, token=token, library=ident.library_id,
             words=ident.text, context=row['context'], pending_intent=row.get('pending_intent'),
-            prior_search=row.get('prior_search'),
+            prior_search=row.get('prior_search'), result_focus=row.get('result_focus'),
             clock=access.clock, language=preferences['locale'], check=live,
             invalidated=operation.cancelled, reply_length=preferences['reply_length'])
 
@@ -1470,7 +1517,7 @@ async def create_turn(request: Request, thread_id: str):
                 result, pending_intent = await run_in_threadpool(_workspace_search_turn,
                     engine, token, library, words, row['context'], access.clock,
                     language=preferences['locale'], pending_intent=row.get('pending_intent'),
-                    prior_search=row.get('prior_search'),
+                    prior_search=row.get('prior_search'), result_focus=row.get('result_focus'),
                     reply_length=preferences['reply_length'])
             summary = {key: value for key, value in result.items() if key not in ('items', 'interpretation', 'semantic')}
             if pending_intent is not None:

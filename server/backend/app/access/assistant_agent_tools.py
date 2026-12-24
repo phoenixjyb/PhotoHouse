@@ -100,7 +100,8 @@ class AgentTools:
                         'inspect_current_results'})
 
     def __init__(self, *, engine, token, library, words, context, pending_intent,
-                 clock, language, check, invalidated=None, reply_length=None, prior_search=None):
+                 clock, language, check, invalidated=None, reply_length=None, prior_search=None,
+                 result_focus=None):
         from .assistant_search import SearchRuntime
         if not isinstance(engine, SearchRuntime) or engine.search_version != 2:
             raise AgentToolError('Search v2 is required')
@@ -114,6 +115,7 @@ class AgentTools:
         self._words = words
         self._context_json = _pack(context)
         self._prior_search_json = _pack(prior_search)
+        self._result_focus_json = _pack(result_focus)
         self._pending_json = _pack(pending_intent)
         self._clock = clock
         self._language = language if language in ('zh', 'en') else 'en'
@@ -170,6 +172,7 @@ class AgentTools:
                 _unpack(self._context_json), self._clock,
                 language=self._language, pending_intent=_unpack(self._pending_json),
                 prior_search=_unpack(self._prior_search_json),
+                result_focus=_unpack(self._result_focus_json),
                 reply_length=self._reply_length)
             result = _copy(result)
             pending = _copy(pending)

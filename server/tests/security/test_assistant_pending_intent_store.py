@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'backend'))
 
 from app.access.assistant_workspace_store import (  # noqa: E402
+    AssistantWorkspaceStore,
     RETENTION_SECONDS,
     WorkspaceStoreConflict,
     WorkspaceStoreMissing,
@@ -92,6 +93,40 @@ class AssistantPendingIntentStoreTests(unittest.TestCase):
             pending_turn['request_id'], pending_turn['lease_id'], summary,
             cards=[], receipts=[],
         )
+
+    def test_reopen_saved_scope_question_after_answer_window_and_replay(self):
+        # Literal persisted records keep this reader test independent of the
+        # version of the writer, including on a rollback build.
+        for version, words in ((2, '找我的照片'), (3, 'Find our videos from September')):
+            with self.subTest(version=version):
+                self.thread = self.store.create_thread(self.account, self.library)['thread_id']
+                turn = self.begin(text=words)
+                pending = dict(version=1, question='library_scope', search_version=version,
+                               query=words, binding='a' * 64, created_at=self.now[0])
+                summary = dict(clarification(pending, reply='Which scope?'), version=version)
+                self.complete(turn, summary)
+                self.now[0] += PENDING_TTL_SECONDS + 1
+                self.store = AssistantWorkspaceStore(self.path, clock=lambda: self.now[0])
+                replay = self.begin(request=turn['request_id'], text=words)
+                self.assertEqual(replay['result_summary'], summary)
+                self.assertEqual(self.store.get_thread(self.account, self.library, self.thread)
+                                 ['thread']['revision'], 1)
+                self.assertEqual(self.begin(revision=1, text='All of them')['pending_intent'], pending)
+
+    def test_reject_scope_version_context_and_unrecognized_query_shapes(self):
+        words = 'Find my photos from September'
+        turn = self.begin(text=words)
+        state = dict(version=1, question='library_scope', search_version=3, query=words,
+                     binding='a' * 64, created_at=self.now[0])
+        for change in (dict(version=True), dict(search_version=2), dict(search_version=4),
+                       dict(binding='invalid'), dict(created_at=True), dict(guess='self'),
+                       dict(query='find photos'), dict(query='find "my photos"'),
+                       dict(query='find my photos and our videos')):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.complete(turn, clarification({**state, **change}))
+        with self.assertRaises(ValueError):
+            self.complete(turn, dict(result_summary(kind='clarification', context=search_context()),
+                                     pending_intent=state))
 
     def test_pending_metadata_round_trips_and_reads_replay_saved_result(self):
         query = 'Find photos from childhood'

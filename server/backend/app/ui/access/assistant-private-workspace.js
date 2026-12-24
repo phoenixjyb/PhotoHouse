@@ -38,10 +38,23 @@
   // Keep the complete spoken count forms in step with search_explanation.py.
   const spokenCountEn = /^(?:and )?how many(?: (?:photos|videos|results|matches))?(?: (?:are there|did you find|is that))?(?: in total| altogether)?$/u;
   const spokenCountZh = /^那?(?:一共|总共)?(?:有|找到(?:了)?)?(?:几|多少)(?:张(?:照片)?|(?:个|段)视频|项(?:结果)?|个结果)(?:啊|呢|呀)?$/u;
+  function questionText(text) {
+    if (typeof text!=='string'||text.length>1024) return '';
+    return text.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu,' ').replace(/[?!。.,;:、]+$/u,'').trimEnd();
+  }
   function isResultCountQuestion(text) {
-    if (typeof text!=='string'||text.length>1024) return false;
-    const value=text.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu,' ').replace(/[?!。.,;:、]+$/u,'').trimEnd();
+    const value=questionText(text);
     return RESULT_COUNT_QUESTIONS.has(value)||spokenCountEn.test(value)||spokenCountZh.test(value);
+  }
+  // These are hints for keeping picks and offering the next question. Only
+  // the server can bind "it" to an item and return its authorized date.
+  const dateSubject=/^(?:it|this|that|(?:this|that|the (?:first|second|third|fourth|fifth)) (?:one|item|result|photo|picture|video|clip)|(?:item|result|photo|video) (?:[1-9]|1[0-9]|20))$/u;
+  const captureDateZh=/^(?:那?(?:这|那|第 *(?:[1-9]|1[0-9]|20|[一二三四五六七八九]|十[一二三四五六七八九]?|二十) *)(?:张(?:照片|图片|相片)?|段(?:视频)?|个视频|项(?:结果)?|个(?:结果)?)?(?:是)?(?:什么时候|哪一?天|几号)拍(?:摄)?的?吗?|拍摄日期呢)$/u;
+  function isResultDateQuestion(text) {
+    const value=questionText(text);
+    const match=/^(?:and )?(?:when|what (?:date|day)) was (.+) (?:taken|recorded|shot|filmed|captured)$/u.exec(value)
+      ||/^what(?: is|[’']s) the (?:capture )?date (?:on|of|for) (.+)$/u.exec(value);
+    return match?dateSubject.test(match[1]):captureDateZh.test(value);
   }
 
   class PrivateAssistantError extends Error {
@@ -1279,10 +1292,10 @@
       // the voice End action until an explicit new turn or history/scope change.
       const source=savedMemoryReaderSource,memoryParentReady=stateValue().savedMemoryFollowupReady||stateValue().savedMemoryActionReady;
       const memoryParent=memoryParentReady&&memoryOptIn&&(savedMemoryFollowupAvailable||savedMemoryActionsAvailable)&&source&&source.result===currentResult&&source.thread_id===activeThread.thread_id&&activeThread.revision===revision&&source.revision===revision&&source.account===t.base.account&&source.library===t.base.library&&source.generation===t.base.generation&&CANONICAL_MEMORY_UUID.test(source.request_id)&&safeInt(source.revision)?{request_id:source.request_id,revision:source.revision}:null;
-      // Preserve picks for a question about a match or the count
+      // Preserve picks for a question about a match, capture date or count
       // only if the completed turn confirms the same authorized result.
       const beforeExplanation=!agentRequested&&[2,3].includes(searchVersion)&&currentResult?.version===searchVersion&&
-        (NUMBERED_MATCH_QUESTION.test(text.trim())||isResultCountQuestion(text))&&
+        (NUMBERED_MATCH_QUESTION.test(text.trim())||isResultDateQuestion(text)||isResultCountQuestion(text))&&
         storySelection.length>0&&storySelectionEligible(t.base)
         ?{result:currentResult,picks:storySelection.slice(),direction:storyDirectionCandidate()?.text??null}:null;
       storyDirectionInput=null;writeStoryResume(null);invalidateStorySelection();sceneRequestId=null;sceneRankingDigest=null;clearScenePage();clearResultPage();clearSpeechSource();savedMemoryReaderSource=null;openingMemoryCard=false;readGeneration++;abortHydrations();invalidateHistory();
@@ -1458,5 +1471,5 @@
     function close(){if(closed)return;closed=true;resetThreadPages();invalidateStorySelection();sceneProbeNonce++;scenePageProbeNonce++;resultPageProbeNonce++;sceneAvailable=false;scenePageAvailable=false;resultPageAvailable=false;agentProbeNonce++;agentAvailable=false;sceneRequestId=null;sceneRankingDigest=null;clearScenePage();clearResultPage();sceneDraft='';sceneRewordRequired=false;instance++;for(const c of controllers)c.abort();controllers.clear();abortHydrations();readGeneration++;savedMemoryProbeNonce++;savedMemorySpeechProbeNonce++;savedMemoryReaderProbeNonce++;savedMemoryFollowupProbeNonce++;savedMemoryReadingProbeNonce++;savedMemorySegmentReadingProbeNonce++;savedMemoryActionsProbeNonce++;savedMemoryAvailable=false;savedMemorySpeechAvailable=false;savedMemoryReaderAvailable=false;savedMemoryFollowupAvailable=false;savedMemoryReadingAvailable=false;savedMemorySegmentReadingAvailable=false;savedMemoryActionsAvailable=false;savedMemoryReaderSource=null;openingMemoryCard=false;openingMemorySpeechOrdinal=null;openingMemorySpeechEntry=null;resetMemorySegmentSpeech();clearHistory();clearSpeechSource();capabilities=null;threads=[];activeThread=null;draft='';pendingTurn=null;pendingCreation=null;preferences=null;revision=0;currentResult=null;contextState='unavailable';storyDirectionInput=null;publish();}
     return Object.freeze({state,setDraft,setSceneDraft,sendScene,sceneCapabilities:sceneCapabilitiesRead,scenePageCapabilities:scenePageCapabilitiesRead,scenePage:scenePageRead,returnSceneResults,resultPageCapabilities:resultPageCapabilitiesRead,resultPage:resultPageRead,returnResults,capabilities:capabilitiesRead,agentCapabilities:agentCapabilitiesRead,savedMemoryCapabilities:savedMemoryCapabilitiesRead,savedMemoryActionsCapabilities:savedMemoryActionsCapabilitiesRead,savedMemorySpeechCapabilities:savedMemorySpeechCapabilitiesRead,savedMemoryReaderCapabilities:savedMemoryReaderCapabilitiesRead,savedMemoryFollowupCapabilities:savedMemoryFollowupCapabilitiesRead,savedMemoryReadingCapabilities:savedMemoryReadingCapabilitiesRead,savedMemorySegmentReadingCapabilities:savedMemorySegmentReadingCapabilitiesRead,toggleStoryItem,moveStoryItem,clearStorySelection,prepareStorySelection,storyDirectionCandidate,openMemoryCard,list,create,reconcileCreation,read,older,send,speakReply,speakMemoryOpening,speakMemorySegment,discardSpeechSource,recover,discardPendingReply,abandonPending,delete:deleteThread,readPreferences,updatePreferences,resetPreferences,close});
   }
-  return Object.freeze({createController,PrivateAssistantError,validateThread,validateExchange,validateCapabilities,validateSavedMemoryFollowupCapabilities,validateSavedMemoryActionCapabilities,validateHistoryPage,validatePrefs,validateEnvelope,validateResult,validateSceneCapabilities,safeJson,uuid,validUtc,isResultCountQuestion});
+  return Object.freeze({createController,PrivateAssistantError,validateThread,validateExchange,validateCapabilities,validateSavedMemoryFollowupCapabilities,validateSavedMemoryActionCapabilities,validateHistoryPage,validatePrefs,validateEnvelope,validateResult,validateSceneCapabilities,safeJson,uuid,validUtc,isResultCountQuestion,isResultDateQuestion});
 });

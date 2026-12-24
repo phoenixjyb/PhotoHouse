@@ -334,7 +334,9 @@ def _result_summary(value, library_id):
         exclusion = pending['question'] == 'exclusion'
         invalid_pending = (value['version'] not in (2, 3) or
                            value['kind'] != 'clarification')
-        if description:
+        if pending['question'] == 'library_scope':
+            invalid_pending = invalid_pending or ctx is not None or value['version'] != pending['search_version']
+        elif description:
             invalid_pending = invalid_pending or (
                 value['version'] != 3 or ctx is None or
                 ctx.get('search_version') != 3 or
@@ -1041,6 +1043,53 @@ class AssistantWorkspaceStore:
         return trail[-2]
 
     @staticmethod
+    def _result_focus_for(db, thread_id, account_id, library_id, revision, now, current):
+        """Recover a position from the last exchange, never a cached capture date.
+
+        Only counts and requests to explain the active filters can intervene.
+        A new search, even with the same filters, ends this reference.
+        """
+        from .result_explanation import parse_capture_question, parse_why_result_query
+        from .search_explanation import describe_count_query, describe_filter_query
+        rows = db.execute('''SELECT revision,input_text,result_summary FROM turn_requests
+            WHERE thread_id=? AND account_id=? AND library_id=? AND status='completed'
+            AND expires_at>? AND revision>? AND revision<=? ORDER BY revision DESC''',
+            (thread_id, account_id, library_id, now, revision - SEARCH_RECALL_TURNS, revision))
+        date_question = False
+        for row in rows:
+            if row['revision'] != revision:
+                return None
+            revision -= 1
+            summary = _stored_summary(row['result_summary'], library_id)
+            if summary['context'] != current or 'pending_intent' in summary:
+                return None
+            if summary['kind'] == 'open':
+                position = current['visible_ids'].index(summary['effect']['asset_id']) + 1
+                return {'ordinal': position, 'date_question': date_question}
+            if summary['kind'] != 'results':
+                return None
+            words = row['input_text']
+            if describe_count_query(words) or describe_filter_query(words):
+                continue
+            # A successful "Why this match?" already checked position and
+            # media type. It supplies a referent for "it", not a date claim.
+            why = parse_why_result_query(words)
+            if why is not None:
+                position = why['ordinal'] or (1 if current['total'] == 1 else None)
+                if not position or position > len(current['visible_ids']):
+                    return None
+                return {'ordinal': position, 'date_question': date_question}
+            question = parse_capture_question(words)
+            if question is None:
+                return None
+            date_question = True
+            position = question['ordinal'] or (1 if current['total'] == 1 else None)
+            if position is not None:
+                return {'ordinal': position, 'date_question': True}
+            # "When was it taken?" can refer to an open or a match explanation.
+        return None
+
+    @staticmethod
     def _pending_for(db, thread_id, account_id, library_id, revision, now, *, include_expired=False):
         # Only the immediately preceding completed exchange can supply a slot.
         # An intervening exchange or expired question never revives old intent.
@@ -1166,6 +1215,8 @@ class AssistantWorkspaceStore:
             elif (result['context'] is not None and result['context'].get('search_version') in (2, 3)
                   and not require_resolved_scope):
                 from .search_explanation import asks_for_both, search_history_action
+                from .result_explanation import parse_capture_question
+                from .search_refinement import asks_about_that_day
                 action = search_history_action(input_text)
                 if asks_for_both(input_text):
                     # A comparison needs the previous result but does not pop it.
@@ -1174,6 +1225,9 @@ class AssistantWorkspaceStore:
                     result['prior_search'] = self._prior_search_for(
                         db, thread_id, account_id, library_id, expected_revision, now,
                         result['context'], action)
+                elif asks_about_that_day(input_text) or parse_capture_question(input_text):
+                    result['result_focus'] = self._result_focus_for(
+                        db, thread_id, account_id, library_id, expected_revision, now, result['context'])
             db.commit()
             return result
 

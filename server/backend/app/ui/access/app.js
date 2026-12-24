@@ -820,9 +820,11 @@
     if(!sequenceState.relatedPreview?.isCurrent()&&!assistantFrameSearchItemCurrent(sequenceState.frameSearch,storyState.asset))return abandonStory();
     return !storyState.busy&&(!storyState.dirty||window.confirm(t('unsavedStory')))&&(memoryGroups?.canLeave()??true);
   }
-  function closeViewerFromUI(){
+  function closeViewerFromUI({askDate=false}={}){
     const context=sequenceState.frameSearch,returnToSearch=assistantFrameSearchItemCurrent(context,storyState.asset);
     const related=sequenceState.relatedPreview,returnToJude=sequenceState.assistantReturn;
+    const question=askDate?returnToJude?.dateQuestion(storyState.asset):null;
+    if(askDate&&(!question||sequenceState.busy||sequenceState.playing))return;
     if(!canLeaveViewer())return;
     closeViewer();
     if(returnToSearch&&assistantStoryAddTargetCurrent(context.entry)){
@@ -831,7 +833,7 @@
       if(context.returnFocus?.isConnected)context.returnFocus.focus({preventScroll:true});
     }else if(context&&assistantStoryTarget===context.entry)closeAssistantWorkspace({restoreFocus:false,restoreScroll:false});
     else if(related?.isCurrent()&&related.trigger.isConnected)related.trigger.focus({preventScroll:true});
-    else if(returnToJude)returnToJude();
+    else if(returnToJude)returnToJude.restore(question);
   }
   function resetStoryEditor(){
     storyState.editing=null;storyState.dirty=false;storyState.pending=null;
@@ -1406,6 +1408,7 @@
     assistantVoicePageEdge:'There’s no page in that direction. Resume to keep browsing.',
     assistantVoicePageUnavailable:'Voice paused. Choose a search with more results to turn pages.',
     assistantVoicePageInvalid:'Voice paused. Resume and say a number on this page, or say “continue search.”',
+    assistantWrongMedia:'That result is a video. Choose a photo or open the video by its item number.',
     assistantVoicePageReturnFailed:'Voice paused. Go back to the conversation to check your results.',
     assistantVoicePageChanged:'Voice paused because the results changed. End and restart voice on the current page.'
   });
@@ -1420,6 +1423,7 @@
     assistantVoicePageEdge:'这个方向没有更多结果。点“继续”可接着浏览。',
     assistantVoicePageUnavailable:'语音已暂停。当前查找没有可翻阅的结果页。',
     assistantVoicePageInvalid:'语音已暂停。请继续语音，然后说当前页的编号或“继续查找”。',
+    assistantWrongMedia:'这一项是视频。请选择照片，或按列表中的编号打开视频。',
     assistantVoicePageReturnFailed:'语音已暂停。请返回对话查看查找结果。',
     assistantVoicePageChanged:'结果已更改，语音已暂停。请结束语音，再在当前页重新开始。'
   });
@@ -1443,6 +1447,13 @@
   function canRefineResultPage(snapshot){
     return [2,3].includes(snapshot?.currentResult?.version)&&snapshot.capabilities?.server_owned_turns===true&&
       [2,3].includes(snapshot.capabilities.search?.version);
+  }
+  function assistantPageTypeMismatch(page,number,text){
+    // Of the complete commands accepted by PhotoHouseVoiceResultNumber,
+    // only 张 asks specifically for a photo. Do not re-number a mixed list.
+    if(!Number.isSafeInteger(number)||!text.includes('张'))return false;
+    const index=number-1-(page.page?(page.page-1)*page.page_size:0);
+    return page.items[index]?.kind==='video';
   }
   function assistantPageThumbnail(page,number){
     if(!Number.isSafeInteger(number))return null;
@@ -1503,6 +1514,8 @@
       if(number==null)return null;
       const page=boundAssistantResultPage(snapshot)||(boundAssistantFirstPage(snapshot)&&snapshot.currentResult);
       if(!page)return null;
+      if(assistantPageTypeMismatch(page,number,text))
+        return {number,disabled:true,label:'assistantOpenNumber',hint:'assistantWrongMedia'};
       const thumbnail=assistantPageThumbnail(page,number);
       return {thumbnail,number,disabled:!thumbnail,label:'assistantOpenNumber',
         hint:thumbnail?'assistantOpenInPlace':'assistantPageNumber'};
@@ -1940,6 +1953,9 @@
         if(resultPage||(firstResult&&number!=null)){
           assistantState.transcriptRequestId=null;assistantState.pendingTranscriptRequestId=null;
           assistantState.transcribing=false;assistantState.transcriptionAttempt=null;
+          if(assistantPageTypeMismatch(resultPage||firstResult,number,text)){
+            pauseAssistantVoice('assistantWrongMedia');return;
+          }
           if(!resultPage){
             await previewAssistantFirstItem(firstResult,number,voiceToken);return;
           }
@@ -2241,6 +2257,12 @@
     if(scroller===list)return list.scrollHeight-list.clientHeight-list.scrollTop<=2;
     const bounds=scroller.getBoundingClientRect(),tail=list.getBoundingClientRect();
     // The pick and story controls can extend well below the current reply.
+    const pending=list.lastElementChild;
+    // Removing the previous strip can pull the pending bubble entirely
+    // above the pane. Continue following it unless the reader scrolled
+    // up into earlier messages while waiting for the reply.
+    if(pending?.dataset.assistantTurnId==='voice-pending')
+      return pending.getBoundingClientRect().top<bounds.bottom;
     const preview=list.lastElementChild?.querySelector('#assistant-results .assistant-thumbnail-open');
     if(preview&&tail.bottom>bounds.top&&preview.getBoundingClientRect().top<bounds.bottom)return true;
     return tail.bottom>bounds.top&&tail.bottom<=bounds.bottom+2;
@@ -2275,11 +2297,27 @@
   function revealAssistantTrailTail(list,{explicit=false}={}){
     const scroller=assistantTrailScroller(list);
     if(scroller===list){list.scrollTop=list.scrollHeight;return;}
-    const preview=list.lastElementChild?.querySelector('#assistant-results .assistant-thumbnail-open');
+    const latest=list.lastElementChild,preview=latest?.querySelector('#assistant-results .assistant-thumbnail-open');
     if(preview){
-      const pages=$('assistant-result-pages'),first=pages.hidden?preview:pages;
-      if(list.getBoundingClientRect().bottom-first.getBoundingClientRect().top+16>scroller.clientHeight)
-        return revealAssistantPreview(scroller,preview);
+      // Trimming old exchanges or replacing a tall result block can leave
+      // the new preview above the pane. Follow in either direction. Keep the
+      // question and reply with it when they fit, ahead of the pick controls.
+      const bounds=scroller.getBoundingClientRect(),image=preview.getBoundingClientRect();
+      const pages=$('assistant-result-pages'),first=pages.hidden?image:pages.getBoundingClientRect();
+      const end=list.getBoundingClientRect().bottom;
+      // Outside a call, preserve the end of the row and its actions when
+      // they can fit alongside the preview. Explicit jumps do the same.
+      if((explicit||assistantState.voiceSession.phase==='idle')&&end-first.top+16<=bounds.height){
+        scroller.scrollTop+=Math.min(first.top-bounds.top-8,Math.max(0,end-bounds.bottom+8));
+        return;
+      }
+      const reply=latest.querySelector('.assistant-turn-trail-text:last-of-type');
+      const start=[latest,reply].find(node=>node&&image.bottom-node.getBoundingClientRect().top+16<=bounds.height);
+      if(!start)return revealAssistantPreview(scroller,preview);
+      const top=start.getBoundingClientRect().top-bounds.top-8;
+      const bottom=image.bottom-bounds.bottom+8;
+      scroller.scrollTop+=Math.min(top,Math.max(0,bottom));
+      return;
     }
     const distance=list.getBoundingClientRect().bottom-scroller.getBoundingClientRect().bottom+8;
     // Change only the owned pane; scrollIntoView could scroll the page or move
@@ -2371,6 +2409,9 @@
     jump.hidden=$('assistant-filter-return').hidden=!canInspect;
     const label=canInspect?assistantFilterPreview($('assistant-results').__assistantRenderedTurn.filters):'';
     if(jump.textContent!==label)jump.textContent=label;
+    const next=$('assistant-date-followup'),question=canInspect?assistantDateFollowup(snapshot):null;
+    next.hidden=!question;
+    if(next.textContent!==(question?.label||''))next.textContent=question?.label||'';
     $('assistant-show-thumbnails').hidden=workspace||!current;
     return !workspace&&current;
   }
@@ -2613,6 +2654,35 @@
   }
   words.zh.assistantTryMonth='试试{month}';
   words.en.assistantTryMonth='Try {month}';
+  words.zh.viewerAskDate='问小贾拍摄日期';
+  words.en.viewerAskDate='Ask Jude when this was taken';
+  words.zh.assistantThatDay='看当天照片和视频';
+  words.en.assistantThatDay='Photos and videos from that day';
+  function assistantDateQuestion(n,language=state.language){
+    return language==='zh'?`第 ${n} 项是什么时候拍的？`:`When was item ${n} taken?`;
+  }
+  function assistantMatchQuestion(n,language=state.language){
+    return language==='zh'?`为什么是第${n}项结果？`:`Why result ${n}?`;
+  }
+  function assistantDateFollowup(snapshot){
+    const turn=snapshot?.currentResult;
+    if(turn?.kind!=='results'||![2,3].includes(turn.version)||!turn.context||assistantStoryTarget||
+        scenePageBusy(snapshot)||snapshot.resultPageActive||snapshot.scenePageActive)return null;
+    const last=assistantStripExchange(snapshot);
+    if(!last?.threadId)return null;
+    // Never derive a date, item or command from the assistant's prose.
+    if(window.PhotoHousePrivateAssistant?.isResultDateQuestion?.(last.question))
+      return {label:t('assistantThatDay'),text:state.language==='zh'?'看看那天的照片和视频':'Show photos and videos from that day'};
+    for(const [index,item] of turn.items.entries()){
+      if(!item.taken_at||turn.context.visible_ids[index]!==item.id)continue;
+      const number=index+1;
+      if(['zh','en'].some(lang=>last.question===assistantMatchQuestion(number,lang))){
+        const text=assistantDateQuestion(number);
+        return {label:text,text};
+      }
+    }
+    return null;
+  }
   function renderAssistantRefinements(turn,epoch,completion){
     $('assistant-search-refinements')?.remove();
     const summary=$('assistant-search-summary');
@@ -2708,6 +2778,8 @@
     const jump=$('assistant-filter-jump');
     jump.hidden=$('assistant-filter-return').hidden=true;
     jump.textContent='';
+    $('assistant-date-followup').hidden=true;
+    $('assistant-date-followup').textContent='';
     const ranking=$('assistant-scene-ranking');if(ranking)ranking.hidden=true;
   }
   function assistantSearchLines(turn){
@@ -2908,17 +2980,32 @@
     if(!exchange)return null;
     const trigger=assistantWorkspaceReturnFocus,setHash=location.hash==='#assistant-panel';
     const top=$('assistant-workspace-content').scrollTop,left=root.scrollLeft;
+    function dateQuestion(item){
+      const snapshot=workspace.state();
+      if(!item||document.hidden||assistantStoryTarget||current()!==exchange||scenePageBusy(snapshot)||
+          snapshot.currentResult!==turn||![2,3].includes(turn.version)||!turn.context||
+          snapshot.resultPageActive||snapshot.scenePageActive||snapshot.draft?.trim()||$('assistant-text').value.trim())return null;
+      // Navigation in the viewer may have changed the item since the click.
+      // Compose only a position from the same authorized first page.
+      const index=turn.items.findIndex(card=>card.id===String(item.id)&&card.kind===item.kind);
+      if(index<0||turn.context.visible_ids[index]!==String(item.id)||!turn.items[index].taken_at)return null;
+      return assistantDateQuestion(index+1);
+    }
     // Only a user closing this viewer can return to this exact reply.
     // Authorization changes clear the sequence and invalidate the binding.
-    return ()=>{
+    function restore(question){
       if(document.hidden||assistantStoryTarget||current()!==exchange)return;
       openAssistantWorkspace(trigger,{setHash});
       if(!$('assistant-workspace-dialog').open||current()!==exchange)return;
       $('assistant-workspace-content').scrollTop=top;
       root.scrollLeft=left;
+      if(question){
+        fillAssistantSearchDraft(question,'assistantFollowupDraftReady');return;
+      }
       button.focus({preventScroll:true});
       button.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
-    };
+    }
+    return {dateQuestion,restore};
   }
   function assistantFrameSearchContext(turn,epoch,items,returnFocus){
     const entry=assistantStoryTarget,root=$('assistant-results');
@@ -3313,7 +3400,7 @@
           if(!why.isConnected||stale(epoch)||state.locked||scenePageBusy(snapshot)||
               root.__assistantRenderedTurn!==turn||snapshot?.currentResult!==turn||
               snapshot.account!==state.profile?.account_id||snapshot.library!==state.library)return;
-          fillAssistantSearchDraft(state.language==='zh'?`为什么是第${ordinal}项结果？`:`Why result ${ordinal}?`,'assistantFollowupDraftReady');
+          fillAssistantSearchDraft(assistantMatchQuestion(ordinal),'assistantFollowupDraftReady');
         });
         actions.append(why);
       }
@@ -4380,6 +4467,10 @@
   }
   function updateSequence(){
     const s=sequenceState;
+    const askDate=$('viewer-ask-date');
+    askDate.hidden=!s.assistantReturn?.dateQuestion(storyState.asset);
+    askDate.disabled=askDate.hidden||s.busy||s.playing;
+    $('viewer').toggleAttribute('data-ask-date',!askDate.hidden);
     $('viewer-sequence').hidden=s.items.length<2;
     const label={album:'viewAlbum',memoryGroup:'viewMemoryGroup'}[s.origin]||'viewPage';
     $('view-position').textContent=s.items.length?`${t(label)} · ${s.index+1} / ${s.items.length}`:'';
@@ -6932,6 +7023,7 @@
   $('upload-review-approve').addEventListener('click',()=>void approveUpload());
   $('upload-review-dialog').addEventListener('cancel',event=>{event.preventDefault();if(!state.busy)closeUploadDialog();});
   $('close-viewer').addEventListener('click',closeViewerFromUI);
+  $('viewer-ask-date').addEventListener('click',()=>closeViewerFromUI({askDate:true}));
   $('viewer-story-pick').addEventListener('click',()=>{
     const item=storyState.asset;
     if(assistantFrameSearchItemCurrent(sequenceState.frameSearch,item))toggleAssistantStoryItem(item.id);
@@ -7071,6 +7163,12 @@
   $('assistant-show-thumbnails').addEventListener('click',revealAssistantStrip);
   $('assistant-strip-back').addEventListener('click',()=>scrollAssistantStrip(-1));
   $('assistant-filter-jump').addEventListener('click',()=>navigateAssistantFilters(true));
+  $('assistant-date-followup').addEventListener('click',event=>{
+    const button=event.currentTarget;
+    if(button.hidden||document.hidden||!$('assistant-workspace-dialog').open)return;
+    const question=assistantDateFollowup(privateAssistant?.state());
+    if(question&&button.textContent===question.label)fillAssistantSearchDraft(question.text,'assistantFollowupDraftReady');
+  });
   $('assistant-filter-return').addEventListener('click',()=>navigateAssistantFilters(false));
   $('assistant-strip-forward').addEventListener('click',()=>scrollAssistantStrip(1));
   $('assistant-results').addEventListener('scroll',scheduleAssistantStripControls,{passive:true});

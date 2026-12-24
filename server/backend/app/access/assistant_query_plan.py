@@ -95,7 +95,7 @@ _MONTH_MEDIA_QUESTION = re.compile(
     rf'(?P<month>\d{{1,2}}|[{_ZH_DIGITS}十零]{{1,3}})\s*月份?\s*的?\s*{_MEDIA_ZH})'
     r'(?(ask)(?:吗|呢)?|有吗))[\s。.!！?？]*', re.I)
 _PERSONAL_MEDIA = re.compile(
-    rf'(?a:\b)(?:my|our)\s+{_MEDIA_ONLY_EN}(?a:\b)|我(?:们)?的\s*(?:照片|图片|相片|视频|影片)', re.I)
+    rf'(?a:\b)(?P<en>my|our)\s+{_MEDIA_ONLY_EN}(?a:\b)|(?P<zh>我(?:们)?的)\s*(?:照片|图片|相片|视频|影片)', re.I)
 _NARROW_REFINEMENT_OPEN = (
     r'(?:(?:please|(?:can|could|would)\s+(?:you|we))\s+)?'
     r'narrow\s+(?:it|the\s+(?:search|results))\s+to\s+(?:the\s+)?'
@@ -858,7 +858,8 @@ def plan_query(words, *, now: datetime, entities: dict,
         return _clarify('unsupported_negation', previous_filters if refine else None)
     # A signed-in account identifies a library member, not the people in a
     # photo or its photographer. Leave literal content and named people alone.
-    if content_start is None and _PERSONAL_MEDIA.search(unlabelled):
+    cue = _CONTENT_INTRO.search(unlabelled)
+    if _PERSONAL_MEDIA.search(unlabelled, 0, cue.start() if cue else len(unlabelled)):
         return _clarify('personal_media_scope', previous_filters if refine else None)
 
     without_article = _ZH_SINGLE_PHOTO_ARTICLE.sub(lambda match: ' ' * len(match.group(0)), outside)

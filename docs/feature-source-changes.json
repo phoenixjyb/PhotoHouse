@@ -43182,6 +43182,161 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Keep the year and person in bilingual month questions, undo one filter and combine photos and videos after rechecking both searches in the same private conversation. Count matches across pages."
+    },
+    {
+      "feature": "jude-search-dialogue-20261224",
+      "source_commit": "103121f63b3205a65dfbd363d2bcfcf05163f493",
+      "base_commit": "1afbf0b42bd37cda352d0f1ce72bd44cea5ed74b",
+      "files": [
+        {
+          "path": "docs/JUDE_ASSISTANT.md",
+          "before_sha256": "2137d1a831644607144ce2277ca9d0d1a6a55dbe17016ca04251cb0eef31d53d",
+          "sha256": "170a95ffdb5f83b59ac6a126d72821b63f3c97e736e1e77d4ca132e2eb7cf69b"
+        },
+        {
+          "path": "docs/product-roadmap/data.js",
+          "before_sha256": "eb00363ed4e41ba0e3a15b02f02a36a54ec7a0cbc5e611f72d571b31208b493f",
+          "sha256": "2f27b43e5982766beef35f94b28e86b976d484ea9992b114217928876df879d2"
+        },
+        {
+          "path": "docs/product-roadmap/roadmap.md",
+          "before_sha256": "a165550d391ed5d27315bc58dadb976a68c3e037fcfcfe37ac2a9a3faaf5fadc",
+          "sha256": "696f853216aafee36c33b9a5e46d6afffd0c770c47e640bf9934c9ae21d911f3"
+        },
+        {
+          "path": "server/backend/app/access/assistant.py",
+          "before_sha256": "becf196946f3dd1734ffb0c8e027638196adaccdc71aa71443fbfac4d923c77f",
+          "sha256": "b3eeb73b7a31edf8d31aaed76bbdeea8690595e5393cb947d362c10bed17feb8"
+        },
+        {
+          "path": "server/backend/app/access/assistant_agent_tools.py",
+          "before_sha256": "f77a499e4c0609fdf6a0d1c8099621945c46388a08bdb6efbae6e74bb4e160f6",
+          "sha256": "c0b11cbfd5ce6dddcebf2e7344134996d7f1e166d47bb6cbb91ee98206c7c6a5"
+        },
+        {
+          "path": "server/backend/app/access/assistant_query_plan.py",
+          "before_sha256": "a9e0909e72962f52a48b508c31f2bc61ef2b20b10683f59e902830ed62498e64",
+          "sha256": "cfea98542e8f901d53555eeb55ab0c9b727b3055a1a666227d4829476cb0a9c4"
+        },
+        {
+          "path": "server/backend/app/access/assistant_search.py",
+          "before_sha256": "4e89896cd4b6c39e252489fcf214cdc21f8ee3426fe2f14dc9e29698adf7c99b",
+          "sha256": "bd2561c399a8c0adc15d3b554402d7ede53f8175c82287417d2c7932175548dc"
+        },
+        {
+          "path": "server/backend/app/access/assistant_workspace_store.py",
+          "before_sha256": "537a12b840ace5ca21e9c7db8f125ba7740ba15c067549589925d056e9b5f260",
+          "sha256": "d40df1fd376a7e14043602fdb1411cba51a66b4e7c64a6985c64989adbc42e53"
+        },
+        {
+          "path": "server/backend/app/access/assistant_workspace_transport.py",
+          "before_sha256": "b7dba8234dd436150460a95e35ab719999bfc4e24328c515f717cf1d6a0368f2",
+          "sha256": "d1abf5800eb1c4bfa4094ee31b8b6e7aeb1b33b94b2fb1a870f17972174550c0"
+        },
+        {
+          "path": "server/backend/app/access/result_explanation.py",
+          "before_sha256": "e57f72b26881a10f861a9a76d8405c81030b4137770a9c9760a39d335c66f15b",
+          "sha256": "827e3df18de2fac69e791ebe42aaf94f5cf049ba2087bfcb8e24e1f77fb5b17c"
+        },
+        {
+          "path": "server/backend/app/access/search_explanation.py",
+          "before_sha256": "29c726cc517e604220939805649001fdf7867c266da8133660fd766b42c5571b",
+          "sha256": "5723bc08daafc7f2556d0b97bafe75adbe675995183dd1df0e7a6b69003e37cb"
+        },
+        {
+          "path": "server/backend/app/access/search_pending.py",
+          "before_sha256": "b51573add22a926f65e0f683e5b27125ce7736d0d976914673419efbf87242a7",
+          "sha256": "ae2386e84ea50ffb0509abe716019a50fa78a03c3932b6bcb81ca621e1fa0b01"
+        },
+        {
+          "path": "server/backend/app/access/search_refinement.py",
+          "before_sha256": "78ce6fbb4c298383239fa2cbe04823ec1902c1a9958a72ad6097292146bfecbf",
+          "sha256": "c9b32107c667ea7fe38708c7696820a5cb5bcfda3283a50139eb76bf93ad4b65"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "59837f75c03cb33d6fedd30e4576bc4bd74b9c44dbc7b981a3adcc5cf0082928",
+          "sha256": "ace162e48a240dae0a88a595db67b46726a19aa63659236f3baa9dd209bd3072"
+        },
+        {
+          "path": "server/backend/app/ui/access/assistant-private-workspace.js",
+          "before_sha256": "3242396d4bdea2bfb4fc5baa3c97b69060f86f82146d40611aa10c745c430e70",
+          "sha256": "dd30f51882b8ce789218b6a7d37f201cc90179f28a8f0f536a89decf3cad8fe6"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "8f4d9e4bc01450fc8d36228466b5e726eaf12976283cdfd853006ba9ed382704",
+          "sha256": "793eff25c6790c0266c9c7c29cb19b420a0c75bae75ef87e17c3fae0683d9e75"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "9b3e264b2c76611f4453d3556345aa8549da3cea665e068a789cece6db2cd280",
+          "sha256": "afd64786c02a322c9f345315169c2ea68839ea52e9522fdbc6c9706108770386"
+        },
+        {
+          "path": "server/tests/security/assistant_story_selection_browser_bridge.py",
+          "before_sha256": "5b3bda1e296b0683893cd1d49ec91b7659c1174f6d8c7426de0f0714a4fa0fca",
+          "sha256": "da68385b86d395b41cbd43339f05a6ebc6066d06787bbb110a33d7192fe92a47"
+        },
+        {
+          "path": "server/tests/security/test_assistant_agent_workspace.py",
+          "before_sha256": "2402fab65599c6873475ba856dfa93cfb46010d05cdef82412d5d163ce52987d",
+          "sha256": "c71d0256c7664dfd71987239790f77204624787fa50327143e372cc3196a465d"
+        },
+        {
+          "path": "server/tests/security/test_assistant_asset_number.py",
+          "before_sha256": "a458002cc08046c49108b4220b90d53e5872e939ded397053f2f11921d963d6b",
+          "sha256": "86a9b56f3e0b450824727e231cc1f87ffb30fe4f77191e97a8317bc0a4a73e78"
+        },
+        {
+          "path": "server/tests/security/test_assistant_pending_intent.py",
+          "before_sha256": "efb4c46789552e8dfa550cab58f62fd9e3f839ef4a01e345333074379b9d4e92",
+          "sha256": "2b6dfe5f049f4032229442e40b5dc0a9118f35e5e71679fc34e20700c97e240e"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "0c00ace49a8d544e487704bda2eebd693bf891fe189267db3d9fdf73f4e6a5a6",
+          "sha256": "8f614f6847a300fe55181b46f84cfd66b9312f4e6f5119c6bf2e51fc66e362c0"
+        },
+        {
+          "path": "server/tests/ui/assistant-private-workspace.test.mjs",
+          "before_sha256": "5376f471dd6ac24ccb06c3e6f3e2a911d5c47c6d3d7225c7c57661f7bd3c0c7f",
+          "sha256": "18aff5d8502fa44fabbea74a92cebeac26e31020e90d9afe3f35765f990759ec"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Resolve the date of an authorized result, follow it to the same day, correct one name or place and clarify the scope of a personal search. Preserve ordered picks for unchanged results. Local checks use generated media and simulated speech."
+    },
+    {
+      "feature": "jude-scope-rollback-compatibility-20261224",
+      "source_commit": "8efa6961ccb3db0a945d78442d8e4489f4a906cc",
+      "base_commit": "ded3c5cfaa67910ea939ea0317c2ea5620add659",
+      "files": [
+        {
+          "path": "docs/JUDE_ASSISTANT.md",
+          "before_sha256": "170a95ffdb5f83b59ac6a126d72821b63f3c97e736e1e77d4ca132e2eb7cf69b",
+          "sha256": "51d1a1c3ffec8911887d967a5d77342077f6b99a0e12c31e220c1eae58c68242"
+        },
+        {
+          "path": "server/backend/app/access/assistant_workspace_transport.py",
+          "before_sha256": "d1abf5800eb1c4bfa4094ee31b8b6e7aeb1b33b94b2fb1a870f17972174550c0",
+          "sha256": "446c49880d8a0a61a354566d2876d17ae5acb5db05c4b21629c3c579af650874"
+        },
+        {
+          "path": "server/tests/security/test_assistant_pending_intent.py",
+          "before_sha256": "2b6dfe5f049f4032229442e40b5dc0a9118f35e5e71679fc34e20700c97e240e",
+          "sha256": "226232f53ba7b5a82732b319aa8406cd2319b6786778126ddf0c9a6bd8525b01"
+        },
+        {
+          "path": "server/tests/security/test_assistant_pending_intent_store.py",
+          "before_sha256": "2e6602b73f41821d28c30361fa6889583cec5421b536e8ca15322882db64f5a6",
+          "sha256": "22faeff44df741eaa127e470322daf412529b5c6b06127d93dfe91c086665bfc"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Refuse legacy downgrades of open scope questions. Retain the reader-only rollback revision df4fde2f as a merge parent with its own verified source ledger. Exercise stored questions beyond the answer deadline."
     }
   ]
 }
