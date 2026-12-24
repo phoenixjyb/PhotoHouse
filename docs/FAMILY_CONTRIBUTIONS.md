@@ -8,11 +8,17 @@
    Select **Create invitation**, then **Share invitation** or **Copy registration link**.
    Send it privately. The code works once for 24 hours. Anyone with the link
    and the invited number can try to register, so treat the link like a password.
-2. **Relative** — Open the link in Safari. For a new account, enter the invited
-   number, your name and a password, then submit. The Web form defaults to +86.
-   Include the country code for other numbers. Already have an account? Sign
-   in and paste the owner's code under **Have an invitation to another library?**
-3. Open **My uploads** and tap **Add photos or videos**. Pick several items,
+2. **Relative** — Open the link in Safari. If you're new, enter the invited
+   phone number, your name and a password, then tap **Create account and join**.
+   The form defaults to +86. Include the country code for other numbers.
+   If you have an account, tap **Sign in** if prompted. Check the last four
+   digits of your number and choose **Join library** or **Dismiss**. If the
+   number is wrong, sign out and reopen the link. If the connection drops after
+   you tap **Join library**, tap **Check libraries** to refresh your list.
+   If you received just a code, enter it under **Have an invitation to another
+   library?** after signing in.
+3. The welcome screen shows your library and role. Tap **Add photos or videos**
+   here or open **My uploads** to add files later. Pick several items,
    then tap **Add photos or videos** again to add more. Check the filenames,
    count and total size. Tap **Remove** beside a file or **Clear selection**
    to start over. These controls only change your selection.
@@ -41,10 +47,13 @@ a video again can change its bytes and start another transfer.
    **协作者**。两者都能浏览和提交照片、视频。协作者还能创建和编辑自己的故事。
    轻点**生成邀请码**，再点**分享邀请**或**复制注册链接**。链接仅限私发，
    有效期为 24 小时，只能使用一次。请像保管密码一样保管链接。
-2. **家人**用 Safari 打开链接，填写受邀手机号、姓名和密码后提交注册。
-   手机号默认使用 +86，其他地区请填写国际区号。已有账号的家人请先登录，
-   在**收到另一个相册库的邀请码？**中粘贴主人发来的邀请码，再点**接受邀请**。
-3. 打开**我的上传**，轻点**添加照片或视频**，可以一次多选，也可以分几次添加。
+2. **家人**用 Safari 打开链接。首次使用时，填写受邀手机号、姓名和密码，轻点**注册并加入**。
+   手机号默认使用 +86，其他地区请填写国际区号。已有账号的家人可直接**登录**。
+   核对手机号后四位，选择**加入相册库**或**暂不加入**。如果账号不对，请退出登录后重新打开链接。
+   如果点了**加入相册库**后网络中断，轻点**查看相册库**，确认是否已加入。
+   如果只收到了邀请码，登录后可在**收到另一个相册库的邀请码？**中手动输入。
+3. 欢迎页会显示相册库名称和你的角色。轻点**添加照片或视频**，或稍后打开**我的上传**。
+   可以一次多选，也可以分几次添加。
    提交前核对文件名、数量和总大小。轻点文件旁的**移除**可取消单个选择，
    也可以**清空所选文件**重新选择。手机里的原文件会保留。
 4. 轻点**提交审核**，让页面保持在前台。第一条进度条显示已处理的文件数，

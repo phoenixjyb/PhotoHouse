@@ -6,11 +6,23 @@ accessibility checks and separate Windows delivery boundary.
 
 The owner can copy a registration link for a newly created invitation. The
 link carries only the existing one-time code in a same-origin `#invite=`
-fragment; startup removes that fragment from browser history. A signed-out
-visitor sees the existing registration form with the code filled in, then must
-still enter the phone number bound to the invitation, choose a password and
-submit. It does not register or sign in automatically. Links expire with the
+fragment. Startup removes the fragment from the current history entry and
+keeps the code in memory for that page only. A signed-out visitor can register with the invited
+phone number as usual or choose **Sign in**. A signed-in visitor, including one
+who has just signed in, sees the masked account suffix and can choose **Join
+library** or **Dismiss**. Only an explicit join submits the link for that
+account. For the wrong account, sign out and reopen the link. Manual code entry
+remains available. After a successful join with matching active membership, the
+invited library opens with the role and shortcuts to browse or add photos or
+videos. Member uploads still require owner approval. Links expire with the
 invitation after 24 hours and can be cancelled by the owner.
+
+The web client requests `X-PhotoHouse-Invitation-View: joined-library` when
+posting to `/auth/invitations/accept`. It selects the returned `library_id`
+only after rechecking the same account's active memberships. Existing clients
+that omit the header still receive `{"ok": true}`. If the connection drops
+after a join, **Check libraries** refreshes the membership list without
+resubmitting the code or inferring the intended library from its position.
 
 The optional `web` profile runs the generated-data CommonJS browser suites
 listed in `tools/check.py`. It includes:
@@ -31,6 +43,7 @@ listed in `tools/check.py`. It includes:
 - `server/tests/security/test_story_related_media_browser.cjs`
 - `server/tests/security/test_story_reader_frames_browser.cjs`
 - `server/tests/security/test_upload_history_browser.cjs`
+- `server/tests/security/test_family_invitation_browser.cjs`
 - `server/tests/security/test_upload_preparation_browser.cjs`
 - `server/tests/security/test_photo_stacks_browser.cjs`
 - `server/tests/security/test_story_workspace_browser.cjs`

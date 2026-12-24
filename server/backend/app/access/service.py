@@ -258,6 +258,7 @@ class AccessService:
             return self._new_session(account_id)
 
     def accept_invitation(self, token: str, code: str):
+        """Consume the invitation atomically and return its exact joined library."""
         try:
             digests = invitation_digests(code)
         except ValueError:
@@ -266,6 +267,7 @@ class AccessService:
             session = self._session(token)
             invite = self._invitation(session['phone_login'], digests)
             self._activate(session['account_id'], invite)
+            return invite['library_id']
 
     def profile(self, token: str):
         with self._transaction():

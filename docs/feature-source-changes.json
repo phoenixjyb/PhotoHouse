@@ -43710,6 +43710,82 @@
       "authorization_changed": false,
       "schema_changed": false,
       "notes": "Support single HEVC still photos through the isolated decoder. Preserve the original and require the existing access and review checks for upload, preview and approval. Add a bilingual multi-file queue with individual removal, duplicate handling and resumable progress for photos and videos. Run thumbnail and hash worker tests separately from the API."
+    },
+    {
+      "feature": "family-invitation-journey-20261224",
+      "source_commit": "7c195cffd82f717fbf3e65ff7ac1e9b4b5eaa7b9",
+      "base_commit": "21fc3b23d06180707677512c91f6beba20da8e76",
+      "files": [
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": "372deb2ba784ea1cb176ec27fecffebabb1b25fe011fcd79e4296fe4c0add90c",
+          "sha256": "0ebfe60d9dca92196329fd464f21e012811bf0f4d9d2be98f520d887a15a62a1"
+        },
+        {
+          "path": "docs/WEB_DEVELOPMENT.md",
+          "before_sha256": "9b2d86ff84112d35974d7099fedf400483aa7384ef66fe8381505a8ef4d7b562",
+          "sha256": "f28cc9ac3a36efe46c28df1c324c16196b23db63ec9f30b2022728566afea0cb"
+        },
+        {
+          "path": "server/backend/app/access/service.py",
+          "before_sha256": "135ec7732abfb13ceada06b06375ecada24fa4853d9f02af121a06b67cd2c93c",
+          "sha256": "5fc54f353198d0e6840a0c1764a62d775b55f68367f02d798f31ab3edd508349"
+        },
+        {
+          "path": "server/backend/app/access/transport.py",
+          "before_sha256": "55da27eab0759f9c0d18c3b2227a08e9eb83e0747778e39e80b795cf04a930e1",
+          "sha256": "68731155ac343a4d36c52147fd66b44213e1e70359f93a8c3186544ca0bb252d"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "f76039145b52a89b9960c5956225c4ecac563d8ba652447e75f7680714e3cf90",
+          "sha256": "d98d8baba95bb3b27b0ba780222e47ef8aaa232043780e9f3b53f9c97b31e9ab"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "f930163fb68e3296a88f69b3e18b4bf5a74b05f7cf88df94fc465fac5ed1016d",
+          "sha256": "57d69ca341516817fee89a282a5e81716d4fa38d41a9a950530dd45103c8eb03"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "804eae178c6b405519f43868c168d6f193a715420732f5cbb1aa1d2dcdda9057",
+          "sha256": "6228c1b9dc10d55fe6b145e47a69f461a4997a75b60cc9d17b5e4205d3c3ae22"
+        },
+        {
+          "path": "server/tests/security/test_access_transport.py",
+          "before_sha256": "1fe7fbfaaf7867e56dda82ba0f4270922ad84850f40e11beb4b68f8102191ede",
+          "sha256": "e8df11f22de2ae7d6d766cb977e5fdeaeff67510daeeab85cc58736f3daa534c"
+        },
+        {
+          "path": "server/tests/security/test_family_invitation_browser.cjs",
+          "before_sha256": null,
+          "sha256": "22c43ac42556b02f6286b39aacb9e0f88c858022687724cc24e732ae6d7dd864"
+        },
+        {
+          "path": "server/tests/security/test_video_upload_review_browser.cjs",
+          "before_sha256": "d816d2aee800e952bad78a49302a6ada5eb6783c6022758cc14671edaafe18cf",
+          "sha256": "87ec69c30103f2915efc15faf676fa2e1d5a083c3d1cccc7abfe6a0095c9788c"
+        },
+        {
+          "path": "server/tests/security/test_web_browser.cjs",
+          "before_sha256": "834f71d91e16847a8fdef069fd65d454475002bc2ff5549403b4d1c5be49ab85",
+          "sha256": "59140d690d4d6d71aae06b4480755f43903b0c262bc8f86af461d1d92cbe5217"
+        },
+        {
+          "path": "tools/check.py",
+          "before_sha256": "3abba7136111e7aa18d7f9783c963ee23339bd01170c28eb058896c273b20581",
+          "sha256": "ac394e0a93bf4922692daf2d5e0600873e89cab383d1fb224f8626cb019d1cc6"
+        },
+        {
+          "path": "tools/tests/test_check.py",
+          "before_sha256": "d83427037e33ca440b767d163e332c92ea9255f441ce98d667a606e6c6276761",
+          "sha256": "ebdf14835d52a7062319693bb360536f7a87b71b370c20d7316d3510260ad94a"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Let new or existing members use the same phone-bound invitation link. Require explicit redemption and verify the joined library against refreshed membership before offering uploads or browsing. Preserve prior authorization and response contracts. Recheck membership on a lost reply without resubmitting the code."
     }
   ]
 }
