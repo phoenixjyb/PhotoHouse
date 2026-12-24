@@ -34,6 +34,8 @@ from .transport import (AccessRuntime, PRIVACY_HEADERS, TransportError, _runtime
 MAX_BODY = 20 * 1024
 PAGE_SIZE = 20
 MAX_REPLY_BYTES = 600
+_MONTH_NAMES = ('January', 'February', 'March', 'April', 'May', 'June',
+                'July', 'August', 'September', 'October', 'November', 'December')
 ORDINALS = {'一': 1, '二': 2, '三': 3, '四': 4, '五': 5,
             '六': 6, '七': 7, '八': 8, '九': 9, '十': 10}
 CHINESE_MONTHS = dict(ORDINALS, 十一=11, 十二=12)
@@ -476,6 +478,40 @@ def _describe_results(words):
                        '这些视频是什么时候拍的', '这些照片是什么时候的', '这些结果是什么时候的'}
 
 
+def _restored_search_reply(result, language, reply_length):
+    """Describe the revalidated set without reading names or caption text aloud."""
+    from .search_explanation import people_scope_notice
+    total, filters = result['total'], result['filters']
+    zh = language == 'zh'
+    dates = filters.get('date') or {}
+    start, end = dates.get('from'), dates.get('to')
+    period = ''
+    if reply_length != 'brief' and start and end:
+        first, last = datetime.fromisoformat(start), datetime.fromisoformat(end)
+        year, month = first.year, first.month
+        if start == end:
+            period = (f'{year} 年 {month} 月 {first.day} 日' if zh else
+                      f'{_MONTH_NAMES[month - 1]} {first.day}, {year}')
+        elif (first.day == 1 and (last.year, last.month) == (year, month) and
+              last.day == calendar.monthrange(year, month)[1]):
+            period = f'{year} 年 {month} 月' if zh else f'{_MONTH_NAMES[month - 1]} {year}'
+        else:
+            period = f'{start} 至 {end}' if zh else f'{start} to {end}'
+    media = filters.get('media')
+    if not total:
+        reply = '已回到上一次搜索，当时没有找到匹配项。' if zh else 'Back to your previous search. It had no matches.'
+    elif zh:
+        noun = '张照片' if media == ['image'] else '段视频' if media == ['video'] else '项结果'
+        when = f'，拍摄于 {period}' if period else ''
+        reply = f'这是上次找到的 {total} {noun}{when}。'
+    else:
+        noun = 'photo' if media == ['image'] else 'video' if media == ['video'] else 'result'
+        what = f'Here’s that {noun}' if total == 1 else f'Here are those {total} {noun}s'
+        when = f' from {period}' if period else ''
+        reply = f'{what}{when} again.'
+    return (reply + ' ' + people_scope_notice(filters, language)).rstrip()
+
+
 def _result_overview(result, language, *, filters=None, reply_length='standard'):
     """Speak only bounded metadata from the current authorized card order.
 
@@ -516,8 +552,6 @@ def _result_overview(result, language, *, filters=None, reply_length='standard')
     if scope:
         suffix += ' ' + scope
     clauses = []
-    months = ('January', 'February', 'March', 'April', 'May', 'June',
-              'July', 'August', 'September', 'October', 'November', 'December')
     groups = []
     for ordinal, item in enumerate(items[:3], 1):
         media, day = item.get('kind'), d.taken_day(item.get('taken_at'))
@@ -535,7 +569,7 @@ def _result_overview(result, language, *, filters=None, reply_length='standard')
         else:
             year, month, date_day = map(int, day.split('-'))
             dated = (f'日期记录为 {year}年{month}月{date_day}日' if zh else
-                     f'recorded date {months[month - 1]} {date_day}, {year}')
+                     f'recorded date {_MONTH_NAMES[month - 1]} {date_day}, {year}')
         if len(positions) == 1:
             clause = (f'第{ordinal}项是{kind}，{dated}。' if zh else
                       f'Result {ordinal} is {kind}, {dated}. ')
@@ -548,7 +582,7 @@ def _result_overview(result, language, *, filters=None, reply_length='standard')
                 lead = (f'第{ordinal}、{positions[-1]}项' if zh else
                         f'Results {ordinal} and {positions[-1]}')
             clause = (f'{lead}是{kind}，{dated}。' if zh else
-                      f'{lead} are {noun} dated {months[month - 1]} {date_day}, {year}. ')
+                      f'{lead} are {noun} dated {_MONTH_NAMES[month - 1]} {date_day}, {year}. ')
         candidate = prefix + ''.join(clauses) + clause + suffix
         if len(candidate.encode('utf-8')) > MAX_REPLY_BYTES:
             break
@@ -684,8 +718,12 @@ def _turn_scoped(engine, token, library, words, previous, clock, *, language=Non
         previous = _context(previous, library)
     # A new explicit search may leave a legacy result behind. Refinements and
     # ordinal opens must retain the original protocol and source binding.
+    from .search_explanation import search_history_action
     from .search_refinement import query_mode
-    if v2 and engine.search_version == 3:
+    history_request = v2 and continuation is None and search_history_action(words) is not None
+    if history_request:
+        new_search = False
+    elif v2 and engine.search_version == 3:
         from .search_intent import intent_mode
         new_search = intent_mode(words) == 'search'
         if new_search:
@@ -699,9 +737,22 @@ def _turn_scoped(engine, token, library, words, previous, clock, *, language=Non
             and new_search):
         previous = None
     source = {}
-    result = _turn_impl(engine, token, library, words, previous, clock, language=language,
-                        source=source, continuation=continuation,
-                        planner_outcome=planner_outcome, reply_length=reply_length)
+    if history_request:
+        # Private conversations handle these commands before entering this
+        # stateless path. Only the current result can be verified here.
+        if previous is not None:
+            source = _context_result(engine, token, library, previous)
+        lang = language if language in ('zh', 'en') else _language(words)
+        result = {'kind': 'clarification',
+                  'reply': ('请在原来的私密对话中回到上一次搜索。' if lang == 'zh' else
+                            'Open the original private conversation to go back to an earlier search.'),
+                  'context': previous, 'filters': previous['filters'] if previous else None,
+                  'items': source.get('items', []), 'total': source.get('total', 0),
+                  'has_more': source.get('has_more', False), 'effect': None}
+    else:
+        result = _turn_impl(engine, token, library, words, previous, clock, language=language,
+                            source=source, continuation=continuation,
+                            planner_outcome=planner_outcome, reply_length=reply_length)
     if v2:
         result['version'] = engine.search_version
         interpretation = source.get('interpretation')

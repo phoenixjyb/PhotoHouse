@@ -4,7 +4,7 @@ import json
 import unittest
 import uuid
 
-from app.access.assistant_workspace_store import initialize_v2
+from app.access.assistant_workspace_store import AssistantWorkspaceStore, initialize_v2
 from app.access.search_intent_view import REDACTION_MARKER
 from phone_discovery_fixture import NOW, TOKEN, OTHER, SECOND, RELOGIN
 import test_assistant_intent_search as intent_fixture
@@ -65,6 +65,120 @@ class AssistantPendingIntentTests(unittest.TestCase):
         value = response.json()
         self.assertEqual(value['revision'], revision + 1)
         return value['result']
+
+    def test_return_to_matches_after_reopen_then_step_back_and_refine(self):
+        self.month_correction_fixture()
+        for version in ('2', '3'):
+            with self.subTest(version=version):
+                thread = self.new_thread()
+                headers = {**self.headers, 'X-PhotoHouse-Search-Version': version}
+
+                def ask(words, revision, rid=None):
+                    return self.saved_search_result(words, revision, thread=thread, headers=headers, rid=rid)
+
+                year = ask('找示例儿童2032年在示例地区的照片，包含“Example day”', 0)
+                august = ask('I meant August', 1)
+                self.assertEqual([item['id'] for item in august['items']], ['101'])
+                self.assertEqual(ask('只看视频', 2)['total'], 0)
+                self.assertEqual(ask('make it October', 3)['total'], 0)
+                self.assertEqual(ask('为什么没找到', 4)['total'], 0)
+                self.app.state.assistant_workspace_store = AssistantWorkspaceStore(
+                    self.store.path, clock=self.store.clock)
+                rid = str(uuid.uuid4())
+                restored = ask('回到上次有结果的搜索', 5, rid)
+                self.assertEqual((restored['kind'], restored['context'], restored['items']),
+                                 ('results', august['context'], august['items']))
+                self.assertIn('2032 年 8 月', restored['reply'])
+                self.assertNotIn('Example day', restored['reply'])
+                self.assertIsNone(restored['effect'])
+                replay = self.send('回到上次有结果的搜索', 5, thread=thread, headers=headers, rid=rid)
+                self.assertTrue(replay.json()['recovered'])
+                self.assertEqual(replay.json()['result'], restored)
+                self.assertNotIn('prior_search', replay.text)
+                self.assertEqual(ask('open the first result', 6)['kind'], 'open')
+                self.assertEqual(ask('how many?', 7)['total'], 1)
+                back = ask('Please go back to the previous search.', 8)
+                self.assertEqual((back['context'], back['items'], back['effect']),
+                                 (year['context'], year['items'], None))
+                exhausted = ask('回到上一次搜索', 9)
+                self.assertEqual((exhausted['kind'], exhausted['context']), ('clarification', year['context']))
+                september = ask('改成九月份', 10)
+                self.assertEqual(september['filters'], {**year['filters'],
+                    'date': {'from': '2032-09-01', 'to': '2032-09-30'}})
+                self.assertEqual([item['id'] for item in september['items']], ['103'])
+                self.assertEqual(self.planner.calls, [])
+
+    def test_previous_search_can_be_empty_and_two_backs_do_not_toggle(self):
+        self.month_correction_fixture()
+        options = {'thread': self.thread, 'headers': self.headers}
+        first = self.saved_search_result(
+            'find photos of Sample Child playing in snow in Example region in September 2032', 0, **options)
+        empty = self.saved_search_result('only videos', 1, **options)
+        self.assertEqual(empty['total'], 0)
+        self.saved_search_result('make it August', 2, **options)
+        previous = self.saved_search_result('上一组结果', 3, **options)
+        self.assertEqual((previous['kind'], previous['context']), ('results', empty['context']))
+        original = self.saved_search_result('show me the previous results', 4, **options)
+        self.assertEqual(original['context'], first['context'])
+        self.assertEqual(original['filters']['descriptive']['concepts'][0]['surface'], 'playing in snow')
+        self.assertEqual([item['id'] for item in original['items']], ['103'])
+        self.assertEqual(len(self.planner.calls), 1)
+
+    def test_recalled_destination_requires_its_own_fingerprint_and_card_order(self):
+        first = self.send('find photos in 2032').json()
+        self.assertEqual(first['result']['total'], 2)
+        self.assertEqual(self.send('only videos', 1).status_code, 200)
+        rid = first['request_id']
+        with self.store.connection() as db:
+            raw = db.execute('SELECT result_summary FROM turn_requests WHERE request_id=?', (rid,)).fetchone()[0]
+        for key, value in (('fingerprint', '0' * 64),
+                           ('visible_ids', first['result']['context']['visible_ids'][::-1])):
+            with self.subTest(key=key):
+                changed = json.loads(raw)
+                changed['context'][key] = value
+                with self.store.connection() as db:
+                    db.execute('UPDATE turn_requests SET result_summary=? WHERE request_id=?',
+                               (json.dumps(changed), rid))
+                refused = self.send('go back one search', 2)
+                self.assertEqual(refused.status_code, 409, refused.text)
+                self.assertNotIn('items', refused.json())
+
+    def test_search_recall_binds_thread_session_revision_source_and_exclusions(self):
+        self.month_correction_fixture()
+        for version in ('2', '3'):
+            headers = {**self.headers, 'X-PhotoHouse-Search-Version': version}
+            thread = self.new_thread()
+            options = {'thread': thread, 'headers': headers}
+            self.saved_search_result('find photos in 2032', 0, **options)
+            self.saved_search_result('only videos', 1, **options)
+            words = 'show me the previous results'
+            other = self.saved_search_result(words, 0, thread=self.new_thread(), headers=headers)
+            self.assertEqual((other['kind'], other['context'], other['items']), ('clarification', None, []))
+            self.assertEqual(self.send(words, 1, **options).status_code, 409)
+            for token in (SECOND, RELOGIN):
+                refused = self.send(words, 2, thread=thread,
+                                    headers={**headers, 'Authorization': 'Bearer ' + token})
+                self.assertIn(refused.status_code, (401, 403, 404, 409))
+                self.assertNotIn('items', refused.json())
+            asked = self.saved_search_result('find photos of a dog that is not on grass', 2, **options)
+            self.assertIn('exclusion', asked['reply'].lower())
+            blocked = self.saved_search_result(words, 3, **options)
+            # V3 clears the previous scope on a fresh explicit search. V2 may
+            # retain it. Neither can use history to discard an exclusion.
+            self.assertEqual((blocked['kind'], blocked['context'], blocked['items']),
+                             ('clarification', asked['context'], asked['items']))
+            self.assertIn('exclusion', blocked['reply'].lower())
+
+        self.send('find photos in 2032')
+        self.send('only videos', 1)
+        self.mutate("UPDATE captions SET text='changed source' WHERE id=1")
+        stale = self.send('回到上一次搜索', 2)
+        self.assertEqual(stale.status_code, 409, stale.text)
+        self.assertNotIn('items', stale.json())
+        self.mutate("UPDATE access_memberships SET status='revoked' WHERE account_id='one'")
+        denied = self.send('回到上一次搜索', 2)
+        self.assertIn(denied.status_code, (401, 403))
+        self.assertNotIn('items', denied.json())
 
     def test_month_only_correction_keeps_search_year_and_opens_expected_photo(self):
         self.month_correction_fixture()

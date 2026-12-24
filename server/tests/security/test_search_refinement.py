@@ -26,6 +26,49 @@ def plan(words, previous=PREVIOUS, **kwargs):
 
 
 class SearchRefinementTests(unittest.TestCase):
+    def test_relative_steps_use_the_selected_period_and_ago_uses_the_clock(self):
+        month = {**PREVIOUS, 'date': {'from': '2023-12-01', 'to': '2023-12-31'}}
+        day = {**PREVIOUS, 'date': {'from': '2024-03-02', 'to': '2024-03-02'}}
+        for previous, words, start, end, media in (
+                (month, '那再往后两个月的视频呢？', '2024-02-01', '2024-02-29', 'video'),
+                (month, 'Go forward 2 months', '2024-02-01', '2024-02-29', 'image'),
+                (month, 'Three months before that', '2023-09-01', '2023-09-30', 'image'),
+                (month, 'What about videos from two months earlier?', '2023-10-01', '2023-10-31', 'video'),
+                (month, '再往前 ２ 个月', '2023-10-01', '2023-10-31', 'image'),
+                (month, '往前十二个月', '2022-12-01', '2022-12-31', 'image'),
+                (month, '两个月前', '2032-07-01', '2032-07-31', 'image'),
+                (month, 'What about videos from two months ago?', '2032-07-01', '2032-07-31', 'video'),
+                (day, '再往前两天', '2024-02-29', '2024-02-29', 'image'),
+                (day, 'Go back 2 days', '2024-02-29', '2024-02-29', 'image'),
+                (day, '那往後三天的影片呢？', '2024-03-05', '2024-03-05', 'video'),
+                (day, 'Videos from three days later', '2024-03-05', '2024-03-05', 'video'),
+                (day, '三天前的照片', '2032-09-11', '2032-09-11', 'image'),
+                (day, 'Three days ago', '2032-09-11', '2032-09-11', 'image')):
+            with self.subTest(words=words):
+                self.assertEqual(query_mode(words), 'refine')
+                result = plan(words, deepcopy(previous))
+                self.assertEqual((result.status, result.filters), ('ready', {
+                    **previous, 'date': {'from': start, 'to': end}, 'media': [media]}))
+
+    def test_steps_refuse_ambiguous_anchors_conflicts_and_extra_conditions(self):
+        for words in ('two months earlier', '往后2天'):
+            self.assertEqual(plan(words, None).reason, 'refine_without_context')
+            self.assertEqual(plan(words, {'media': ['image']}).reason, 'date_context_unavailable')
+        for words in ('two days earlier', '往前两天', 'three days before yesterday',
+                      '往前两个月并打开第一张', 'two months earlier and share them',
+                      '2 days ago in 2024', '往前零个月', '往后13个月', '三十二天前'):
+            with self.subTest(words=words):
+                result = plan(words)
+                self.assertEqual((result.status, result.filters), ('clarification', PREVIOUS))
+        for words in ('two months earlier', '两个月前'):
+            entities = {**resolved_entities('Sample Child'), 'labels': [words]}
+            result = plan_query(words, now=NOW, entities=entities, previous_filters=PREVIOUS, refine=True)
+            self.assertEqual((result.reason, result.filters), ('ambiguous_date_entity', PREVIOUS))
+            literal = plan('containing "' + words + '"')
+            self.assertEqual(literal.filters, {**PREVIOUS, 'text': words})
+        earliest = {**PREVIOUS, 'date': {'from': '0001-02-01', 'to': '0001-02-28'}}
+        self.assertEqual(plan('go back two months', earliest).reason, 'invalid_date')
+
     def test_switch_media_only_replaces_the_media_slot(self):
         for media, phrases in (
                 ('image', ('再换回照片', '换回照片', '那就切回相片吧。', '小贾，麻烦帮我改回照片好吗？',

@@ -43,6 +43,13 @@ are still pending for these changes.
    and “Only videos that day”. The last two turns use February 29, 2024.
    “The day before yesterday” is relative to today. If your search covers
    several days, Jude will ask which day to use.
+7. From December 2023, “What about videos from two months later?” finds
+   February 2024 videos. Use 1 to 12 days or months. “Two months earlier”
+   counts from the selected month. “Two months ago” counts from today.
+8. In a private search conversation, ask “Go back to the previous search”
+   to undo one search change. Repeat to step back again. If several searches
+   came up empty, say “Back to the last matches” to skip them. You can
+   continue refining the restored results, even after reopening the chat.
 
 ### 中文
 
@@ -64,6 +71,25 @@ are still pending for these changes.
 6. 先说“找 2024 年 3 月 1 日的照片”，再说“前一天呢”和“只看当天的视频”。
    后两次查找都用 2024 年 2 月 29 日。“前天”则从今天往前推两天。
    如果当前范围有好几天，小贾会问你想从哪一天开始。
+7. 先找 2023 年 12 月的照片，再问“那往后两个月的视频呢？”，小贾会找
+   2024 年 2 月的视频。可以前后移动 1 到 12 天或 1 到 12 个月。
+   “往前两个月”从选中的月份往前推，“两个月前”从今天往前推。
+8. 在私密对话里说“回到上一次搜索”，就能退回上次的筛选条件。再说一次可以
+   再退一步。如果连续几次都没有找到，直接说“回到上次有结果的搜索”。
+   重新打开同一段对话后，也可以从恢复的结果继续筛选。
+
+### What Jude remembers / 小贾能记住什么
+
+Jude looks back through up to 20 recent turns in the same private conversation.
+Asking for a count or opening a result by position doesn't add a search step.
+Jude checks access and result order again before showing the first page. If
+you signed in again, changed libraries or the results changed, start a fresh
+search. An unresolved exclusion still needs a complete revised question.
+
+小贾只回看同一段私密对话中最近的 20 轮。询问数量或按顺序打开某一项，
+都不会多算一次搜索。恢复首页前，小贾会重新检查访问权限和结果顺序。
+如果重新登录、切换了相册库或结果已经变化，请重新查找。如果小贾仍在确认
+你想排除的内容，请先完整说一遍新的查找条件。
 
 ### Resume an unsent question / 继续编辑未发送的问题
 

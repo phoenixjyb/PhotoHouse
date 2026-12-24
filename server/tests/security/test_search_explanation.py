@@ -9,8 +9,19 @@ sys.path.insert(0, str(ROOT / 'backend'))
 
 from app.access.search_explanation import (
     describe_empty_query, describe_filter_query, explain_filters, no_results_guidance,
-    people_scope_notice, describe_count_query, explain_count,
+    people_scope_notice, describe_count_query, explain_count, search_history_action,
 )
+
+
+def test_history_requires_a_whole_utterance_and_never_swallows_filters_or_effects():
+    for words in ('请回到上一次搜索。', 'Back to the previous results, please!', ' GO  BACK ONE SEARCH '):
+        assert search_history_action(words) == 'previous'
+    for words in ('请回到上次有结果的搜索！', 'Go back to the last search with matches.'):
+        assert search_history_action(words) == 'matches'
+    for words in ('go back', 'previous page', '上个月', '上一张', '“上一组结果”', '撤销删除',
+                  '回到上一次搜索并打开第一张', 'show the previous results without Jane',
+                  'find photos containing "go back one search"', 'do not go back one search', None):
+        assert search_history_action(words) is None
 
 
 def test_count_phrases_do_not_absorb_new_filters_or_other_commands():

@@ -9,8 +9,9 @@ import re
 from . import discovery as d
 from .assistant_query_plan import (QueryPlan, plan_query as _plan_query,
                                    query_mode as _query_mode, _SEARCH_OPEN, _MEDIA, _MEDIA_ONLY_EN)
-from .assistant_query_plan import (_CONTENT_INTRO, _MONTH_PATTERN, _QUOTE, _consumed_label, _date_range,
-                                   _mask_about_opener, _month_bounds, _remove_occurrences)
+from .assistant_query_plan import (_CONTENT_INTRO, _DISTANCE_ZH, _MONTH_PATTERN, _QUOTE,
+                                   _consumed_label, _date_range, _distance_count, _distance_en,
+                                   _mask_about_opener, _month_bounds, _remove_occurrences, _shift_month)
 
 
 _SLOTS = {
@@ -67,17 +68,37 @@ _MEDIA_ASK_EN = r'(?:(?:do\s+(?:we|you)\s+have|are\s+there)\s+(?:any\s+)?|any\s+
 _MEDIA_ASK_ZH = r'(?:还|也)?有(?:没有)?'
 _POLITE_EN = r'(?:(?:please|(?:can|could|would)\s+(?:you|we)(?:\s+please)?)\s+)?'
 _PLEASE_END = r'(?:(?:\s*,\s*|\s+)please)?'
+
+# Move by a stated distance from a selected period. "Two months ago" and
+# "两个月前" have a different anchor and must never borrow the search date.
+_STEP_ZH = rf'(?:再\s*)?往\s*(?P<move_zh>前|后|後)\s*(?P<count_zh>{_DISTANCE_ZH})\s*'
+
+
+def _step_en(unit):
+    step = _distance_en(unit)
+    return (rf'(?:(?P<distance>{step})\s+(?:(?P<before>earlier|before\s+that)|later|after\s+that)'
+            rf'|go\s+(?P<move>back|forward)\s+(?P<movement>{step}))')
+
+
+def _period_delta(match):
+    count = match.group('count_zh') or match.group('distance') or match.group('movement') or '1'
+    steps = _distance_count(count)
+    earlier = (match.group('earlier') or match.group('earlier_zh') or match.group('before') or
+               match.group('move') == 'back' or match.group('move_zh') == '前')
+    return -steps if earlier else steps
+
+
 # A relative question moves from the selected month. Keep bare 下个月 / next
 # month ambiguous and leave clock-relative 上个月 / last month to the date parser.
 _MONTH_EN = (
     r'(?a:\b)(?:(?P<earlier>(?:the\s+)?(?:month\s+before\s+that|preceding\s+month)'
-    r'|the\s+previous\s+month|one\s+month\s+earlier)'
+    r'|the\s+previous\s+month)'
     r'|(?:the\s+)?(?:month\s+after\s+that|following\s+month)'
-    r'|the\s+next\s+month|one\s+month\s+later)(?a:\b)')
+    rf'|the\s+next\s+month|{_step_en("month")})(?a:\b)')
 _MONTH_MEDIA_PREFIX_ZH = rf'(?:(?:的|只看|只要|看|{_MEDIA_ASK_ZH})\s*)?'
 _MONTH_ZH = (
-    r'(?:(?P<earlier_zh>(?:(?:再\s*)?往前|[上前])\s*一\s*[个個]\s*月|上\s*一\s*月份?)'
-    r'|(?:(?:再\s*)?往[后後]|[下后後])\s*一\s*[个個]\s*月|下\s*一\s*月份?'
+    rf'(?:{_STEP_ZH}[个個]\s*月|(?P<earlier_zh>[上前]\s*一\s*[个個]\s*月|上\s*一\s*月份?)'
+    r'|[下后後]\s*一\s*[个個]\s*月|下\s*一\s*月份?'
     rf'|下\s*[个個]\s*月(?=\s*(?:{_MONTH_MEDIA_PREFIX_ZH}{_MEDIA_ZH}\s*)?[呢吗]))')
 _NEXT_MONTH_QUESTION = r'(?a:\b)(?:what|how)\s+about\s+next\s+month(?a:\b)'
 _ADJACENT_MONTH_MENTION = re.compile(rf'{_MONTH_EN}|{_MONTH_ZH}|{_NEXT_MONTH_QUESTION}', re.I)
@@ -92,12 +113,11 @@ _ADJACENT_MONTH = re.compile(
 # Use the single day in the search, never today's date or a visible photo.
 # Keep all words outside the relative phrase accounted for, including media.
 _DAY_EN = (
-    r'(?a:\b)(?:(?P<earlier>the\s+(?:day\s+before(?!\s+yesterday(?a:\b))(?:\s+that)?|previous\s+day)'
-    r'|one\s+day\s+earlier)|the\s+(?:day\s+after(?:\s+that)?|next\s+day)'
-    r'|(?:the\s+)?following\s+day|one\s+day\s+later)(?a:\b)')
+    r'(?a:\b)(?:(?P<earlier>the\s+(?:day\s+before(?!\s+yesterday(?a:\b))(?:\s+that)?|previous\s+day))'
+    r'|the\s+(?:day\s+after(?:\s+that)?|next\s+day)'
+    rf'|(?:the\s+)?following\s+day|{_step_en("day")})(?a:\b)')
 _DAY_ZH = (
-    r'(?:(?P<earlier_zh>(?:(?:再\s*)?往前|[上前])\s*一天)'
-    r'|(?:(?:再\s*)?往[后後]|[下后後])\s*一天|第二天)')
+    rf'(?:{_STEP_ZH}天|(?P<earlier_zh>[上前]\s*一天)|[下后後]\s*一天|第二天)')
 _ADJACENT_DAY_MENTION = re.compile(rf'{_DAY_EN}|{_DAY_ZH}', re.I)
 _ADJACENT_DAY = re.compile(
     rf'(?:(?:(?:what|how)\s+about\s+|and\s+)?'
@@ -323,12 +343,12 @@ def _plan_adjacent_period(words, match, *, unit, now, entities, previous_filters
     prior = previous_filters.get('date')
     if not prior:
         return clarify('date_context_unavailable')
-    direction = -1 if match.group('earlier') or match.group('earlier_zh') else 1
+    delta = _period_delta(match)
     if unit == 'day':
         if not prior['from'] or prior['from'] != prior['to']:
             return clarify('day_reference_unavailable')
         try:
-            start = end = date.fromisoformat(prior['from']) + timedelta(days=direction)
+            start = end = date.fromisoformat(prior['from']) + timedelta(days=delta)
         except OverflowError:
             return clarify('invalid_date')
     else:
@@ -337,11 +357,10 @@ def _plan_adjacent_period(words, match, *, unit, now, entities, previous_filters
         start, end = date.fromisoformat(prior['from']), date.fromisoformat(prior['to'])
         if (start, end) != _month_bounds(start.year, start.month):
             return clarify('adjacent_month_reference_unavailable')
-        year_offset, month_index = divmod(start.month - 1 + direction, 12)
-        year = start.year + year_offset
-        if not date.min.year <= year <= date.max.year:
+        try:
+            start, end = _shift_month(start, delta)
+        except ValueError:
             return clarify('invalid_date')
-        start, end = _month_bounds(year, month_index + 1)
 
     shifted = {**previous_filters, 'date': _date_range(start, end)}
     media = match.group('en') or match.group('zh')

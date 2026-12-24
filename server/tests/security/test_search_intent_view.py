@@ -32,6 +32,14 @@ class SearchIntentViewTests(unittest.TestCase):
         self.assertNotIn('photos', view)
         self.assertNotIn('secret phrase', view)
 
+    def test_counted_dates_are_masked_before_proposing_scene_clues(self):
+        for phrase in ('two months ago', '三天前', '２ 个月前'):
+            query = f'find photos {phrase} playing in snow'
+            view = scene_view(query, TODAY, [])
+            self.assert_same_offsets(query, view)
+            self.assertFalse(any(char.isalnum() for char in view[:query.index('playing')]))
+            self.assertTrue(view.endswith('playing in snow'))
+
     def test_masks_only_a_recognized_leading_command_and_keeps_scene_offsets(self):
         for command in ('Find', 'find', 'Please show me', '找', '请帮我查找一下', 'only', '只看', 'Ｆｉｎｄ', 'ﬁnd'):
             query = '  ' + command + ' photos carrying a yellow suitcase'

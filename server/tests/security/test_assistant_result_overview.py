@@ -12,6 +12,27 @@ from app.access.assistant_speech import LocalAssistantTts
 
 
 class OverviewFormattingTests(unittest.TestCase):
+    def test_restored_search_speaks_the_period_and_count_without_private_terms(self):
+        filters = {'date': {'from': '2024-02-01', 'to': '2024-02-29'},
+                   'media': ['video'], 'people': {'ids': ['301'], 'match': 'all'},
+                   'text': 'private caption'}
+        for language, noun, month, notice in (('en', '3 videos', 'February 2024', 'confirmed assignments'),
+                                              ('zh', '3 段视频', '2024 年 2 月', '已确认的标注')):
+            result = {'total': 3, 'filters': filters}
+            for length in ('standard', 'brief'):
+                with self.subTest(language=language, length=length):
+                    reply = assistant._restored_search_reply(result, language, length)
+                    self.assertEqual(month in reply, length == 'standard')
+                    self.assertIn(noun, reply)
+                    self.assertIn(notice, reply)
+                    self.assertNotIn('301', reply)
+                    self.assertNotIn('private caption', reply)
+                    self.assertLessEqual(len(reply.encode()), assistant.MAX_REPLY_BYTES)
+        single = {'total': 1, 'filters': {'media': ['image'],
+                  'date': {'from': '2024-02-29', 'to': '2024-02-29'}}}
+        self.assertIn('that photo from February 29, 2024',
+                      assistant._restored_search_reply(single, 'en', None))
+
     def test_auto_summarizes_only_adjacent_cards_of_the_same_kind_and_recorded_day(self):
         photo = dict(kind='image', taken_at='2024-09-29', path='private', caption='hidden')
         video = dict(kind='video', taken_at='2024-09-29')
