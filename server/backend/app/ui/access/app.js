@@ -1,13 +1,14 @@
 'use strict';
 (() => {
   const $ = id => document.getElementById(id);
-  let registrationInvite = readRegistrationInvite();
+  // A link is held only for this page. Once a session is known, bind it to that account.
+  let receivedInvite=readRegistrationInvite(),familyWelcome=null,acceptingInvitation=false;
   function readRegistrationInvite() {
     const fragment=location.hash;
     if(!fragment.startsWith('#invite'))return null;
     history.replaceState(history.state,'',location.pathname+location.search);
     const match=/^#invite=([a-f0-9]{8}(?:-[a-f0-9]{8}){3})$/.exec(fragment);
-    return match?match[1]:null;
+    return match?{code:match[1],account:null,notice:''}:null;
   }
   const state = {language:'zh', mode:'login', generation:0, controllers:new Set(), profile:null,
     csrf:null, library:null, catalogue:null, sessionCheckFailed:false, viewerGeneration:0, page:1, busy:false, locked:false, invite:null, memberPage:1, memberGeneration:0, memberTotal:0, total:0, videoRetryTimer:null, videoController:null,captionController:null};
@@ -1193,6 +1194,74 @@
   });
   Object.assign(words.en,{oralHistory:'Oral history',oralHistoryUnavailable:'Your recordings are unavailable. Reopen this panel to try again.'});
   Object.assign(words.zh,{oralHistory:'口述历史',oralHistoryUnavailable:'暂时无法打开你的录音。请重新打开此面板重试。'});
+  Object.assign(words.en,{
+    invitationEyebrow:'Family invitation',invitationTitle:'Join your family library',
+    invitationNewHint:'Use the phone number your family invited. Already have an account? Choose Sign in.',
+    invitationLoginHint:'Sign in with the invited number. You can review the invitation before joining.',
+    newMember:'New account',registerAndJoin:'Create account and join',forgetLink:'Use a different invitation',
+    linkAccount:'Signed in as {digits}. Wrong number? Sign out and reopen the link. Only join if you know the sender.',
+    linkJoin:'Join library',linkDismiss:'Dismiss',
+    linkDenied:'This invitation didn’t work. If the number is wrong, sign out and reopen the link. Otherwise, ask the owner for a fresh invitation.',
+    linkInProgress:'Finish your current upload or edit before joining another library.',
+    linkUnconfirmed:'The reply was interrupted. Check your libraries to see if you joined.',
+    linkCheck:'Check libraries',linkChecked:'Libraries refreshed. If the new library is missing, reopen the invitation link.',
+    welcomeJoined:'Welcome to {library}',welcomeBrowse:'Browse photos',
+    joinedViewerHelp:'You can browse and send photos and videos for review.',
+    joinedContributorHelp:'You can send photos and videos for review and write your own stories.',
+  });
+  Object.assign(words.zh,{
+    invitationEyebrow:'家庭邀请',invitationTitle:'加入家人的相册库',
+    invitationNewHint:'请用受邀手机号注册。已有账号？点“登录”。',
+    invitationLoginHint:'请用收到邀请的手机号登录。登录后，由你确认是否加入。',
+    newMember:'注册新账号',registerAndJoin:'注册并加入',forgetLink:'使用其他邀请码',
+    linkAccount:'当前账号 {digits}。账号不对？请退出登录后重新打开链接。确认是家人发来的邀请再加入。',
+    linkJoin:'加入相册库',linkDismiss:'暂不加入',
+    linkDenied:'暂时无法使用这份邀请。如果手机号不对，请退出登录后重新打开链接。否则，请相册主人重新邀请你。',
+    linkInProgress:'请先完成当前上传或编辑，再加入其他相册库。',
+    linkUnconfirmed:'连接中断，请查看相册库列表，确认是否已加入。',
+    linkCheck:'查看相册库',linkChecked:'已刷新相册库列表。如果没有看到新的相册库，请重新打开邀请链接。',
+    welcomeJoined:'欢迎加入「{library}」',welcomeBrowse:'浏览照片',
+    joinedViewerHelp:'你可以浏览相册，也可以提交照片和视频供主人审核。',
+    joinedContributorHelp:'你可以提交照片和视频供主人审核，还可以编写自己的故事。',
+  });
+  function renderInvitation(){
+    const profile=state.profile,fromLink=Boolean(receivedInvite&&!profile);
+    $('auth').classList.toggle('with-invitation',fromLink);
+    $('usual-welcome').hidden=fromLink;
+    $('invitation-intro').hidden=$('forget-link').hidden=!fromLink;
+    $('invitation-hint').textContent=fromLink?t(state.mode==='login'?'invitationLoginHint':'invitationNewHint'):'';
+    $('register-tab').textContent=t(fromLink?'newMember':'join');
+    $('manual-invitation').hidden=fromLink;
+    $('code').disabled=fromLink;
+    if(fromLink&&state.mode==='register'&&!state.busy)$('auth-submit').textContent=t('registerAndJoin');
+
+    const pending=receivedInvite&&profile&&!state.locked&&receivedInvite.account===profile.account_id;
+    $('link-invitation').hidden=!pending;
+    $('link-account').textContent=pending?t('linkAccount').replace('{digits}','•••• '+profile.phone_login.slice(-4)):'';
+    $('link-message').textContent=pending&&receivedInvite.notice?t(receivedInvite.notice):'';
+    $('link-join').disabled=$('link-dismiss').disabled=acceptingInvitation;
+    const uncertain=receivedInvite?.notice==='linkUnconfirmed';
+    $('link-join').textContent=t(acceptingInvitation?'working':uncertain?'linkCheck':'linkJoin');
+
+    const member=familyWelcome&&profile&&!state.locked&&familyWelcome.account===profile.account_id&&
+      familyWelcome.library===state.library&&availableLibraries(profile).find(item=>item.library_id===state.library);
+    const joined=member&&['viewer','contributor'].includes(member.role);
+    $('invitation-welcome').hidden=!joined;
+    $('joined-title').textContent=joined?t('welcomeJoined').replace('{library}',()=>libraryTitle(state.library)):'';
+    $('joined-role').textContent=joined?t(member.role):'';
+    $('joined-help').textContent=joined?t(member.role==='contributor'?'joinedContributorHelp':'joinedViewerHelp'):'';
+    $('welcome-upload').hidden=!joined||$('web-upload-upload').hidden||$('my-uploads-open').hidden;
+  }
+  function forgetInvitation(){
+    receivedInvite=null;familyWelcome=null;
+    $('code').value='';$('accept-code').value='';
+    renderInvitation();
+  }
+  function focusInvitation(id){
+    const heading=$(id);
+    heading.focus({preventScroll:true});
+    heading.closest('section').scrollIntoView({block:'nearest'});
+  }
   function translate() {
     document.documentElement.lang = state.language === 'zh' ? 'zh-CN' : 'en';
     document.querySelectorAll('[data-i18n]').forEach(node => {node.textContent=t(node.dataset.i18n);});
@@ -1206,6 +1275,7 @@
     try{syncPrivateManagement(privateAssistant?.state());}catch{syncPrivateManagement(null);}
     $('language').textContent = state.language === 'en' ? '中文' : 'English';
     $('auth-submit').textContent=t(state.busy?'working':state.mode==='login'?'signIn':'join');
+    renderInvitation();
     status(statusKey);
     $('gallery-filter-chips').setAttribute('aria-label',t('discoveryFilters'));
     $('memory-navigation').setAttribute('aria-label',t('memoryNavigation'));
@@ -4392,6 +4462,7 @@
     } finally {state.busy=false;button.disabled=false;}
   }
   function showAuth() {
+    if(state.profile||receivedInvite?.account)forgetInvitation();
     clearSessionChoice();
     clearAnniversaries();
     $('assistant-private-thread-query').value='';
@@ -5578,7 +5649,7 @@
     void finishAssistantRestore(gate,availableLibraries(state.profile),readAssistantRecoveryPointer(),
       assistantFocusRevision,window.scrollY);
   }
-  async function restore(load=true,localeIntent=null,expectedPhone=null) {
+  async function restore(load=true,localeIntent=null,expectedPhone=null,joining=null) {
     const ownsLocaleIntent=!!localeIntent&&localeAssistantResume===localeIntent&&localeIntent.sourceGeneration===state.generation;
     const ownsCurrentLocaleIntent=()=>ownsLocaleIntent&&localeAssistantResume===localeIntent;
     const epoch=invalidate({preserveLocaleResume:ownsLocaleIntent}),restoreGate={},restoreFocusRevision=assistantFocusRevision,restoreScrollY=window.scrollY;let readyGeneration=epoch,restored=false,assistantDeferred=false;
@@ -5602,7 +5673,10 @@
         offerSessionSignOut(profile);return false;
       }
       clearSessionChoice();
-      registrationInvite=null;
+      $('code').value='';
+      if(receivedInvite?.account&&receivedInvite.account!==profile.account_id)forgetInvitation();
+      const firstLinkView=receivedInvite&&!receivedInvite.account;
+      if(receivedInvite)receivedInvite.account=profile.account_id;
       state.sessionCheckFailed=false;
       const previousAccount=state.profile?.account_id;
       if(previousAccount&&previousAccount!==profile.account_id)clearAssistantRecoveryPointer();
@@ -5613,6 +5687,20 @@
       state.profile=profile;state.csrf=profile.csrf_token;state.locked=false;
       $('auth').hidden=true;$('library').hidden=false;$('account-label').textContent=profile.phone_login;
       const available=availableLibraries(profile);
+      // A new registration creates exactly one membership. For an existing
+      // account the server must identify the library it actually granted.
+      const newlyJoined=joining?.registered&&available.length===1?available[0]:
+        joining&&joining.account===profile.account_id&&available.find(m=>m.library_id===joining.library);
+      if(newlyJoined&&['viewer','contributor'].includes(newlyJoined.role)){
+        if(previousAccount===profile.account_id)selectLibrary(newlyJoined.library_id);
+        else state.library=newlyJoined.library_id;
+        familyWelcome={account:profile.account_id,library:newlyJoined.library_id};
+      }
+      if(familyWelcome&&(familyWelcome.account!==profile.account_id||familyWelcome.library!==state.library||
+          !available.some(m=>m.library_id===familyWelcome.library)))familyWelcome=null;
+      // Keep the call to action unavailable until the new gallery and its
+      // upload controls are ready. This also clears the previous account's greeting.
+      $('link-invitation').hidden=$('invitation-welcome').hidden=true;
       $('my-uploads-open').hidden=true;$('my-uploads-panel').hidden=true;
       if(recovery&&!available.some(m=>m.library_id===recovery.library_id)){clearAssistantRecoveryPointer(recovery.request_id);recovery=null;}
       let storyResume=readAssistantStoryResume();
@@ -5651,6 +5739,9 @@
       $('my-uploads-open').hidden=!available.length;$('my-uploads-panel').hidden=!available.length;
       if(available.length)void webUploadHint();
       if(cancelPhone)cancelPhone.hidden=!isOwner||!pendingInviteCancel;
+      renderInvitation();
+      if(firstLinkView&&!$('link-invitation').hidden)focusInvitation('link-title');
+      if(newlyJoined&&!$('invitation-welcome').hidden)focusInvitation('joined-title');
       restored=true;
       if(state.library&&(recovery||$('assistant-panel').open)){
         assistantDeferred=true;
@@ -5664,7 +5755,11 @@
       if(error.status===401) {
         writeAssistantStoryResume(null);
         showAuth();
-        if(registrationInvite){setMode('register');$('code').value=registrationInvite;registrationInvite=null;}
+        if(receivedInvite&&!receivedInvite.opened){
+          receivedInvite.opened=true;
+          setMode('register');
+        }else if(receivedInvite&&state.mode==='register')$('code').value=receivedInvite.code;
+        renderInvitation();
         status('');
       }
       else {showAuth();status(errorStatus(error));}
@@ -5684,7 +5779,9 @@
     $('register-tab').setAttribute('aria-pressed',String(mode==='register'));
     $('registration-fields').hidden=mode!=='register';$('code').required=mode==='register';$('name').required=mode==='register';
     $('password').autocomplete=mode==='register'?'new-password':'current-password';
-    $('password').minLength=mode==='register'?8:1;$('password').value='';$('code').value='';status('');translate();
+    $('password').minLength=mode==='register'?8:1;$('password').value='';
+    $('code').value=mode==='register'&&receivedInvite?receivedInvite.code:'';
+    status('');translate();
   }
   // UI convenience only: transport and stored identities remain explicit E.164.
   function phoneForRequest(value) {
@@ -5710,7 +5807,7 @@
     if(state.mode==='register'&&!$('name').value.trim()){status('invalidName');return;}
     state.busy=true;$('auth-submit').disabled=true;translate();const epoch=invalidate();
     const body={phone,password,transport:'web'};
-    if(state.mode==='register'){body.code=$('code').value;body.name=$('name').value.trim();}
+    if(state.mode==='register'){body.code=receivedInvite?.code||$('code').value;body.name=$('name').value.trim();}
     try {
       // A failed session check may have left a valid HttpOnly cookie in the browser.
       // Confirm that state before sending a password: the server deliberately rejects
@@ -5727,13 +5824,18 @@
         }
       }
       await request('/auth/'+state.mode,{method:'POST',body,epoch});
-      if(!stale(epoch)) {$('password').value='';$('code').value='';$('name').value='';await restore(true,null,phone);}
+      if(!stale(epoch)){
+        const registered=state.mode==='register';
+        if(registered)forgetInvitation();
+        $('password').value='';$('code').value='';$('name').value='';
+        await restore(true,null,phone,registered?{registered:true}:null);
+      }
     } catch(error) {if(error.name!=='AbortError'&&!stale(epoch))status(errorStatus(error));}
     finally {state.busy=false;$('auth-submit').disabled=false;translate();}
   }
   async function signOut() {
     if(!abandonStory())return;storyState.suspended=null;storyState.search=null;
-    if(state.busy)return;clearAssistantRecoveryPointer();writeAssistantStoryResume(null);state.busy=true;state.locked=true;const epoch=invalidate();status('working');
+    if(state.busy)return;forgetInvitation();clearAssistantRecoveryPointer();writeAssistantStoryResume(null);state.busy=true;state.locked=true;const epoch=invalidate();status('working');
     try {
       await request('/auth/logout',{method:'POST',epoch});
       if(!stale(epoch)){showAuth();status('signedOut');channel?.postMessage('session-changed');}
@@ -5820,10 +5922,71 @@
       status(byPhone?'pendingInviteCancelled':'cancelled');
     } catch(error){await failure(error,epoch);}finally{state.busy=false;}
   }
-  async function accept(event) {
-    event.preventDefault();if(state.busy||state.locked)return;state.busy=true;const epoch=state.generation;
-    try {await request('/auth/invitations/accept',{method:'POST',body:{code:$('accept-code').value},epoch});await restore();status('accepted');}
-    catch(error){await failure(error,epoch);}finally{state.busy=false;}
+  async function acceptInvitation(link){
+    if(state.busy||state.locked||!state.profile||document.hidden)return;
+    const account=state.profile.account_id,epoch=state.generation;
+    if(link&&(link!==receivedInvite||link.account!==account))return;
+    if(webUploadState.plan||webUploadState.operation||albumState.draft?.dirty||storyState.dirty){
+      if(link){link.notice='linkInProgress';renderInvitation();}
+      else status('linkInProgress');
+      return;
+    }
+    if(!abandonStory())return;
+    const code=link?link.code:$('accept-code').value;
+    const checkOnly=link?.notice==='linkUnconfirmed';
+    state.busy=acceptingInvitation=true;
+    renderInvitation();
+    try{
+      if(checkOnly){
+        // The server may already have consumed this single-use link. A read
+        // can refresh the list but cannot identify which invitation succeeded.
+        forgetInvitation();
+        if(await restore()&&state.profile?.account_id===account){
+          status('linkChecked');$('library-select').focus();
+        }
+        return;
+      }
+      if(link)link.notice='';
+      const result=await request('/auth/invitations/accept',{method:'POST',body:{code},epoch,
+        extraHeaders:{'X-PhotoHouse-Invitation-View':'joined-library'}});
+      if(stale(epoch)||state.profile?.account_id!==account)return;
+      if(result?.ok!==true)throw new Error('Unconfirmed invitation');
+      forgetInvitation();
+      $('accept-panel').open=false;
+      // Older servers only return ok. Refresh membership but never guess a library from list order.
+      const library=typeof result.library_id==='string'?result.library_id:null;
+      const restored=await restore(true,null,null,{account,library});
+      if(restored&&state.profile?.account_id===account&&!familyWelcome)status('accepted');
+    }catch(error){
+      if(state.profile?.account_id!==account)return;
+      if(error.name==='AbortError'||stale(epoch)){
+        if(link&&link===receivedInvite)link.notice='linkUnconfirmed';
+        return;
+      }
+      if(!link){await failure(error,epoch);return;}
+      if(receivedInvite!==link)return;
+      const denied=error.status===401||error.status===403;
+      link.notice=denied?'linkDenied':error.status===429?'limited':'linkUnconfirmed';
+      // An expired session and a bad code both return 401. Recheck the cookie,
+      // without attempting to redeem the invitation a second time.
+      if(denied)await restore();
+    }finally{
+      state.busy=acceptingInvitation=false;
+      renderInvitation();
+    }
+  }
+  function leaveWelcome(upload){
+    if(state.busy||state.locked||$('invitation-welcome').hidden)return;
+    familyWelcome=null;renderInvitation();
+    if(upload){
+      $('my-uploads-open').click();
+      $('web-upload-file').focus({preventScroll:true});
+    }else{
+      const target=$('empty').hidden?$('grid'):$('empty');
+      target.tabIndex=-1;
+      target.focus({preventScroll:true});
+      target.scrollIntoView({block:'start'});
+    }
   }
   function currentLibraryName(){
     const membership=state.profile?.memberships?.find(item=>item.library_id===state.library);
@@ -7314,14 +7477,29 @@
   scheduleMemoryNavigation();
   $('auth-sign-out-session').addEventListener('click',endBrowserSession);
   $('logout').addEventListener('click',()=>{void signOut();});
-  $('refresh').addEventListener('click',()=>{if(!state.locked&&abandonStory()){state.page=1;discoveryState.page=1;void restore();}});
+  $('refresh').addEventListener('click',()=>{if(!acceptingInvitation&&!state.locked&&abandonStory()){state.page=1;discoveryState.page=1;void restore();}});
   $('photo-stack-toggle').addEventListener('click',()=>{
     if(!photoStackState.supported||!photoStackState.groups.length||!photoStackState.isCurrent?.())return;
     photoStackState.mode=photoStackState.mode==='stacked'?'all':'stacked';
     rerenderPhotoStacks('#photo-stack-toggle');
   });
   $('photo-stack-reset').addEventListener('click',()=>void resetLibraryPhotoStackChoices());
-  $('library-select').addEventListener('change',()=>{if(state.locked||!abandonStory()){$('library-select').value=state.library||'';return;}clearPeopleReview({hide:true});clearAssistantRecoveryPointer();writeAssistantStoryResume(null);clearDiscoveryMode({clearInputs:true,clearBinding:true});assistantState.transcribe=false;assistantState.speech=false;resetAssistant();$('assistant-form').hidden=true;assistantState.binding=null;storyState.search=null;storyState.suspended=null;$('search-text').value='';peopleState.page=1;peopleState.query='';$('people-query').value='';familyTagState.page=1;familyTagState.query='';familyTagState.tag=null;familyTagState.assetPage=1;$('family-tag-query').value='';$('family-tag-assets').replaceChildren();$('family-tag-asset-pages').hidden=true;state.library=$('library-select').value;state.page=1;state.memberPage=1;uploadState.page=1;void restore();});
+  function selectLibrary(library){
+    familyWelcome=null;
+    clearPeopleReview({hide:true});clearAssistantRecoveryPointer();writeAssistantStoryResume(null);
+    clearDiscoveryMode({clearInputs:true,clearBinding:true});
+    assistantState.transcribe=false;assistantState.speech=false;resetAssistant();$('assistant-form').hidden=true;assistantState.binding=null;
+    storyState.search=null;storyState.suspended=null;$('search-text').value='';
+    peopleState.page=1;peopleState.query='';$('people-query').value='';
+    familyTagState.page=1;familyTagState.query='';familyTagState.tag=null;familyTagState.assetPage=1;$('family-tag-query').value='';$('family-tag-assets').replaceChildren();$('family-tag-asset-pages').hidden=true;
+    state.library=library;state.page=1;state.memberPage=1;uploadState.page=1;
+  }
+  $('library-select').addEventListener('change',()=>{
+    if(state.locked||acceptingInvitation||!abandonStory()){$('library-select').value=state.library||'';return;}
+    selectLibrary($('library-select').value);
+    renderInvitation();
+    void restore();
+  });
   $('previous').addEventListener('click',()=>{if(!state.busy&&state.page>1&&abandonStory()){state.page--;void loadGallery();}});
   $('next').addEventListener('click',()=>{if(!state.busy&&state.page*photoStackState.pageSize<state.total&&abandonStory()){state.page++;void loadGallery();}});
   $('page-jump').addEventListener('submit',event=>{
@@ -7768,7 +7946,19 @@
   });
   $('cancel-invite').addEventListener('click',()=>{void cancelInvite();});
   $('cancel-invite-phone')?.addEventListener('click',()=>{void cancelInvite(true);});
-  $('accept-form').addEventListener('submit',event=>{void accept(event);});
+  $('accept-form').addEventListener('submit',event=>{event.preventDefault();void acceptInvitation(null);});
+  $('link-join').addEventListener('click',()=>{if(receivedInvite)void acceptInvitation(receivedInvite);});
+  $('link-dismiss').addEventListener('click',()=>{
+    if(acceptingInvitation)return;
+    forgetInvitation();
+    $('library-select').focus();
+  });
+  $('forget-link').addEventListener('click',()=>{
+    if(state.busy)return;
+    forgetInvitation();setMode('register');$('phone').focus();
+  });
+  $('welcome-upload').addEventListener('click',()=>leaveWelcome(true));
+  $('welcome-browse').addEventListener('click',()=>leaveWelcome(false));
   function idlePrivateQuestion(){
     const privateSnapshot=privateAssistant?.state(),account=state.profile?.account_id,library=state.library;
     const idlePrivate=!!privateSnapshot?.activeThread&&!!account&&!!library&&
@@ -7825,7 +8015,7 @@
     questionTimer=setTimeout(takeQuestion,questionLifetime-(Date.now()-question.hiddenAt));
   }
   $('language').addEventListener('click',()=>{
-    if(!abandonStory())return;
+    if(acceptingInvitation||!abandonStory())return;
     const intent=idlePrivateQuestion();
     if(localeAssistantResume)discardLocaleAssistantResume(localeAssistantResume,{clearDraft:true});
     localeAssistantResume=intent;localeAssistantResumeOwner=intent;
@@ -7839,7 +8029,24 @@
     else if(intent)discardLocaleAssistantResume(intent,{clearDraft:true});
   });
   window.addEventListener('beforeunload',event=>{if(storyState.dirty||albumState.draft?.dirty){event.preventDefault();event.returnValue='';}});
-  window.addEventListener('pagehide',()=>{invalidate({preserveStoryResume:true});$('password').value='';$('code').value='';});
+  window.addEventListener('hashchange',()=>{
+    if(!location.hash.startsWith('#invite'))return;
+    const link=readRegistrationInvite();
+    if(state.busy||state.locked)return;
+    if(!link){
+      if(receivedInvite)forgetInvitation();
+      return;
+    }
+    forgetInvitation();
+    receivedInvite=link;
+    if(state.profile){
+      link.account=state.profile.account_id;
+      renderInvitation();focusInvitation('link-title');
+    }else{
+      link.opened=true;setMode('register');
+    }
+  });
+  window.addEventListener('pagehide',()=>{forgetInvitation();invalidate({preserveStoryResume:true});$('password').value='';$('code').value='';});
   window.addEventListener('pageshow',event=>{if(event.persisted&&!state.locked&&!state.busy)void restoreWithDraft();});
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden){

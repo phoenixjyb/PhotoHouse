@@ -314,10 +314,16 @@ async def logout(request: Request):
 
 @router.post('/auth/invitations/accept')
 async def accept_invitation(request: Request):
-    token, _ = credentials_from_request(request)
+    token, mode = credentials_from_request(request)
+    view = _single(request, 'x-photohouse-invitation-view')
+    if view is not None and (view != 'joined-library' or mode != 'web'):
+        raise TransportError(400, 'Invalid request')
     body = await _body(request, {'code'})
-    await run_in_threadpool(_runtime(request).call, 'accept_invitation', token, body['code'])
-    return JSONResponse({'ok': True})
+    library_id = await run_in_threadpool(_runtime(request).call, 'accept_invitation', token, body['code'])
+    result = {'ok': True}
+    if view == 'joined-library':
+        result['library_id'] = library_id
+    return JSONResponse(result)
 
 
 @router.post('/libraries/{library_id}/invitations')

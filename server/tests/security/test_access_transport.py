@@ -494,8 +494,106 @@ class TransportTests(unittest.TestCase):
         code = self.client.post('/libraries/family-a/invitations', headers=self.bearer(self.owner_token), json={'phone': MEMBER}).json()['code']
         self.assertEqual(self.client.post('/auth/invitations/accept', json={'code': code}).status_code, 401)
         self.assertEqual(self.client.post('/auth/invitations/accept', headers=self.bearer(self.owner_token), json={'code': code}).status_code, 401)
-        self.assertEqual(self.client.post('/auth/invitations/accept', headers=self.bearer(), json={'code': code}).status_code, 200)
+        accepted = self.client.post('/auth/invitations/accept', headers=self.bearer(), json={'code': code})
+        self.assertEqual((accepted.status_code, accepted.json()), (200, {'ok': True}))
         self.assertEqual(self.client.post('/auth/invitations/accept', headers=self.bearer(), json={'code': code}).status_code, 401)
+
+    def test_web_invitation_view_returns_only_the_consumed_library_and_cannot_replay(self):
+        for role in ('viewer', 'contributor'):
+            with self.subTest(role=role):
+                library_id = 'joined-' + role
+                self.mutate('INSERT INTO access_libraries(id,bootstrap_operator) VALUES (?,?)',
+                            (library_id, self.owner_id))
+                self.mutate('''INSERT INTO access_memberships
+                    (account_id,library_id,status,role,revision,approved_by)
+                    VALUES (?,?,'approved','owner',1,?)''',
+                    (self.owner_id, library_id, self.owner_id))
+                issued = self.client.post(f'/libraries/{library_id}/invitations',
+                    headers=self.bearer(self.owner_token), json={'phone': MEMBER, 'role': role})
+                self.assertEqual(issued.status_code, 201)
+                body = {'code': issued.json()['code']}
+                self.client.cookies.set(COOKIE, self.member_token)
+                headers = {'Origin': ORIGIN, 'X-CSRF-Token': csrf_token(self.member_token),
+                           'X-PhotoHouse-Invitation-View': 'joined-library'}
+                accepted = self.client.post('/auth/invitations/accept', headers=headers, json=body)
+                self.assertEqual((accepted.status_code, accepted.json()),
+                                 (200, {'ok': True, 'library_id': library_id}))
+                self.assertEqual(accepted.headers['cache-control'], 'no-store')
+                replay = self.client.post('/auth/invitations/accept', headers=headers, json=body)
+                self.assertEqual((replay.status_code, replay.json()), (401, {'detail': 'Access denied'}))
+                with self.connection() as conn:
+                    self.assertEqual(conn.execute('''SELECT status,role,revision FROM access_memberships
+                        WHERE account_id=? AND library_id=?''', (self.member_id, library_id)).fetchone(),
+                        ('approved', role, 1))
+                    self.assertEqual(conn.execute('''SELECT count(*) FROM access_audit
+                        WHERE action='accept_invitation' AND library_id=?''', (library_id,)).fetchone()[0], 1)
+                self.client.cookies.clear()
+
+    def test_web_invitation_accept_without_view_preserves_original_response(self):
+        self.mutate("UPDATE access_memberships SET status='revoked',revision=revision+1 WHERE account_id=?",
+                    (self.member_id,))
+        code = self.client.post('/libraries/family-a/invitations', headers=self.bearer(self.owner_token),
+                                json={'phone': MEMBER}).json()['code']
+        self.client.cookies.set(COOKIE, self.member_token)
+        accepted = self.client.post('/auth/invitations/accept', json={'code': code},
+            headers={'Origin': ORIGIN, 'X-CSRF-Token': csrf_token(self.member_token)})
+        self.assertEqual((accepted.status_code, accepted.json()), (200, {'ok': True}))
+
+    def test_invitation_view_invalid_duplicate_and_native_headers_do_not_consume(self):
+        self.mutate("UPDATE access_memberships SET status='revoked',revision=revision+1 WHERE account_id=?",
+                    (self.member_id,))
+        code = self.client.post('/libraries/family-a/invitations', headers=self.bearer(self.owner_token),
+                                json={'phone': MEMBER}).json()['code']
+        path, body = '/auth/invitations/accept', {'code': code}
+        native = self.client.post(path, headers={**self.bearer(),
+            'X-PhotoHouse-Invitation-View': 'joined-library'}, json=body)
+        self.assertEqual((native.status_code, native.json()), (400, {'detail': 'Invalid request'}))
+        self.client.cookies.set(COOKIE, self.member_token)
+        web = [('Origin', ORIGIN), ('X-CSRF-Token', csrf_token(self.member_token))]
+        invalid = [[('X-PhotoHouse-Invitation-View', value)]
+                   for value in ('', 'navigation', 'Joined-Library', 'joined-library ',
+                                 'joined-library, joined-library')]
+        invalid += [[('X-PhotoHouse-Invitation-View', 'joined-library'),
+                     ('X-PhotoHouse-Invitation-View', second)] for second in ('joined-library', 'other')]
+        for headers in invalid:
+            with self.subTest(headers=headers):
+                denied = self.client.post(path, headers=web + headers, json=body)
+                self.assertEqual((denied.status_code, denied.json()), (400, {'detail': 'Invalid request'}))
+        with self.connection() as conn:
+            self.assertEqual(conn.execute('''SELECT consumed FROM access_invitations
+                WHERE target_phone=? AND target_revision=2 AND cancelled=0''', (MEMBER,)).fetchone(), (0,))
+            self.assertEqual(conn.execute('''SELECT status,revision FROM access_memberships
+                WHERE account_id=? AND library_id='family-a' ''', (self.member_id,)).fetchone(), ('revoked', 2))
+        accepted = self.client.post(path, headers=web + [('X-PhotoHouse-Invitation-View', 'joined-library')],
+                                    json=body)
+        self.assertEqual((accepted.status_code, accepted.json()), (200, {'ok': True, 'library_id': 'family-a'}))
+
+    def test_invitation_view_preserves_csrf_target_and_body_rejection_without_disclosure(self):
+        self.mutate("UPDATE access_memberships SET status='revoked',revision=revision+1 WHERE account_id=?",
+                    (self.member_id,))
+        code = self.client.post('/libraries/family-a/invitations', headers=self.bearer(self.owner_token),
+                                json={'phone': MEMBER, 'role': 'contributor'}).json()['code']
+        path, body = '/auth/invitations/accept', {'code': code}
+        view = {'X-PhotoHouse-Invitation-View': 'joined-library', 'Origin': ORIGIN}
+        self.client.cookies.set(COOKIE, self.owner_token)
+        wrong_target = self.client.post(path, headers={**view, 'X-CSRF-Token': csrf_token(self.owner_token)}, json=body)
+        self.assertEqual((wrong_target.status_code, wrong_target.json()), (401, {'detail': 'Access denied'}))
+        self.client.cookies.set(COOKIE, self.member_token)
+        self.assertEqual(self.client.post(path, headers=view, json=body).status_code, 403)
+        headers = {**view, 'X-CSRF-Token': csrf_token(self.member_token)}
+        for payload, status in (({'code': 'a' * 32}, 401), (body | {'library_id': 'family-b'}, 400),
+                                (body | {'role': 'owner'}, 400)):
+            denied = self.client.post(path, headers=headers, json=payload)
+            self.assertEqual(denied.status_code, status)
+            self.assertNotIn('library_id', denied.json())
+        with self.connection() as conn:
+            self.assertEqual(conn.execute('''SELECT consumed FROM access_invitations
+                WHERE target_phone=? AND target_revision=2 AND cancelled=0''', (MEMBER,)).fetchone(), (0,))
+        accepted = self.client.post(path, headers=headers, json=body)
+        self.assertEqual((accepted.status_code, accepted.json()), (200, {'ok': True, 'library_id': 'family-a'}))
+        member = self.client.get('/auth/session').json()['memberships'][0]
+        self.assertEqual((member['status'], member['role'], member['revision'], member['originals']),
+                         ('approved', 'contributor', 3, 0))
 
     def test_existing_account_cannot_override_contributor_role_when_accepting(self):
         self.mutate("UPDATE access_memberships SET status='revoked',revision=revision+1 WHERE account_id=?",

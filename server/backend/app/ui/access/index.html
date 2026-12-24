@@ -25,22 +25,59 @@
   <main>
     <p id="status" class="status" role="status" aria-live="polite"></p>
     <section id="auth" class="welcome" hidden>
-      <div class="welcome-copy"><p class="eyebrow" data-i18n="eyebrow">属于我们一家人的回忆</p><h1 data-i18n="welcome">把美好时光，留在身边。</h1><p data-i18n="intro">一个私密的家庭相册。登录，或使用相册主人发给你的邀请码加入。</p><div class="paper-stack" aria-hidden="true"><div><span data-i18n="paperEveryday">我们的日常</span><br><strong data-i18n="paperMemories">回忆</strong></div></div></div>
+      <div class="invitation-intro" id="invitation-intro" hidden>
+        <p class="eyebrow" data-i18n="invitationEyebrow">Family invitation</p>
+        <h1 data-i18n="invitationTitle">Join your family library</h1>
+        <p id="invitation-hint"></p>
+      </div>
+      <div class="welcome-copy" id="usual-welcome"><p class="eyebrow" data-i18n="eyebrow">属于我们一家人的回忆</p><h1 data-i18n="welcome">把美好时光，留在身边。</h1><p data-i18n="intro">一个私密的家庭相册。登录，或使用相册主人发给你的邀请码加入。</p><div class="paper-stack" aria-hidden="true"><div><span data-i18n="paperEveryday">我们的日常</span><br><strong data-i18n="paperMemories">回忆</strong></div></div></div>
       <div class="auth-card"><div class="tabs"><button id="login-tab" type="button" aria-pressed="true" data-i18n="signIn">Sign in</button><button id="register-tab" type="button" aria-pressed="false" data-i18n="join">Join with an invitation</button></div>
         <form id="auth-form">
           <p id="auth-session-note" class="status" role="status" aria-live="polite" hidden></p>
           <label for="phone" data-i18n="phone">Phone number</label><input id="phone" type="tel" inputmode="tel" autocomplete="username" maxlength="40" aria-describedby="phone-help" required><small id="phone-help" data-i18n="phoneHelp">China (+86) is the default. For another country, enter + and its country code.</small>
           <label for="password" data-i18n="password">Password</label><input id="password" type="password" autocomplete="current-password" maxlength="128" required>
-          <div id="registration-fields" hidden><label for="name" data-i18n="displayName">Your name</label><input id="name" type="text" autocomplete="name" maxlength="64" required><small data-i18n="displayNameHelp">How your family will see you, up to 64 characters.</small><small data-i18n="passwordHelp">Choose a passphrase of 8–128 characters.</small><label for="code" data-i18n="invitation">Invitation code</label><input id="code" type="text" autocomplete="off" maxlength="80" spellcheck="false"><small data-i18n="inviteHelp">Use the code sent for this phone number. An accepted invitation opens that library.</small></div>
+          <div id="registration-fields" hidden><label for="name" data-i18n="displayName">Your name</label><input id="name" type="text" autocomplete="name" maxlength="64" required><small data-i18n="displayNameHelp">How your family will see you, up to 64 characters.</small><small data-i18n="passwordHelp">Choose a passphrase of 8–128 characters.</small><div id="manual-invitation"><label for="code" data-i18n="invitation">Invitation code</label><input id="code" type="text" autocomplete="off" maxlength="80" spellcheck="false"><small data-i18n="inviteHelp">Use the code sent for this phone number. An accepted invitation opens that library.</small></div></div>
           <button id="auth-submit" class="primary" type="submit" data-i18n="signIn">Sign in</button>
           <button id="auth-sign-out-session" type="button" class="quiet" data-i18n="endBrowserSession" hidden>Sign out of this browser</button>
           <p id="auth-feedback" class="status auth-feedback" role="status" aria-live="polite"></p>
         </form>
+        <button type="button" class="quiet" id="forget-link" data-i18n="forgetLink" hidden>Use a different invitation</button>
         <p class="fine" data-i18n="help">Need an invitation or help signing in? Contact your library owner.</p>
       </div>
     </section>
     <section id="library" class="library-shell" hidden>
       <div class="library-heading"><div><p class="eyebrow" data-i18n="yourLibrary">YOUR FAMILY LIBRARY</p><h1 id="library-home-heading" data-i18n="gallery">Little moments. Lasting memories.</h1></div><button id="logout" class="quiet" type="button" data-i18n="signOut">Sign out</button></div>
+      <section class="family-greeting" id="link-invitation" aria-labelledby="link-title" hidden>
+        <div class="greeting-icon" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 6 8 6a2 2 0 0 0 2 0l8-6"/>
+          </svg>
+        </div>
+        <div class="greeting-body">
+          <h2 id="link-title" tabindex="-1" data-i18n="invitationEyebrow">Family invitation</h2>
+          <p id="link-account"></p>
+          <p id="link-message" role="status" aria-live="polite"></p>
+        </div>
+        <div class="greeting-actions">
+          <button id="link-join" type="button" class="primary" data-i18n="linkJoin">Join library</button>
+          <button id="link-dismiss" type="button" class="quiet" data-i18n="linkDismiss">Dismiss</button>
+        </div>
+      </section>
+      <section class="family-greeting" id="invitation-welcome" aria-labelledby="joined-title" hidden>
+        <div class="greeting-icon" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>
+          </svg>
+        </div>
+        <div class="greeting-body">
+          <h2 id="joined-title" tabindex="-1"></h2>
+          <p><strong id="joined-role"></strong><span id="joined-help"></span></p>
+        </div>
+        <div class="greeting-actions">
+          <button id="welcome-upload" type="button" class="primary" data-i18n="webUploadLabel">Add photos or videos</button>
+          <button id="welcome-browse" type="button" class="quiet" data-i18n="welcomeBrowse">Browse photos</button>
+        </div>
+      </section>
       <div class="toolbar"><label for="library-select" data-i18n="libraryLabel">Library</label><select id="library-select"></select><button id="refresh" class="quiet" type="button" data-i18n="refresh">Refresh</button><button id="my-uploads-open" class="quiet" type="button" hidden data-i18n="myUploads">My uploads</button><button id="uploads-open" class="quiet" type="button" hidden data-i18n="uploadReview">Upload review</button><a href="#library-tools" class="quiet" data-i18n="libraryTools">Explore this library</a><span id="account-label" class="muted"></span></div>
       <nav id="memory-navigation" class="memory-navigation" aria-label="回忆导航">
         <a href="#library-home-heading" data-i18n="memoryNavHome">首页</a><a href="#grid" data-i18n="memoryNavPhotos">照片</a><a href="#library-tools" data-i18n="memoryNavFamily">家庭</a><a href="#saved-memory-panel" data-i18n="memoryNavStories">故事</a><a href="#memory-books" id="memory-books-link" data-i18n="memoryNavMemoirs" hidden>回忆集</a><a href="#albums-panel" id="memory-albums-link" data-story-word="navAlbums">相册</a><a href="#assistant-panel" id="memory-assistant-link" data-i18n="memoryNavJude">小贾</a>

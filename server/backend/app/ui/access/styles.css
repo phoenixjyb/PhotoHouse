@@ -1598,3 +1598,36 @@ body:has(#assistant-form[data-voice-dock])::after{content:"";display:block;heigh
   #web-upload-folder-field{border-color:var(--line);font-size:.95rem;font-weight:500}
   #invite-roles label,#web-upload-queue,#web-upload-recovery,#invitation-result{padding:.75rem}
 }
+
+/* The same private link works for new and returning family members. */
+.invitation-intro{min-inline-size:0;overflow-wrap:anywhere}
+.invitation-intro h1{font-family:inherit;font-size:clamp(1.8rem,4vw,3.25rem);font-weight:650;line-height:1.12;letter-spacing:-.035em;text-wrap:balance;margin:.5rem 0 .875rem}
+.invitation-intro>p:last-child{margin:0;color:var(--muted);max-inline-size:38ch}
+#auth.with-invitation .auth-card{min-inline-size:0}
+#auth.with-invitation label{font-size:.94rem}
+#auth.with-invitation small{font-size:.875rem;line-height:1.45}
+#auth.with-invitation .tabs{gap:1rem;margin-bottom:1rem}
+#auth.with-invitation .tabs button{min-inline-size:0;flex:1 1 0;white-space:normal;overflow-wrap:anywhere;font-size:1rem}
+#forget-link{border:0;text-decoration:underline;text-underline-offset:3px;color:var(--accent);padding-inline:0}
+.family-greeting{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;min-width:0;margin:1rem 0 1.25rem;
+  padding:clamp(.875rem,2.5vw,1.375rem);background:var(--surface-soft);border:1px solid #cbded0;border-radius:1rem;
+  scroll-margin-block-start:1rem}
+.greeting-icon{display:grid;place-items:center;background:var(--surface);color:var(--accent);border:1px solid var(--line);
+  width:3rem;height:3rem;border-radius:50%;flex:none}
+.greeting-body{min-inline-size:0;flex:1 1 16rem;overflow-wrap:anywhere}
+.greeting-body h2{margin:0;font-family:inherit;letter-spacing:-.02em;color:var(--ink);font-weight:650;font-size:1.2rem;line-height:1.35}
+.greeting-body p{margin:.35rem 0 0;font-size:.98rem;color:var(--muted);line-height:1.5}
+.greeting-body strong{display:inline-block;background:#dcebe1;border-radius:.4rem;padding:.08rem .42rem;color:var(--accent);font-size:.88em;margin-inline-end:.45rem}
+#link-message:empty{display:none}
+#link-message{color:var(--ink)}
+.greeting-actions{display:flex;flex-wrap:wrap;gap:.625rem}
+.greeting-actions button{flex:1 1 auto;min-block-size:46px;max-inline-size:100%;white-space:normal;font-weight:600}
+@media(max-width:720px){
+  #auth.with-invitation{grid-template-columns:minmax(0,1fr);gap:1rem;padding-top:0}
+  #auth.with-invitation .auth-card{padding:1.125rem}
+  .invitation-intro h1{font-size:1.65rem}
+  .family-greeting{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:.875rem .75rem}
+  .greeting-icon{inline-size:2.4rem;block-size:2.4rem}
+  .greeting-icon svg{inline-size:1.25rem;block-size:1.25rem}
+  .greeting-actions{grid-column:1/-1}
+}
