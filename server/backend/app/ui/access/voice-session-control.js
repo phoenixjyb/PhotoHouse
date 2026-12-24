@@ -31,8 +31,15 @@
   };
   // A filter still requires a normal Search turn. Never consume it locally
   // or rewrite the transcript associated with its request receipt.
-  root.PhotoHouseVoiceMediaFilter = text => typeof text === 'string' && text.length <= 64 &&
-    mediaFilters.has(text.trim().replace(/[A-Z]/g, c => c.toLowerCase()).replace(/[.!?。！？]+$/u, ''));
+  // Only let a complete switch rejoin the active search on a later page.
+  const scopedType = /^(?:show me (?:the )?|do we have (?:any )?)?(?:videos|photos) from (?:then|that (?:day|month))$/u;
+  const onlyType = /^(?:(?:can|could) (?:i|we) see |of those, )?(?:just|only) (?:the )?(?:videos|photos)(?:, please)?$/u;
+  const scopedTypeZh = /^(?:(?:那|那就)?只(?:看|要)(?:视频|照片)(?:吧|就行了?)?|(?:当时|那时候|那会儿|那个月|那天)(?:的|有(?:没有)?拍?)?(?:视频|照片)(?:吗|呢)?)$/u;
+  root.PhotoHouseVoiceMediaFilter = text => {
+    if (typeof text !== 'string' || text.length > 64) return false;
+    const value = text.trim().replace(/[A-Z]/g, c => c.toLowerCase()).replace(/[.!?。！？]+$/u, '');
+    return mediaFilters.has(value) || scopedType.test(value) || onlyType.test(value) || scopedTypeZh.test(value);
+  };
   const smallEnglish = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight',
     'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
   const tensEnglish = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];

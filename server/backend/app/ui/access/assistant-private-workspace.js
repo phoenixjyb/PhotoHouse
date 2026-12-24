@@ -35,10 +35,13 @@
     '有几个视频', '有多少个视频', '有几段视频', '有多少段视频', '照片和视频各有多少',
     '其中有多少照片', '其中有多少视频', '有多少照片', '有多少视频', '一共几张照片',
   ]);
+  // Keep the complete spoken count forms in step with search_explanation.py.
+  const spokenCountEn = /^(?:and )?how many(?: (?:photos|videos|results|matches))?(?: (?:are there|did you find|is that))?(?: in total| altogether)?$/u;
+  const spokenCountZh = /^那?(?:一共|总共)?(?:有|找到(?:了)?)?(?:几|多少)(?:张(?:照片)?|(?:个|段)视频|项(?:结果)?|个结果)(?:啊|呢|呀)?$/u;
   function isResultCountQuestion(text) {
-    return typeof text==='string'&&RESULT_COUNT_QUESTIONS.has(
-      text.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu,' ').replace(/[?!。.,;:、]+$/u,'').trimEnd()
-    );
+    if (typeof text!=='string'||text.length>1024) return false;
+    const value=text.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu,' ').replace(/[?!。.,;:、]+$/u,'').trimEnd();
+    return RESULT_COUNT_QUESTIONS.has(value)||spokenCountEn.test(value)||spokenCountZh.test(value);
   }
 
   class PrivateAssistantError extends Error {

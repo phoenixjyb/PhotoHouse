@@ -26,6 +26,51 @@ def plan(words, previous=PREVIOUS, **kwargs):
 
 
 class SearchRefinementTests(unittest.TestCase):
+    def test_correcting_a_month_honors_the_other_side_and_inherits_the_active_year(self):
+        september = {**PREVIOUS, 'date': {'from': '2024-09-01', 'to': '2024-09-30'}}
+        august = {**september, 'date': {'from': '2024-08-01', 'to': '2024-08-31'}}
+        for words in ('Actually, I meant August.', 'Sorry, I meant August, not September.',
+                      'No, August, not September.', 'Could we try August instead?',
+                      'Make that August, please', 'Can you switch it to August?',
+                      '不好意思，我说的是8月份', '不对我说的是八月不是九月', '能不能改成八月份？',
+                      '我刚才说错了，是八月', '换到八月份吧', 'I meant 八月份'):
+            with self.subTest(words=words):
+                self.assertEqual(query_mode(words), 'refine')
+                self.assertEqual(plan(words, september).filters, august)
+        for words in ('August, not June', '八月不是七月', 'August, not photos',
+                      'Sorry, I meant August, not September and share them', '不对，八月不是九月，发给我'):
+            with self.subTest(words=words):
+                result = plan(words, september)
+                self.assertEqual((result.status, result.filters), ('clarification', september))
+        undated = {k: v for k, v in PREVIOUS.items() if k != 'date'}
+        for words in ('改成八月', '换成8月'):
+            self.assertEqual(plan(words, undated).filters, {
+                **undated, 'date': {'from': '2032-08-01', 'to': '2032-08-31'}})
+
+    def test_spoken_media_switches_and_additions_keep_the_other_filters(self):
+        for words in ('小贾，只看视频就行了', '那就只看videos', '那个月有拍视频吗？', '只看视频就好啦',
+                      '给我看看当时的视频', '能看看当时的视频吗', '那只看视频吧', '那时候的视频呢',
+                      'Show me the videos from that month', 'Could I see just the videos?',
+                      'Of those, just the videos', 'Do we have any videos from then?',
+                      'What about the videos from back then?'):
+            with self.subTest(words=words):
+                self.assertEqual(query_mode(words), 'refine')
+                self.assertEqual(plan(words).filters, {**PREVIOUS, 'media': ['video']})
+        for words in ('把视频也加上', '也把视频加进来', '视频也算上吧', '照片视频都要',
+                      '两种都看，照片和视频', '照片和视频都看看', 'Can you include videos as well?',
+                      'Include the videos too, please', 'Also include videos.', 'Show me both photos and videos',
+                      'Show me photos and videos together.', "Let's include the videos too."):
+            with self.subTest(words=words):
+                self.assertEqual(query_mode(words), 'refine')
+                self.assertEqual(plan(words).filters, {**PREVIOUS, 'media': ['image', 'video']})
+        self.assertEqual(query_mode('Show me videos'), 'search')
+        no_date = {key: val for key, val in PREVIOUS.items() if key != 'date'}
+        self.assertEqual(plan('Show me videos from then', no_date).reason, 'date_context_unavailable')
+        self.assertEqual(plan('有没有那天的视频').reason, 'day_reference_unavailable')
+        day = {**PREVIOUS, 'date': {'from': '2024-01-01', 'to': '2024-01-01'}}
+        self.assertEqual(plan('有没有那天的视频', day).filters, {**day, 'media': ['video']})
+        self.assertEqual(plan('Show me the videos from that month', day).reason, 'month_reference_unavailable')
+
     def test_relative_steps_use_the_selected_period_and_ago_uses_the_clock(self):
         month = {**PREVIOUS, 'date': {'from': '2023-12-01', 'to': '2023-12-31'}}
         day = {**PREVIOUS, 'date': {'from': '2024-03-02', 'to': '2024-03-02'}}
@@ -160,7 +205,9 @@ class SearchRefinementTests(unittest.TestCase):
     def test_month_dialogue_refuses_colliding_names_and_unhandled_clauses(self):
         for words, label in (('October instead', 'October'), ('把月份换成八月', '八月'),
                              ('只看那个月的视频', '那个月'), ('the previous month', 'previous month'),
-                             ('换回照片', '换回'), ('Back to videos', 'Back'), ('下一月呢', '下一月')):
+                             ('换回照片', '换回'), ('Back to videos', 'Back'), ('下一月呢', '下一月'),
+                             ('Show me videos from then', 'then'), ('把视频也加上', '加上'),
+                             ('Sorry, I meant August, not September', 'Sorry')):
             with self.subTest(words=words):
                 entities = resolved_entities(words)
                 entities['groups']['people'] = ['301']
@@ -170,7 +217,9 @@ class SearchRefinementTests(unittest.TestCase):
         for words in ('October instead and share them', '不对，是十月并删除', '把月份换成视频',
                       '只看那个月的视频再发给我', 'only videos in that month and clear dates',
                       'Show me videos instead and share them', '不要换回照片', '换回照片，再删除',
-                      '下一月呢，发给我', '那下个月的视频呢，打开第一项'):
+                      '下一月呢，发给我', '那下个月的视频呢，打开第一项',
+                      'Include videos as well, then delete them', '那会儿的视频，打开第一个',
+                      'Just the videos from then except June', '照片和视频都看看，然后分享'):
             with self.subTest(words=words):
                 result = plan(words)
                 self.assertEqual((result.status, result.filters), ('clarification', PREVIOUS))

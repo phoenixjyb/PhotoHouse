@@ -697,31 +697,57 @@ def _context_result(engine, token, library, context, cancelled=None, *, count=Fa
     return result
 
 
+def _compared_media(engine, token, library, words, current, prior):
+    """Resolve 'both' only when the last two searches differed solely by media."""
+    from .assistant_query_plan import _entity_filters
+    if not current or not prior:
+        return None
+    prior = _context(prior, library)
+    before, after = dict(prior['filters']), dict(current['filters'])
+    pair = before.pop('media', None), after.pop('media', None)
+    if (prior['binding'] != current['binding'] or before != after or
+            pair not in ((['image'], ['video']), (['video'], ['image']))):
+        return None
+    # Re-read the other side under the current principal before combining.
+    _context_result(engine, token, library, prior)
+    entities = engine.call('entities', token, library, lambda: False, {'words': words})
+    if entities.get('binding') != current['binding']:
+        raise AssistantChanged()
+    data, error = _entity_filters(entities)
+    if error:
+        return None
+    groups, labels, enabled = data
+    if 'media' not in enabled or labels or any(groups.values()):
+        return None
+    return {**after, 'media': ['image', 'video']}
+
+
 def _turn(engine, token, library, words, previous, clock, *, language=None, continuation=None,
-          planner_outcome=None, reply_length='standard'):
+          planner_outcome=None, reply_length='standard', prior_search=None):
     from .assistant_search import SearchRuntime
     if isinstance(engine, SearchRuntime):
         with engine.turn_scope(reuse_from=engine):
             return _turn_scoped(engine, token, library, words, previous, clock, language=language,
                                 continuation=continuation, planner_outcome=planner_outcome,
-                                reply_length=reply_length)
+                                reply_length=reply_length, prior_search=prior_search)
     return _turn_scoped(engine, token, library, words, previous, clock, language=language,
                         continuation=continuation, planner_outcome=planner_outcome,
                         reply_length=reply_length)
 
 
 def _turn_scoped(engine, token, library, words, previous, clock, *, language=None, continuation=None,
-                 planner_outcome=None, reply_length='standard'):
+                 planner_outcome=None, reply_length='standard', prior_search=None):
     from .assistant_search import SearchRuntime
     v2 = isinstance(engine, SearchRuntime)
     if previous is not None:
         previous = _context(previous, library)
     # A new explicit search may leave a legacy result behind. Refinements and
     # ordinal opens must retain the original protocol and source binding.
-    from .search_explanation import search_history_action
+    from .search_explanation import asks_for_both, search_history_action
     from .search_refinement import query_mode
     history_request = v2 and continuation is None and search_history_action(words) is not None
-    if history_request:
+    both = v2 and continuation is None and asks_for_both(words)
+    if history_request or both:
         new_search = False
     elif v2 and engine.search_version == 3:
         from .search_intent import intent_mode
@@ -737,18 +763,29 @@ def _turn_scoped(engine, token, library, words, previous, clock, *, language=Non
             and new_search):
         previous = None
     source = {}
-    if history_request:
-        # Private conversations handle these commands before entering this
-        # stateless path. Only the current result can be verified here.
+    if history_request or both:
+        # Only a private workspace can supply a comparison. Stateless
+        # callers retain their verified results and get a concrete prompt.
         if previous is not None:
             source = _context_result(engine, token, library, previous)
         lang = language if language in ('zh', 'en') else _language(words)
-        result = {'kind': 'clarification',
-                  'reply': ('请在原来的私密对话中回到上一次搜索。' if lang == 'zh' else
-                            'Open the original private conversation to go back to an earlier search.'),
-                  'context': previous, 'filters': previous['filters'] if previous else None,
-                  'items': source.get('items', []), 'total': source.get('total', 0),
-                  'has_more': source.get('has_more', False), 'effect': None}
+        combined = _compared_media(engine, token, library, words, previous, prior_search) if both else None
+        if combined:
+            result = _search_reply(engine, token, library, previous['binding'], combined, source, lang, reply_length)
+        else:
+            if both and previous is None:
+                reply = ('你想找哪两种内容？请先说说想找什么，比如“找九月的照片”。' if lang == 'zh' else
+                         'Which two do you mean? Start with a search like “find photos in September”.')
+            elif both:
+                reply = ('你指的是哪两种？如果想一起看照片和视频，可以说“照片和视频都要”。' if lang == 'zh' else
+                         'Which two do you mean? To include both types, say “both photos and videos”.')
+            else:
+                reply = ('请在原来的私密对话中回到上一次搜索。' if lang == 'zh' else
+                         'Open the original private conversation to go back to an earlier search.')
+            result = {'kind': 'clarification', 'reply': reply,
+                      'context': previous, 'filters': previous['filters'] if previous else None,
+                      'items': source.get('items', []), 'total': source.get('total', 0),
+                      'has_more': source.get('has_more', False), 'effect': None}
     else:
         result = _turn_impl(engine, token, library, words, previous, clock, language=language,
                             source=source, continuation=continuation,
@@ -1034,6 +1071,12 @@ def _turn_impl(engine, token, library, words, previous, clock, *, language=None,
             if plan.reason == 'unsupported_negation':
                 from .search_policy import exclusion_reply
                 reply = exclusion_reply(lang)
+            elif plan.reason == 'personal_media_scope' and 'people' in enabled:
+                reply = ('想查整个相册库，还是找某个人出镜的画面？请再说一遍查找条件。'
+                         '找人时请加上已登记的姓名，查全库时可以直接说日期和类型。'
+                         if lang == 'zh' else
+                         'Do you mean the whole library or someone in the pictures? '
+                         'Ask again with the date and media type. Add a registered name to find that person.')
             elif 'people' not in enabled and plan.reason in (
                     'ambiguous_date_entity', 'ambiguous_media_entity',
                     'ambiguous_entities', 'ambiguous_people', 'ambiguous',
@@ -1275,16 +1318,21 @@ def _turn_impl(engine, token, library, words, previous, clock, *, language=None,
 
 
 def _search_reply(engine, token, library, binding, filters, source, lang, reply_length):
-    result = _search(engine, token, library, binding, filters)
+    from .assistant_search import SearchRuntime
+    # A mixed result can start with a full page of just one type.
+    # Count all authorized matches in the same read.
+    mixed = (isinstance(engine, SearchRuntime) and filters.get('media') == ['image', 'video']
+             and reply_length != 'brief')
+    result = _search(engine, token, library, binding, filters, count=mixed)
     source.clear()
     source.update(result)
     context = {'library_id': library, 'binding': result['binding'],
                'fingerprint': result['fingerprint'], 'filters': filters,
                'visible_ids': [item['id'] for item in result['items']], 'total': result['total']}
-    from .assistant_search import SearchRuntime
-    reply = _result_overview(result, lang, reply_length=reply_length,
-                             filters=filters if isinstance(engine, SearchRuntime) else None)
-    if result['total'] == 0 and isinstance(engine, SearchRuntime):
+    if mixed and result['total']:
+        from .search_explanation import explain_count
+        reply = explain_count(result['total'], result['_media_counts'], filters, lang)
+    elif result['total'] == 0 and isinstance(engine, SearchRuntime):
         from .search_explanation import no_results_guidance
         reply = no_results_guidance(filters, lang)
     elif result['total'] == 0 and 'date' in filters:
@@ -1293,6 +1341,9 @@ def _search_reply(engine, token, library, binding, filters, source, lang, reply_
                  'No matching photos or videos with a recorded capture date were found. '
                  'Items without a capture date are excluded from date searches. '
                  'Try searching by media type without a date.')
+    else:
+        reply = _result_overview(result, lang, reply_length=reply_length,
+                                 filters=filters if isinstance(engine, SearchRuntime) else None)
     return {'version': 1, 'kind': 'results', 'reply': reply, 'context': context,
             'filters': filters, 'items': result['items'], 'total': result['total'],
             'has_more': result['has_more'], 'effect': None}

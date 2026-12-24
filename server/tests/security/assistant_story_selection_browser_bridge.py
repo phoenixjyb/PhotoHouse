@@ -65,6 +65,8 @@ def generated_voice_search(self, kwargs):
         '找示例儿童2026年1月的照片', '下一页', '只看视频。',
         'Only photos', 'Next page', 'How many photos?', 'Next page', 'What about videos?',
         '只看照片', '下一页', 'Show me videos instead.', '再换回照片。',
+        'Next page', 'Show me the videos from that month.', '两种都看看吧。',
+        '下一页', 'How many did you find in total?', 'Undo that last filter.', '撤销上一次筛选。',
         '那再往前两个月呢？', 'Go back to the last search with matches.', '下一页',
         '只看视频', 'Only videos',
         'Open item two', '打开第２项。', '只看视频'))

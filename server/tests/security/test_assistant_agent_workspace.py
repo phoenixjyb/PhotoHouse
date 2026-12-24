@@ -254,6 +254,21 @@ class AssistantAgentWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         for secret in ('prior_search', 'visible_ids', result['context']['fingerprint']):
             self.assertNotIn(secret, str((self.runtime.inputs, self.runtime.tools)))
 
+    async def test_agent_combines_the_pair_without_receiving_private_snapshots(self):
+        photos = (await self.post_turn('Find photos of Sample Child in September 2032')).json()['result']
+        videos = (await self.post_turn('那会儿有视频吗？', revision=1)).json()['result']
+        self.assertEqual(videos['filters'], {**photos['filters'], 'media': ['video']})
+        response = await self.post_turn('Could we see both?', revision=2, agent=True)
+        self.assertEqual(response.status_code, 200, response.text)
+        result = response.json()['result']
+        self.assertEqual(result['filters'], {**photos['filters'], 'media': ['image', 'video']})
+        self.assertIsNone(result['effect'])
+        self.assertEqual(self.runtime.inputs[0]['text'], 'Could we see both?')
+        observed = str((self.runtime.inputs, self.runtime.tools))
+        for secret in ('prior_search', 'visible_ids', '_media_counts', photos['context']['fingerprint'],
+                       videos['context']['fingerprint'], result['context']['fingerprint']):
+            self.assertNotIn(secret, observed)
+
     async def test_ordinary_turn_is_default_and_never_calls_injected_runtime(self):
         response = await self.post_turn('find photos in 2032')
         self.assertEqual(response.status_code, 200, response.text)

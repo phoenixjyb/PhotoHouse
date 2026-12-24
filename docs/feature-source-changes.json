@@ -43072,6 +43072,116 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Restore earlier private searches after revalidating the current and destination results. Keep pending exclusions active and distinguish calendar offsets from dates relative to today."
+    },
+    {
+      "feature": "jude-natural-bilingual-followups-20261224",
+      "source_commit": "3be36b995b9eb2a89832a9e8f1606f6a14daf1bb",
+      "base_commit": "29ea253f61be1fab36f91964f2dbab6b9de6e19a",
+      "files": [
+        {
+          "path": "docs/JUDE_ASSISTANT.md",
+          "before_sha256": "5536dea8983952002c61e644e78b6d38e21100a358f016c7cf0376c1982e7455",
+          "sha256": "2137d1a831644607144ce2277ca9d0d1a6a55dbe17016ca04251cb0eef31d53d"
+        },
+        {
+          "path": "server/backend/app/access/assistant.py",
+          "before_sha256": "151c9f65e0a48a06f6ad336f695c359387fbc11f77071950d00000e20b72964f",
+          "sha256": "becf196946f3dd1734ffb0c8e027638196adaccdc71aa71443fbfac4d923c77f"
+        },
+        {
+          "path": "server/backend/app/access/assistant_query_plan.py",
+          "before_sha256": "0eac2b24e60b0f730f8bc315f5e86f9f14d9893cebaf112d24c21cfe857fb617",
+          "sha256": "a9e0909e72962f52a48b508c31f2bc61ef2b20b10683f59e902830ed62498e64"
+        },
+        {
+          "path": "server/backend/app/access/assistant_workspace_store.py",
+          "before_sha256": "4b615351e1b3f2e9ab7ae70aba4a2f966a4f7fbf654cd88ecbac20c68af09ca4",
+          "sha256": "537a12b840ace5ca21e9c7db8f125ba7740ba15c067549589925d056e9b5f260"
+        },
+        {
+          "path": "server/backend/app/access/assistant_workspace_transport.py",
+          "before_sha256": "0be9d139deebdeab0e31f4c065e7862c3368c10a3fa6318ae4197826f391fd0b",
+          "sha256": "b7dba8234dd436150460a95e35ab719999bfc4e24328c515f717cf1d6a0368f2"
+        },
+        {
+          "path": "server/backend/app/access/search_explanation.py",
+          "before_sha256": "6454cee08c066054fc95ac662922d7176a589888d74524843245234a4a8924c4",
+          "sha256": "29c726cc517e604220939805649001fdf7867c266da8133660fd766b42c5571b"
+        },
+        {
+          "path": "server/backend/app/access/search_intent.py",
+          "before_sha256": "b9a3821834807e5c496c8498a038a42ec5590c0ff6d4e9574846b228b43fc564",
+          "sha256": "10302d40eb35b495ee007c33b1dc0691b9af23610fe56510be05218c184013e0"
+        },
+        {
+          "path": "server/backend/app/access/search_refinement.py",
+          "before_sha256": "8e013aaacddbdaaddc665bb5ce7e0eb97468e847f961456a71836d29ebdbba46",
+          "sha256": "78ce6fbb4c298383239fa2cbe04823ec1902c1a9958a72ad6097292146bfecbf"
+        },
+        {
+          "path": "server/backend/app/ui/access/assistant-private-workspace.js",
+          "before_sha256": "f651539d1c944d3fec67564def7b0e6ad80576e704508f34e9291fc3372fadc3",
+          "sha256": "3242396d4bdea2bfb4fc5baa3c97b69060f86f82146d40611aa10c745c430e70"
+        },
+        {
+          "path": "server/backend/app/ui/access/voice-session-control.js",
+          "before_sha256": "d8cf0ddcd7448218a52fbfd915dcfdd8777622b19d079ff9bcd58c2169f7dedd",
+          "sha256": "90d629a98f3181c0d2698169a246f4a493e0ea75c15be38f17cfb233234efbcf"
+        },
+        {
+          "path": "server/tests/security/assistant_story_selection_browser_bridge.py",
+          "before_sha256": "67f84c52c9425d603833cd7de59891542e5e64d96b1daa88a6414aa8f0365029",
+          "sha256": "5b3bda1e296b0683893cd1d49ec91b7659c1174f6d8c7426de0f0714a4fa0fca"
+        },
+        {
+          "path": "server/tests/security/test_assistant_agent_workspace.py",
+          "before_sha256": "da709ab98485cba30c34d598c1ad45b902a02ddfb393f394bfeec0c0210f2323",
+          "sha256": "2402fab65599c6873475ba856dfa93cfb46010d05cdef82412d5d163ce52987d"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_search.py",
+          "before_sha256": "e579056148955f198b900994420343ae73f4cb2ec3a77cc99ef0cc8c8918f393",
+          "sha256": "45c7ffd267ba11670de4de0efac3d0807f829d71d8ad3a6cdda9cdeca88fcb7d"
+        },
+        {
+          "path": "server/tests/security/test_assistant_pending_intent.py",
+          "before_sha256": "3ba435e0382dfc41769c0fb13ae7527916fd7aebeb4cbe2dddd511a365d6959e",
+          "sha256": "efb4c46789552e8dfa550cab58f62fd9e3f839ef4a01e345333074379b9d4e92"
+        },
+        {
+          "path": "server/tests/security/test_assistant_query_plan.py",
+          "before_sha256": "84180eaec4eba5641398b10f95873ffcf768d675f9f7b96dc283dc78bc9935e7",
+          "sha256": "8bc597183a61674adaba4ed5b36a203f3e43de1764d0d3940325ffd02e149870"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "d57c9503a0585273dda1bb53db2fb3aa063bbeb853eddd0c0536d7efaaca7841",
+          "sha256": "0c00ace49a8d544e487704bda2eebd693bf891fe189267db3d9fdf73f4e6a5a6"
+        },
+        {
+          "path": "server/tests/security/test_search_explanation.py",
+          "before_sha256": "60a395722ab48b93ede348a140662fd1895528195ff6d4840691ac5249e0f76e",
+          "sha256": "bfc40e2227e678078635162ee570c1f9f35f3b78b1873aaa0c20d27ecb979d16"
+        },
+        {
+          "path": "server/tests/security/test_search_refinement.py",
+          "before_sha256": "9cc5cf09a8070573a0989e47fa3b27298024ff3da66f43bffbf60f7a54c9db7a",
+          "sha256": "8e62e4550b08b0885bc1df544c36a87d18c3246017655ba10602ae5471f08209"
+        },
+        {
+          "path": "server/tests/ui/assistant-private-workspace.test.mjs",
+          "before_sha256": "54722ba77fef0ae6dd718540f18b531a9fe0cf64fcbae2f7be76516ef1ee0446",
+          "sha256": "5376f471dd6ac24ccb06c3e6f3e2a911d5c47c6d3d7225c7c57661f7bd3c0c7f"
+        },
+        {
+          "path": "server/tests/ui/voice-session-control.test.mjs",
+          "before_sha256": "391da2d0d2895730141671f882be1cb540e4ace1a4c41ead6e44a475e596f594",
+          "sha256": "b1f498cff37bc4ca89b62ea070d19279d56c5192640a4129f822b556f6964fe1"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Keep the year and person in bilingual month questions, undo one filter and combine photos and videos after rechecking both searches in the same private conversation. Count matches across pages."
     }
   ]
 }

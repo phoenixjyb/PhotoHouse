@@ -36,6 +36,8 @@ test('only whole media filters may rejoin a paged search and none are local cont
     '视频呢？', '那照片呢', 'What about videos?', 'HOW ABOUT PHOTOS!',
     '再换回照片。', '换回照片', '改回视频', '换成视频', '切回照片', 'Show me videos instead.',
     'Back to photos!', 'Go back to videos', 'SWITCH BACK TO PHOTOS', 'Photos instead',
+    'Show me the videos from that month', 'Do we have any videos from then?',
+    'Could I see just the videos?', 'Of those, just the photos', '那只看视频吧', '那个月有拍视频吗？',
     '有照片吗？', '有没有视频', 'Any videos?', 'Do we have any photos?', 'Are there any videos?']) {
     assert.equal(root.PhotoHouseVoiceMediaFilter(text), true);
     assert.equal(classify(text), null);
@@ -45,7 +47,9 @@ test('only whole media filters may rejoin a paged search and none are local cont
     'Any videos in July?', 'Do we have photos or videos?', '有视频吗，打开第二个', '有没有“照片”',
     '不要换回照片', '再换回照片，打开第21项', '下个月呢', '“换回照片”', 'Show me videos',
     'back to photos from May', 'show me videos instead and share them', 'Do not switch to photos',
-    'not only videos', 'only photos in March', '"only photos"', 'videos', 'only\nvideos', ' '.repeat(65)+'only photos', null, {}])
+    'not only videos', 'only photos in March', 'Show me videos from that month and share one',
+    '那个月有拍视频吗？打开它', 'Could we see both?', '只看视频吧，不要昨天的',
+    '"only photos"', 'videos', 'only\nvideos', ' '.repeat(65)+'only photos', null, {}])
     assert.equal(root.PhotoHouseVoiceMediaFilter(text), false);
 });
 

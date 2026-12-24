@@ -886,12 +886,16 @@ def _recall_search(engine, token, library, current, target, action, lang, reply_
     if target is not None:
         if (not current or current['binding'] != target['binding'] or
                 target.get('search_version') != engine.search_version or not target['filters'] or
-                (action == 'matches' and target['total'] == 0)):
+                (action in ('matches', 'recent') and target['total'] == 0)):
             raise assistant_engine.AssistantChanged()
-        assistant_engine._context_result(engine, token, library, assistant_engine._context(current, library))
+        if target != current:
+            assistant_engine._context_result(engine, token, library, assistant_engine._context(current, library))
         # Build the spoken confirmation only after the second read succeeds.
         reply = None
-    elif action == 'matches':
+    elif action == 'filter':
+        reply = ('没法单独撤销一个条件。请说要改哪个条件，或说“回到上一次搜索”。' if lang == 'zh' else
+                 'I can’t isolate one filter change. Name the filter or say “go back to the previous search”.')
+    elif action in ('matches', 'recent'):
         reply = ('最近没有找到可以恢复的结果。想换个时间或条件吗？' if lang == 'zh' else
                  'I couldn’t find an earlier search with matches. Try another date or filter.')
     else:
@@ -919,7 +923,7 @@ def _workspace_search_turn(engine, token, library, words, previous, clock, *, la
     """
     from datetime import datetime
     from .assistant_search import SearchRuntime
-    from .search_explanation import search_history_action
+    from .search_explanation import asks_for_both, search_history_action
     from .search_intent import intent_mode, _strong_content_cue_before
     from .search_refinement import plan_query as plan_deterministic, query_mode
     from .search_pending import (current_pending, description_context_digest,
@@ -939,7 +943,7 @@ def _workspace_search_turn(engine, token, library, words, previous, clock, *, la
     now = datetime.fromtimestamp(stamp)
     lang = language if language in ('zh', 'en') else assistant_engine._language(words)
     history_action = search_history_action(words)
-    new_search = (not history_action and
+    new_search = (not history_action and not asks_for_both(words) and
                   (intent_mode(words) if engine.search_version == 3 else query_mode(words)) == 'search')
     if type(previous) is dict and previous.get('search_version') == 4:
         if not new_search:
@@ -1106,7 +1110,7 @@ def _workspace_search_turn(engine, token, library, words, previous, clock, *, la
     planner_outcome = {}
     result = assistant_engine._turn(engine, token, library, words, previous, clock,
                                     language=language, planner_outcome=planner_outcome,
-                                    reply_length=reply_length)
+                                    reply_length=reply_length, prior_search=prior_search)
     if (not new_search and reply_length != 'brief' and previous and previous['total'] and
             previous['filters'] and result['kind'] == 'results' and result['total'] == 0 and
             result['filters'] and previous['binding'] == result['context']['binding']):

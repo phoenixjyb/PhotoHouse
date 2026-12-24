@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import unicodedata
 
 
@@ -32,6 +33,13 @@ _COUNT_QUERY_PHRASES = frozenset((
     '有几个视频', '有多少个视频', '有几段视频', '有多少段视频', '照片和视频各有多少',
     '其中有多少照片', '其中有多少视频', '有多少照片', '有多少视频', '一共几张照片',
 ))
+# The Web client uses the same complete count questions when rejoining
+# from a later page. Never strip an unrecognized condition from the tail.
+_SPOKEN_COUNT = re.compile(
+    r'(?:and )?how many(?: (?:photos|videos|results|matches))?(?: (?:are there|did you find|is that))?'
+    r'(?: in total| altogether)?'
+    r'|那?(?:一共|总共)?(?:有|找到(?:了)?)?(?:几|多少)'
+    r'(?:张(?:照片)?|(?:个|段)视频|项(?:结果)?|个结果)(?:啊|呢|呀)?')
 _EMPTY_QUERY_PHRASES = frozenset((
     'why no results',
     'why did you find nothing',
@@ -48,6 +56,9 @@ _PREVIOUS_SEARCH = frozenset((
     'show the previous results', 'show me the previous results', 'undo the last search',
     '回到上一次搜索', '回到上次搜索', '返回上一次搜索', '回到上一次查找',
     '回到刚才的搜索', '回到刚才的结果', '回到上一组结果', '返回上一组结果', '上一组结果',
+    '回到刚才的搜索结果', '还是刚才那组吧', '还是看刚才那组吧', '还是刚才那组',
+    'go back to those results', 'take me back to the previous results',
+    'take me back to my previous search', 'take me back to those results',
 ))
 _LAST_MATCHES = frozenset((
     'go back to the last search with matches', 'go back to the last results with matches',
@@ -55,7 +66,19 @@ _LAST_MATCHES = frozenset((
     'show the last search with matches', 'back to the last matches',
     '回到上次有结果的搜索', '回到上一次有结果的搜索', '回到上次有结果的查找',
     '回到上次找到的结果', '回到上次有匹配的搜索', '回到刚才有结果的那次',
+    'go back to the last search with results', 'show me the last search that had results',
+    'show me the last search with matches', '还是看上次有结果的那组吧',
 ))
+_UNDO_FILTER = frozenset((
+    'undo the last filter', 'undo that last filter', 'undo my last filter',
+    'undo the last filter change', '撤销上一次筛选', '撤销上次筛选', '撤销刚才的筛选',
+))
+_RECENT_RESULTS = frozenset((
+    '给我看刚才找到的那些', '再看看刚才找到的那些', 'show me what you just found',
+))
+_BOTH_REQUEST = re.compile(
+    r'(?:(?:can|could|may) (?:i|we) see|(?:(?:can|could|would) you )?show (?:me|us)) both'
+    r'|(?:那就?|还是)?(?:两种|两个)都(?:看(?:看)?|要)(?:吧|呢)?')
 _TERMINAL_PUNCTUATION = frozenset('?!。？！.,;:，；：、')
 _MAX_BYTES = 600
 
@@ -68,7 +91,10 @@ def _normalize_query(value: str) -> str:
 
 def describe_count_query(words) -> bool:
     """Only a complete question about the current set can request a count."""
-    return type(words) is str and _normalize_query(words) in _COUNT_QUERY_PHRASES
+    if type(words) is not str:
+        return False
+    query = _normalize_query(words)
+    return query in _COUNT_QUERY_PHRASES or _SPOKEN_COUNT.fullmatch(query) is not None
 
 
 def explain_count(total, counts, filters, language):
@@ -115,11 +141,24 @@ def describe_filter_query(words) -> bool:
 def search_history_action(words):
     """Only an explicit whole utterance can replace all current search filters."""
     query = _polite_query(words)
+    query = re.sub(r'^(?:can|could|would) (?:we|you|i) (?:please )?', '', query)
+    query = re.sub(r'^(?:能不能|能|可以)(?=回到|返回|撤销|给我看)', '', query)
+    if query.startswith(('回到', '返回', '撤销', '给我看')):
+        query = query.removesuffix('吗').removesuffix('吧')
     if query in _PREVIOUS_SEARCH:
         return 'previous'
     if query in _LAST_MATCHES:
         return 'matches'
+    if query in _UNDO_FILTER:
+        return 'filter'
+    if query in _RECENT_RESULTS:
+        return 'recent'
     return None
+
+
+def asks_for_both(words):
+    """The caller still needs two comparable searches to resolve 'both'."""
+    return _BOTH_REQUEST.fullmatch(_polite_query(words)) is not None
 
 
 def describe_empty_query(words) -> bool:
