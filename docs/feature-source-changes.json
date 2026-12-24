@@ -44127,6 +44127,52 @@
       "authorization_changed": false,
       "schema_changed": false,
       "notes": "Keep selections and the active transfer in the same session and library when the language changes. Translate the tray and reload only open receipts. Keep account, library and permission resets."
+    },
+    {
+      "feature": "family-story-page-order-20261224",
+      "source_commit": "b190b65dbc39b6ac57f72c3fd055dc9763806dfa",
+      "base_commit": "96b8117f5aba0ff6002c485a4e29705a3045c9f3",
+      "files": [
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": "470ac8676db9f37995a841c1f36c83a2001a3e4b1f28fb7d5c6c963d69c0f15f",
+          "sha256": "c1c6c1b7ccde18a2804935c8a04fcf3b167063cfe2a168f5ee8288f2eafed812"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "fc8a949dd86d103dfd738502565cdc5c33874b7b48516da614372168d5a2b151",
+          "sha256": "2d202ab46415f1edce4955dcc0d18ab7f69826782c45d0eebd7277792a9ec032"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "38ae4d2f18f6999acdf5ed38d051654a02a4f5333b22b44c30593c5110a64af0",
+          "sha256": "c123845175fc6f4c6fec82dcb09751171053eb7680722342bd1fd84319129553"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "25487cc1ce6814ed2e07ca4f6729cbd56fb5c03d17994b95e477bee4318a3f1a",
+          "sha256": "4e6386c7acc494b1126294cf6c6da53907f0b37c78287bf6b6e8fac4b6bf3dd1"
+        },
+        {
+          "path": "server/tests/security/test_upload_history_browser.cjs",
+          "before_sha256": "030ea771861daf99ba87036e68231064c957697d217bbeaefe0246921f6013a6",
+          "sha256": "80427f3e4a7e69d9d9f565493149d1f1c1194d7a41b1fc471285aca7900a584e"
+        },
+        {
+          "path": "server/tests/security/test_video_upload_review_browser.cjs",
+          "before_sha256": "bc044f1976e6c341603e594ad5b770a869ea72f6cb6f4f168a5f4f06f49a76b6",
+          "sha256": "cb1eaf253e35a4314973efa9a50cc209a2216232508adf8324d0f527d6431928"
+        },
+        {
+          "path": "server/tests/security/upload_history_browser_bridge.py",
+          "before_sha256": "f576a9a712b59918d1edaf6adf1c2c153eb57856ff55eb5f154a2ca8bae68357",
+          "sha256": "12d42558ed97a1317adb06bf748c5cd8ba4ad50b8b3ea6b50065478cfeec92a5"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Add approved receipts on the current page in visible order. Keep earlier taps on undo and revalidate the full selection before opening the editor."
     }
   ]
 }
