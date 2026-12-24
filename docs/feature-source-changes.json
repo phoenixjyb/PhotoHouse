@@ -44219,6 +44219,22 @@
       "authorization_changed": false,
       "schema_changed": false,
       "notes": "Show invitation, upload, review and story readiness separately from household verification. Wrap filters before labels clip."
+    },
+    {
+      "feature": "jude-conditional-toolbar-targets-20261224",
+      "source_commit": "a5967063956c2bc69884ab572244c310b77fc0db",
+      "base_commit": "ca14262e530f89f92144068b649cb2bb32a8dba1",
+      "files": [
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "8f614f6847a300fe55181b46f84cfd66b9312f4e6f5119c6bf2e51fc66e362c0",
+          "sha256": "61508aadb2ce3c35fc17f47eae48ac1b0805ba98b960da6eeb78994782fe52a2"
+        }
+      ],
+      "runtime_changed": false,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Assert the exact set and touch dimensions of the normal page controls and the same-day question controls."
     }
   ]
 }
