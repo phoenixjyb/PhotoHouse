@@ -44235,6 +44235,57 @@
       "authorization_changed": false,
       "schema_changed": false,
       "notes": "Assert the exact set and touch dimensions of the normal page controls and the same-day question controls."
+    },
+    {
+      "feature": "family-receipt-labels-20261224",
+      "source_commit": "fcc65423bd04a513016122606d451b2585a3b10c",
+      "base_commit": "a263cbbfa18745c51e9e1d4cfb66c306dd0bd3d0",
+      "files": [
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": "c1c6c1b7ccde18a2804935c8a04fcf3b167063cfe2a168f5ee8288f2eafed812",
+          "sha256": "1c6ee7b2b1c787ba801c820444db2e0b0e9e9f9afbbdb894d3e6eea4f5a21e0c"
+        },
+        {
+          "path": "docs/WEB_DEVELOPMENT.md",
+          "before_sha256": "aa100b47605a384273829f064ffa3d9fd0b72d056d3d3fa60a3f861f39e5ed3f",
+          "sha256": "b22c0a0f28d5cb0b6e590e0568f2fee09007ac7d4584e02db501eea25cb07b9c"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "2d202ab46415f1edce4955dcc0d18ab7f69826782c45d0eebd7277792a9ec032",
+          "sha256": "d5c2ccc6e12ed5bd7733e7f97a8a8d76a63a4d809b4ffef47474aa7c34578040"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "c123845175fc6f4c6fec82dcb09751171053eb7680722342bd1fd84319129553",
+          "sha256": "9d07886dffee692c4e9e81f0c9556caa242047fa666fcdcd72af59b8233d5095"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "4e6386c7acc494b1126294cf6c6da53907f0b37c78287bf6b6e8fac4b6bf3dd1",
+          "sha256": "03b8a4a05001b899686e03c82986d87f37c8158841e0ca30ef0bbbadb59e0252"
+        },
+        {
+          "path": "server/tests/security/test_iphone_batch_browser.cjs",
+          "before_sha256": "ff6f8063873eec096d9d568f57317e6ed68c57a7fd8956490a3a0923d043d81b",
+          "sha256": "c86104bad6b09c2ddb2a6e3f46a9b2419d2bb800b6d3171ac6df5b75d8a3e6d4"
+        },
+        {
+          "path": "server/tests/security/test_upload_preparation_browser.cjs",
+          "before_sha256": "46960e566bc9977b151c887fe9a84a87528fcff136b8b38127d8b1609362eb44",
+          "sha256": "15b30f4100ea35d95e2cfa16ceb27516b9f7945a55174cd097dd51fc13f66754"
+        },
+        {
+          "path": "server/tests/security/test_video_upload_review_browser.cjs",
+          "before_sha256": "cb1eaf253e35a4314973efa9a50cc209a2216232508adf8324d0f527d6431928",
+          "sha256": "558528fe0b742f900ec752f8ed1d53d2a319f7604a89e2c02d1e8e644813a03e"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Optionally match local basenames and queue positions to this batch on fresh personal receipts. Clear labels at the panel boundary and separate duplicates from files needing attention."
     }
   ]
 }
