@@ -154,6 +154,10 @@
     webUploadRecovery:'Unfinished upload found. Choose the same files and tap Send for review. We’ll check what’s already arrived.',
     webUploadTemporary:'This browser can’t remember your progress after you leave. Keep this tab open to resume.',
     webUploadSend:'Send for review',webUploadResume:'Resume upload',webUploadPause:'Pause upload',webUploadCancel:'Stop batch',
+    webUploadLocalError:'This device couldn’t read file {number} of {total}. If it’s in the cloud, download the original and try again.',
+    webUploadRetryFile:'Retry this file',webUploadSkip:'Skip this file and continue',webUploadSkipLast:'Skip this file and finish',
+    webUploadPausedLocal:'File check paused. Resume this file or skip it for now.',
+    webUploadSkippedLocal:'Skipped',webUploadSkippedHint:'Skipped on this device. Select this file again to send it later.',
     webUploadExceptions:'Skipped files · {count}',
     webUploadUnnamed:'Unnamed file',webUploadDismiss:'Dismiss list',
     webUploadUnlisted:'Showing the first {count} skipped files. Try a smaller selection to check the others.',
@@ -220,6 +224,10 @@
     webUploadTemporary:'当前浏览器无法在离开页面后保留进度。若要续传，请保持本页面打开。',
     webUploadSend:'提交审核',webUploadResume:'继续上传',webUploadPause:'暂停上传',webUploadCancel:'停止本批上传',
     webUploadExceptions:'选择时跳过了 {count} 个文件',
+    webUploadLocalError:'本机无法读取第 {number} 个文件，共 {total} 个。如果原件在云端，请下载到本机后重试。',
+    webUploadRetryFile:'重试此文件',webUploadSkip:'跳过此文件并继续',webUploadSkipLast:'跳过此文件并结束',
+    webUploadPausedLocal:'本机检查已暂停。你可以继续上传，也可以先跳过此文件。',
+    webUploadSkippedLocal:'已跳过',webUploadSkippedHint:'已跳过，稍后可重新选择此文件上传。',
     webUploadUnnamed:'未命名文件',webUploadDismiss:'收起并清空此列表',
     webUploadUnlisted:'这里只列出前 {count} 个跳过的文件。请分批选择以查看其余文件。',
     webUploadBadName:'请重命名后重新选择，文件名最多 200 个字符。',
@@ -702,6 +710,15 @@
     });
     return {render};
   })();
+  function beforeUploadSession(plan){
+    const attempt=plan?.current;
+    return attempt?.digest===null&&!attempt.pinned&&attempt.id===null;
+  }
+  function canSkipLocalFile(plan){
+    const key=webUploadState.status?.key;
+    return beforeUploadSession(plan)&&plan.files.length>1&&
+      (key==='webUploadLocalError'||key==='webUploadPaused');
+  }
   function renderWebUpload(){
     uploadScreen.render();
     const {plan,operation,status:message,progress,recovery}=webUploadState;
@@ -717,7 +734,12 @@
     const finished=message?.key==='webUploadDone'||message?.key==='webUploadStopped';
     send.hidden=Boolean(operation)||finished;
     send.disabled=!plan||Boolean(operation);
-    send.textContent=t(plan?.batch?'webUploadResume':'webUploadSend');
+    send.textContent=t(message?.key==='webUploadLocalError'?'webUploadRetryFile':
+      plan?.batch?'webUploadResume':'webUploadSend');
+    const skip=$('web-upload-skip');
+    skip.hidden=Boolean(operation)||!canSkipLocalFile(plan);
+    skip.disabled=skip.hidden;
+    if(!skip.hidden)skip.textContent=t(plan.index+1===plan.files.length?'webUploadSkipLast':'webUploadSkip');
     $('web-upload-pause').hidden=!operation||operation.cancel;
     $('web-upload-pause').disabled=Boolean(operation?.controller.signal.aborted);
     $('web-upload-cancel').hidden=!plan?.batch||Boolean(operation);
@@ -739,7 +761,7 @@
     }
     const selected=plan?.batch&&plan.files[plan.index]?.file;
     $('web-upload-details').hidden=!selected;
-    $('web-upload-name').textContent=selected?selected.name:'';
+    $('web-upload-name').textContent=selected?uploadDisplayName(selected):'';
     $('web-upload-size').textContent=selected?uploadSize(selected.size):'';
     $('my-uploads-open').textContent=t(recovery==='webUploadRecovery'?'webUploadPending':'myUploads');
     $('web-upload-guide').hidden=Boolean(recovery)||finished;
@@ -766,7 +788,13 @@
       if(rejected)lines.push(webUploadText(rejected===1?'webUploadCheckOne':'webUploadCheckMany',{rejected}));
       if(duplicates)lines.push(webUploadText(duplicates===1?'webUploadRepeatOne':'webUploadDuplicates',{count:duplicates}));
       text=lines.join(state.language==='zh'?'':' ');
-    }else if(message)text=webUploadText(message.key,message.values);
+    }else if(message){
+      const localPause=message.key==='webUploadPaused'&&canSkipLocalFile(plan);
+      text=webUploadText(localPause?'webUploadPausedLocal':message.key,message.values);
+      if(selected&&(localPause||message.key==='webUploadLocalError')){
+        text='\u2068'+uploadDisplayName(selected)+'\u2069\n'+text;
+      }
+    }
     // Announce phase changes, not each one-percent update to the meter.
     if(status.textContent!==text)status.textContent=text;
   }
@@ -863,7 +891,7 @@
     input.value='';
     webUploadState.rejections=[];
     if(files.length&&!webUploadState.plan){
-      webUploadState.plan={files,batch:null,index:0,current:null,receipts:new Set(),rejected:0,duplicates:0,pointers:[]};
+      webUploadState.plan={files,batch:null,index:0,current:null,receipts:new Set(),duplicates:0,pointers:[]};
     }
     renderWebUploadQueue();
     webUploadStatus(null);
@@ -875,12 +903,15 @@
   async function webUploadDigest(bytes){
     return webUploadHex(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)));
   }
+  class LocalUploadReadError extends Error {}
   async function readUploadSlice(file,start,length,check,signal){
     check();
     const end=Math.min(start+length,file.size);
     // Blob.arrayBuffer() cannot be cancelled while a cloud-backed file is
     // waiting on the device. Release the current reader on Pause or sign-out.
-    const chunk=file.slice(start,end);
+    let chunk;
+    try{chunk=file.slice(start,end);}
+    catch{throw new LocalUploadReadError();}
     const buffer=await new Promise((resolve,reject)=>{
       const reader=new FileReader();
       const release=()=>{
@@ -893,15 +924,15 @@
         reject(new DOMException('Upload paused','AbortError'));
       };
       reader.onload=()=>{release();resolve(reader.result);};
-      reader.onerror=reader.onabort=()=>{release();reject(new Error('File read interrupted'));};
+      reader.onerror=reader.onabort=()=>{release();reject(new LocalUploadReadError());};
       signal.addEventListener('abort',cancel,{once:true});
       if(signal.aborted){cancel();return;}
       try{reader.readAsArrayBuffer(chunk);}
-      catch(error){release();reject(error);}
+      catch{release();reject(new LocalUploadReadError());}
     });
     check();
     const bytes=new Uint8Array(buffer);
-    if(bytes.length!==end-start)throw new Error('Incomplete file read');
+    if(bytes.length!==end-start)throw new LocalUploadReadError();
     return bytes;
   }
   async function checkUploadFile(file,check,progress,signal){
@@ -1045,10 +1076,21 @@
     if(data.state==='complete')attempt.assetId=data.asset_id;
     return data;
   }
-  async function runWebUpload(cancel=false){
+  async function runWebUpload(action='send'){
     const plan=webUploadState.plan;
     if(!plan||$('picked-preview').open||webUploadState.operation||state.locked||state.busy||!state.library||
         !state.csrf||!state.profile||!$('my-uploads-panel').open)return;
+    const cancel=action==='cancel';
+    if(action==='skip'){
+      // A missing receipt after a network error does not mean the server
+      // received nothing. Only skip while still checking the file locally.
+      if(!canSkipLocalFile(plan))return;
+      plan.files[plan.index].result='webUploadSkippedLocal';
+      plan.index++;
+      plan.current=null;
+      webUploadState.status=null;
+      webUploadState.progress=null;
+    }
     plan.batch??=webUploadRequestId();
     const controller=new AbortController(),operation={controller,cancel};
     const epoch=state.generation,library=state.library,account=state.profile.account_id;
@@ -1166,7 +1208,6 @@
             }
           }
           if(attempt.rejected&&!(await cancelFile(attempt,file))){
-            plan.rejected++;
             entry.result=attempt.heicRejected?'webUploadHeicRejected':'webUploadRejected';
             forgetWebUploadAttempt(plan,attempt);
           }else if(plan.receipts.has(attempt.assetId)){
@@ -1182,12 +1223,14 @@
       }
       check();
       forgetWebUploads(plan.pointers);
-      const rejections=plan.files.filter(entry=>['webUploadHeicRejected','webUploadRejected'].includes(entry.result))
-        .map(({file,result})=>({name:file.name,reason:result==='webUploadRejected'?'webUploadUnreadable':result}));
+      const reasons={webUploadSkippedLocal:'webUploadSkippedHint',webUploadRejected:'webUploadUnreadable',
+        webUploadHeicRejected:'webUploadHeicRejected'};
+      const rejections=plan.files.filter(entry=>reasons[entry.result])
+        .map(({file,result})=>({name:uploadDisplayName(file),reason:reasons[result]}));
       clearWebUpload({skipped:webUploadState.skipped,rejections});
       rememberReceiptNames(plan,account,library);
       webUploadStatus(cancel?'webUploadStopped':'webUploadDone',{
-        received:plan.receipts.size,rejected:plan.rejected,duplicates:plan.duplicates,
+        received:plan.receipts.size,rejected:rejections.length,duplicates:plan.duplicates,
       });
       myUploadsState.page=1;
       void webUploadHint();
@@ -1195,6 +1238,10 @@
     }catch(error){
       if(!current())return;
       if(error.status===401||error.status===403)await failure(error,epoch);
+      else if(!cancel&&!controller.signal.aborted&&error instanceof LocalUploadReadError&&beforeUploadSession(plan)){
+        webUploadState.progress=null;
+        webUploadStatus('webUploadLocalError',{number:plan.index+1,total:plan.files.length});
+      }
       else if(error.code==='heic_decoder_unavailable')webUploadStatus('webUploadHeicUnavailable');
       else webUploadStatus(controller.signal.aborted?'webUploadPaused':cancel?'webUploadStopUnknown':'webUploadInterrupted');
     }finally{
@@ -8456,7 +8503,8 @@
     operation.controller.abort();
     renderWebUpload();
   });
-  $('web-upload-cancel').addEventListener('click',()=>void runWebUpload(true));
+  $('web-upload-skip').addEventListener('click',()=>void runWebUpload('skip'));
+  $('web-upload-cancel').addEventListener('click',()=>void runWebUpload('cancel'));
   $('my-uploads-refresh').addEventListener('click',()=>{if(!myUploadsState.busy){myUploadsState.page=1;void loadMyUploads();}});
   $('my-uploads-previous').addEventListener('click',()=>{if(!myUploadsState.busy&&myUploadsState.page>1){myUploadsState.page--;void loadMyUploads();}});
   $('my-uploads-next').addEventListener('click',()=>{if(!myUploadsState.busy&&myUploadsState.page*10<myUploadsState.total){myUploadsState.page++;void loadMyUploads();}});

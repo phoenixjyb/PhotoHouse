@@ -1542,6 +1542,11 @@ body:has(#assistant-form[data-voice-dock])::after{content:"";display:block;heigh
   color:#425449;background:#e8eee9;overflow-wrap:anywhere;font-size:.8125rem;line-height:1.45
 }
 
+/* WebKit otherwise extends the page to the width of the longest option. */
+@media(max-width:600px){
+  .story-search select{flex:1 1 100%;min-width:0;white-space:normal}
+}
+
 /* Keep the native file controls reachable by keyboard, VoiceOver and touch. */
 #my-uploads-panel,#web-upload-upload,#invite-form,#invite-roles,#invitation-result,
 :is(#web-upload-upload,#invite-form,#invitation-result) :is(button,input){scroll-margin-block-start:var(--memory-navigation-offset,140px)}
@@ -1611,6 +1616,8 @@ body:has(#assistant-form[data-voice-dock])::after{content:"";display:block;heigh
 #web-upload-progress,#web-upload-batch-progress{display:block;width:100%;margin-top:.5rem;height:.625rem;accent-color:var(--accent)}
 #web-upload-upload p:empty{display:none}
 #web-upload-status,#web-upload-recovery,#invite-result-role{color:var(--accent);font-size:.95rem;font-weight:600;margin:.8rem 0}
+#web-upload-status{white-space:pre-line;overflow-wrap:anywhere}
+#web-upload-upload #web-upload-skip:not([hidden])+#web-upload-cancel{margin-inline-start:auto;color:#8b3a29}
 #web-upload-exceptions,#web-upload-rejections{background:#fff8ee;color:#67390e;
   border:1px solid #eadac1;border-radius:.9rem;margin:.75rem 0;overflow-wrap:anywhere}
 #web-upload-exceptions summary{cursor:pointer;min-height:46px;padding:.7rem .9rem;line-height:1.45}
@@ -1637,6 +1644,7 @@ body:has(#assistant-form[data-voice-dock])::after{content:"";display:block;heigh
 @media(max-width:38rem){
   #web-upload-upload .upload-choices,.upload-actions,#owner-panel .invite-create-actions,#owner-panel .invite-actions{flex-direction:column}
   #web-upload-upload .upload-actions button,#owner-panel button{width:100%}
+  #web-upload-upload #web-upload-skip:not([hidden])+#web-upload-cancel{margin-top:.5rem}
   .upload-choice{justify-content:flex-start;min-height:3rem;padding:.65rem .85rem}
   #web-upload-folder-field{border-color:var(--line);font-size:.95rem;font-weight:500}
   #invite-roles label,#web-upload-queue,#web-upload-recovery,#invitation-result{padding:.75rem}
