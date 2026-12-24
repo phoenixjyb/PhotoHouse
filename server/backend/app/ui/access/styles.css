@@ -7,9 +7,9 @@
 /* Protected media stays permission-scoped; enlargement does not fetch originals. */
 #viewer{width:1100px;max-width:95%;max-height:90%}
 .viewer-heading{display:contents}
-#viewer[data-story-frame-search] .viewer-heading{display:flex;position:sticky;top:0;z-index:1;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;padding:.25rem 0 .5rem;background:var(--paper)}
-#viewer[data-story-frame-search] .viewer-heading .close{margin:0 0 0 auto;order:1}
-#viewer-story-pick{max-width:100%;min-height:48px;white-space:normal}
+#viewer:is([data-story-frame-search],[data-ask-date]) .viewer-heading{display:flex;position:sticky;top:0;z-index:1;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;padding:.25rem 0 .5rem;background:var(--paper)}
+#viewer:is([data-story-frame-search],[data-ask-date]) .viewer-heading .close{margin:0 0 0 auto;order:1}
+#viewer-story-pick,#viewer-ask-date{max-width:100%;min-height:48px;white-space:normal}
 .viewer-controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:10px}
 .viewer-controls button{padding:8px 10px}.viewer-controls [aria-pressed=true]{background:var(--accent);color:white}
 #viewer-sequence label{margin:0 0 0 auto}#view-interval{width:auto;padding:6px;font-size:12px}#view-position{font-variant-numeric:tabular-nums}
@@ -1486,7 +1486,7 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain}
 }
 .assistant-strip-tools{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;margin-block:.15rem .4rem}
 .assistant-strip-tools:not(:has(>:not([hidden]))){display:none}
-#assistant-filter-jump{min-block-size:44px;max-inline-size:100%;font-size:.875rem;padding:.35rem .65rem;text-align:start;overflow-wrap:anywhere}
+#assistant-filter-jump,#assistant-date-followup{min-block-size:44px;max-inline-size:100%;font-size:.875rem;padding:.35rem .65rem;text-align:start;overflow-wrap:anywhere}
 #assistant-filter-jump::after{content:"";display:inline-block;inline-size:.45em;block-size:.45em;margin:0 .25rem .15rem .65rem;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
 .assistant-strip-controls{display:none;margin-inline-start:auto}
 .assistant-result-block:has(.assistant-results--strip>.assistant-result:nth-child(2)) .assistant-strip-controls{

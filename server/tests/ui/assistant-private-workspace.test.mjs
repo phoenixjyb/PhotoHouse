@@ -3,6 +3,19 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 
 const require=createRequire(import.meta.url);
+test('capture-date questions keep their meaning across languages without swallowing new searches or mixed commands',()=>{
+  const {isResultDateQuestion}=require('../../backend/app/ui/access/assistant-private-workspace.js');
+  for(const text of ['And when was it taken?', '那这张是哪天拍的？', 'When was item 20 taken?',
+    '第 2 项是什么时候拍的？', '第２张照片什么时候拍的', '这是哪天拍的？', '拍摄日期呢？',
+    'When was the second photo taken?', 'What’s the date on that one?', 'What day was that video filmed?']){
+    assert.equal(isResultDateQuestion(text),true,text);
+  }
+  for(const text of [undefined,{},'','When was item 21 taken?', 'When was the photo of Tom taken?',
+    'When was it taken? Show more videos.', 'Show photos from that day', '第2项是什么时候拍的，分享一下',
+    '第22张照片是哪天拍的', '找说明里包含“这张照片是哪天拍的”的照片', '那天拍的视频呢？']){
+    assert.equal(isResultDateQuestion(text),false,String(text));
+  }
+});
 test('result counts match only complete questions about the current search',()=>{
   const {isResultCountQuestion}=require('../../backend/app/ui/access/assistant-private-workspace.js');
   for(const text of ['How MANY  Photos？','  那一共有几张？','HOW MANY RESULTS ARE THERE?!','其中有多少视频。',

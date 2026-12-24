@@ -1,4 +1,4 @@
-"""Generated protected conversations retain an unresolved date request."""
+"""Generated private conversations retain search context and resolve clarifications."""
 from dataclasses import replace
 import json
 import unittest
@@ -66,6 +66,282 @@ class AssistantPendingIntentTests(unittest.TestCase):
         self.assertEqual(value['revision'], revision + 1)
         return value['result']
 
+    def test_my_photos_accepts_a_short_scope_answer_without_dropping_date_or_guessing_identity(self):
+        self.month_correction_fixture()
+        for version in ('2', '3'):
+            for query, answer, person in (
+                    ('Could I see my photos from September 2032?', 'The whole library', None),
+                    ('小贾，帮我找2032年9月我们的照片', 'Sample Adult', '302'),
+                    ('找2032年9月我的照片', '就看示例儿童', '301'),
+                    ("I'd like to see our photos from September 2032", '整个相册库', None)):
+                options = {'thread': self.new_thread(),
+                           'headers': {**self.headers, 'X-PhotoHouse-Search-Version': version}}
+                request = self.send(query, 0, **options)
+                self.assertEqual(request.status_code, 200)
+                prompt = request.json()['result']
+                self.assertEqual((prompt['kind'], prompt['items'], prompt['context']),
+                                 ('clarification', [], None))
+                self.assertNotIn('pending_intent', request.text)
+                self.assertNotIn('matched_names', request.text)
+                self.app.state.assistant_workspace_store = AssistantWorkspaceStore(
+                    self.store.path, clock=self.store.clock)
+                unknown = self.saved_search_result('All of them', 1, **options)
+                self.assertEqual((unknown['kind'], unknown['context']), ('clarification', None))
+                rid = str(uuid.uuid4())
+                resolved = self.saved_search_result(answer, 2, rid=rid, **options)
+                expected = {'media': ['image'], 'date': {'from': '2032-09-01', 'to': '2032-09-30'}}
+                if person:
+                    expected['people'] = {'ids': [person], 'match': 'any'}
+                self.assertEqual(resolved['filters'], expected)
+                self.assertEqual([i['id'] for i in resolved['items']], ['103'])
+                self.assertIsNone(resolved['effect'])
+                replay = self.send(answer, 2, rid=rid, **options).json()
+                self.assertTrue(replay['recovered'])
+                self.assertEqual(replay['result'], resolved)
+                follow = self.saved_search_result('只看视频', 3, **options)
+                self.assertEqual(follow['filters'], {**expected, 'media': ['video']})
+        self.assertEqual(self.planner.calls, [])
+
+    def test_personal_scope_answer_expires_and_never_replaces_the_other_conditions(self):
+        from app.access.search_pending import PENDING_TTL_SECONDS
+        self.month_correction_fixture()
+        original = 'Find my photos from September 2032 in Example region containing "Example day"'
+        initial = self.send(original)
+        summary = self.store.get_turn('one', 'family-a', self.thread, initial.json()['request_id'])['result_summary']
+        self.assertEqual(summary['pending_intent']['question'], 'library_scope')
+        for i, invalid in enumerate(('Sample Adult or Sample Child', 'Sample Adult in August', 'open item 1'), 1):
+            self.now[0] += 1
+            rejected = self.send(invalid, i)
+            self.assertEqual(rejected.json()['result']['kind'], 'clarification')
+            stored = self.store.get_turn('one', 'family-a', self.thread, rejected.json()['request_id'])
+            self.assertEqual(stored['result_summary']['pending_intent'], summary['pending_intent'])
+        self.now[0] = NOW + PENDING_TTL_SECONDS + 1
+        expired = self.send('Sample Child', 4)
+        self.assertIn('expired', expired.json()['result']['reply'])
+        self.assertIsNone(expired.json()['result']['context'])
+        self.send(original, 5)
+        result = self.send('示例儿童', 6).json()['result']
+        self.assertEqual(result['filters'], {'date': {'from': '2032-09-01', 'to': '2032-09-30'},
+            'people': {'match': 'any', 'ids': ['301']}, 'media': ['image'], 'locations': ['601'],
+            'text': 'Example day'})
+        self.assertEqual(self.planner.calls, [])
+
+    def test_scope_question_respects_new_search_negotiation_and_changed_sources(self):
+        self.month_correction_fixture()
+        original = 'Show me my photos from September 2032'
+        self.assertEqual(self.send(original).json()['result']['kind'], 'clarification')
+        changed = self.send('Sample Child', 1,
+                            headers={**self.headers, 'X-PhotoHouse-Search-Version': '2'})
+        self.assertEqual(changed.status_code, 409)
+        next_search = self.send('Find videos in 2032', 1).json()['result']
+        self.assertEqual(next_search['filters'], {
+            'date': {'from': '2032-01-01', 'to': '2032-12-31'}, 'media': ['video']})
+        other = self.new_thread()
+        self.send(original, thread=other)
+        self.mutate("UPDATE assets SET taken_at='2032-09-20' WHERE id=103")
+        response = self.send('Sample Child', 1, thread=other)
+        self.assertEqual(response.status_code, 409)
+        self.assertNotIn('items', response.json())
+        self.assertEqual(self.planner.calls, [])
+
+    def test_capture_question_then_that_day_survives_reopen_and_retains_other_filters(self):
+        self.month_correction_fixture()
+        for version in ('2', '3'):
+            options = {'thread': self.new_thread(),
+                       'headers': {**self.headers, 'X-PhotoHouse-Search-Version': version}}
+
+            def ask(words, n, **kw):
+                return self.saved_search_result(words, n, **options, **kw)
+
+            first = ask('找示例儿童2032年在示例地区的照片，包含“Example day”', 0)
+            # The quoted caption ranks the August result ahead of September.
+            self.assertEqual([item['id'] for item in first['items']], ['101', '103'])
+            answer = ask('When was the first photo taken?', 1)
+            self.assertEqual(answer, {**first, 'reply': answer['reply']})
+            self.assertIn('August 21, 2032', answer['reply'])
+            rid = str(uuid.uuid4())
+            second = ask('第二张呢？', 2, rid=rid)
+            self.assertEqual(second, {**first, 'reply': second['reply']})
+            self.assertIn('2032年9月2日', second['reply'])
+            self.assertNotIn('Example day', second['reply'])
+            replay = self.send('第二张呢？', 2, rid=rid, **options)
+            self.assertEqual(replay.json()['result'], second)
+            self.assertTrue(replay.json()['recovered'])
+            self.assertNotIn('result_focus', replay.text)
+            self.app.state.assistant_workspace_store = AssistantWorkspaceStore(
+                self.store.path, clock=self.store.clock)
+            self.assertEqual(ask('How many?', 3)['total'], 2)
+            narrowed = ask('Can we see both photos and videos from that day?', 4)
+            day = {'from': '2032-09-02', 'to': '2032-09-02'}
+            self.assertEqual(narrowed['filters'], {**first['filters'], 'date': day, 'media': ['image', 'video']})
+            self.assertEqual([item['id'] for item in narrowed['items']], ['103'])
+            self.assertEqual(ask('Go back to the previous search', 5)['context'], first['context'])
+            # Neither a history jump nor a repeated identical search revives the old position.
+            self.assertEqual(ask('那天还有视频吗？', 6)['kind'], 'clarification')
+            self.assertEqual(ask('open the second result', 7)['effect']['asset_id'], '103')
+            self.assertIn('September 2, 2032', ask('When was it taken?', 8)['reply'])
+            again = ask('只看那天', 9)
+            self.assertEqual(again['filters'], {**first['filters'], 'date': day})
+            self.assertEqual(ask('Undo that last filter', 10)['context'], first['context'])
+        self.assertEqual(self.planner.calls, [])
+
+    def test_match_explanation_grounds_the_next_date_question_until_the_referent_changes(self):
+        self.month_correction_fixture()
+        for version in ('2', '3'):
+            options = {'thread': self.new_thread(),
+                       'headers': {**self.headers, 'X-PhotoHouse-Search-Version': version}}
+
+            def ask(words, n):
+                return self.saved_search_result(words, n, **options)
+
+            query = '找示例儿童2032年在示例地区的照片，包含“Example day”'
+            scope = ask(query, 0)
+            self.assertEqual([item['id'] for item in scope['items']], ['101', '103'])
+            self.assertEqual(ask('Why result 2?', 1)['kind'], 'results')
+            self.app.state.assistant_workspace_store = AssistantWorkspaceStore(
+                self.store.path, clock=self.store.clock)
+            for n, (words, date) in enumerate((
+                ('那这张是哪天拍的？', '2032年9月2日'),
+                ('And when was that taken?', 'September 2, 2032'),
+                ('What’s the date on that one?', 'September 2, 2032'),
+            ), 2):
+                answer = ask(words, n)
+                self.assertEqual(answer['context'], scope['context'])
+                self.assertIn(date, answer['reply'])
+            self.assertEqual(ask('为什么是第一张照片？', 5)['kind'], 'results')
+            self.assertIn('2032年8月21日', ask('拍摄日期呢？', 6)['reply'])
+            self.assertEqual(ask('How many?', 7)['total'], 2)
+            self.assertEqual(ask('Any videos from then?', 8)['filters'], {
+                **scope['filters'], 'media': ['video'], 'date': {'from': '2032-08-21', 'to': '2032-08-21'}})
+            self.assertEqual(ask(query, 9)['context'], scope['context'])
+            self.assertEqual(ask('When was it taken?', 10)['kind'], 'clarification')
+            self.assertEqual(ask('Why the second photo?', 11)['kind'], 'results')
+            self.assertEqual(ask('Why the first video?', 12)['kind'], 'clarification')
+            self.assertEqual(ask('这是哪天拍的？', 13)['kind'], 'clarification')
+        self.assertEqual(self.planner.calls, [])
+
+    def test_capture_reference_expires_even_when_intervening_counts_keep_the_same_results(self):
+        self.month_correction_fixture()
+        for intervening in (19, 20):
+            options = {'thread': self.new_thread(), 'headers': self.headers}
+            first = self.saved_search_result('找示例儿童2032年在示例地区的照片，包含“Example day”', 0, **options)
+            self.assertEqual(first['total'], 2)
+            self.assertEqual(self.saved_search_result('Why result 2?', 1, **options)['kind'], 'results')
+            for n in range(intervening):
+                count = self.saved_search_result('How many?' if n % 2 else '一共多少张照片？', n + 2, **options)
+                self.assertEqual(count['context'], first['context'])
+            answer = self.saved_search_result('这张是哪天拍的？', intervening + 2, **options)
+            self.assertEqual(answer['context'], first['context'])
+            if intervening == 19:
+                self.assertIn('2032年9月2日', answer['reply'])
+            else:
+                self.assertEqual(answer['kind'], 'clarification')
+                self.assertNotIn('2032', answer['reply'])
+        self.assertEqual(self.planner.calls, [])
+
+    def test_result_date_uses_the_recorded_day_and_does_not_cross_replies_or_threads(self):
+        self.mutate("UPDATE assets SET taken_at='2032-09-02T23:59:18-08:00' WHERE id=101")
+        self.mutate("UPDATE assets SET taken_at='2032-09-02T10:12:01' WHERE id=102")
+        self.mutate("UPDATE assets SET taken_at='2032-09-28' WHERE id=103")
+        with self.connection() as db:
+            self.install(intent_fixture.reviewed(intent_fixture.AccessService(db, clock=lambda: NOW)))
+        self.app.state.assistant_workspace_store = self.store
+        self.app.state.assistant_workspace_healthy = True
+        for version in ('2', '3'):
+            headers = {**self.headers, 'X-PhotoHouse-Search-Version': version}
+            one, two = self.new_thread(), self.new_thread()
+
+            def ask(words, n, thread=one):
+                return self.saved_search_result(words, n, thread=thread, headers=headers)
+
+            original = '找2032年9月的照片'
+            first = ask(original, 0)
+            ask(original, 0, two)
+            self.assertIn('2032年9月2日', ask('第２项是什么时候拍的？', 1)['reply'])
+            self.assertEqual(ask('Any videos from that day?', 1, two)['kind'], 'clarification')
+            videos = ask('那天还有视频吗？', 2)
+            self.assertEqual([item['id'] for item in videos['items']], ['102'])
+            self.assertEqual(videos['filters'], {'media': ['video'],
+                             'date': {'from': '2032-09-02', 'to': '2032-09-02'}})
+            self.assertIn('September 2, 2032', ask('When was this video taken?', 3)['reply'])
+            ask(original, 4)
+            ask('When was item 2 taken?', 5)
+            self.assertEqual(ask(original, 6)['context'], first['context'])
+            self.assertEqual(ask('Any videos from that day?', 7)['kind'], 'clarification')
+            for n, query in enumerate(('When was it taken?', '第2段视频是什么时候拍的？',
+                                       'When was item 21 taken?'), 8):
+                refused = ask(query, n)
+                self.assertEqual((refused['kind'], refused['context'], refused['effect']),
+                                 ('clarification', first['context'], None))
+        self.assertEqual(self.planner.calls, [])
+
+    def test_embedded_day_answer_and_next_day_keep_the_active_people_and_text(self):
+        self.mutate("UPDATE assets SET taken_at='2032-09-03' WHERE id=101")
+        self.mutate("UPDATE captions SET text=text || ' Example day' WHERE id IN (1, 2)")
+        with self.connection() as db:
+            self.install(intent_fixture.reviewed(intent_fixture.AccessService(db, clock=lambda: NOW)))
+        self.app.state.assistant_workspace_store = self.store
+        self.app.state.assistant_workspace_healthy = True
+        for version in ('2', '3'):
+            for question, other, then, next_day in (
+                ('Can you tell me when the second photo was taken?', 'And the first?',
+                 'What about photos from then?', 'What about photos from the day after that?'),
+                ('你知道第二张照片是哪天拍的吗？', '那第一张呢？', '那时候的照片呢？', '那第二天的照片呢？'),
+            ):
+                options = {'thread': self.new_thread(),
+                           'headers': {**self.headers, 'X-PhotoHouse-Search-Version': version}}
+
+                def ask(words, index):
+                    return self.saved_search_result(words, index, **options)
+
+                original = '找示例儿童2032年9月在示例地区的照片，包含“Example day”'
+                first = ask(original, 0)
+                self.assertEqual([x['id'] for x in first['items']], ['101', '103'])
+                self.assertRegex(ask(question, 1)['reply'], 'September 2, 2032|2032年9月2日')
+                self.assertRegex(ask(other, 2)['reply'], 'September 3, 2032|2032年9月3日')
+                self.assertEqual(ask('How many?', 3)['total'], 2)
+                self.app.state.assistant_workspace_store = AssistantWorkspaceStore(
+                    self.store.path, clock=self.store.clock)
+                by_day = ask(then, 4)
+                self.assertEqual(by_day['filters'], {**first['filters'], 'date': {
+                    'from': '2032-09-03', 'to': '2032-09-03'}})
+                self.assertEqual([x['id'] for x in by_day['items']], ['101'])
+                ask(original, 5)
+                ask(question, 6)
+                self.assertEqual(ask(next_day, 7)['context'], by_day['context'])
+                ask(original, 8)
+                self.assertEqual(ask(then, 9)['context'], first['context'])
+                self.assertEqual(ask(next_day, 10)['kind'], 'clarification')
+        self.assertEqual(self.planner.calls, [])
+
+    def test_open_requires_the_requested_type_at_the_displayed_position(self):
+        self.month_correction_fixture()
+        for version in ('2', '3'):
+            options = {'thread': self.new_thread(),
+                       'headers': {**self.headers, 'X-PhotoHouse-Search-Version': version}}
+            first = self.saved_search_result('找示例儿童2032年的照片', 0, **options)
+            for n, words in enumerate(('打开第二个视频', 'Open the second video.',
+                                      '请打开第 2 段视频', 'Please open the second clip'), 1):
+                rejected = self.saved_search_result(words, n, **options)
+                self.assertEqual((rejected['kind'], rejected['context'], rejected['effect']),
+                                 ('clarification', first['context'], None))
+            opened = self.saved_search_result('打开第二张照片。', 5, **options)
+            self.assertEqual(opened['effect'], {'type': 'open_asset', 'asset_id': first['items'][1]['id']})
+        self.assertEqual(self.planner.calls, [])
+
+    def test_date_reference_cannot_use_a_stale_or_revoked_search(self):
+        first = self.send('find photos in 2032').json()['result']
+        self.assertEqual(first['total'], 2)
+        self.assertEqual(self.send('When was item 2 taken?', 1).json()['result']['kind'], 'results')
+        self.mutate("UPDATE assets SET taken_at='2032-08-20' WHERE id=101")
+        changed = self.send('Any videos from that day?', 2)
+        self.assertEqual(changed.status_code, 409, changed.text)
+        self.assertNotIn('items', changed.json())
+        self.mutate("UPDATE access_memberships SET status='revoked' WHERE account_id='one'")
+        denied = self.send('When was item 2 taken?', 2)
+        self.assertIn(denied.status_code, (401, 403))
+        self.assertNotIn('items', denied.json())
+
     def test_bilingual_conversation_grounds_both_then_undo_skips_count_and_survives_reopen(self):
         self.mutate("UPDATE assets SET taken_at='2032-09-01' WHERE id=102")
         self.month_correction_fixture()
@@ -115,6 +391,73 @@ class AssistantPendingIntentTests(unittest.TestCase):
             original = self.saved_search_result('能回到刚才的结果吗？', 4, **options)
             self.assertEqual([i['id'] for i in original['items']], ['103'])
             self.assertEqual(self.planner.calls, [])
+
+    def named_correction_fixture(self):
+        from app.access.discovery_provider import NamedPlace
+        self.month_correction_fixture()
+        self.mutate("UPDATE assets SET taken_at='2032-09-07' WHERE id=102")
+        with self.connection() as db:
+            index = intent_fixture.reviewed(
+                intent_fixture.AccessService(db, clock=lambda: NOW),
+                places=(*self.index.places, NamedPlace(
+                    'family-a', '602', 'Sample lake / 示例湖', ('Sample lake', '示例湖'))),
+                regions=(*self.index.regions, ('101', '602')))
+        self.install(index)
+        self.app.state.assistant_workspace_store = self.store
+        self.app.state.assistant_workspace_healthy = True
+
+    def test_replace_one_reviewed_name_and_undo_a_filter_after_reopening(self):
+        self.named_correction_fixture()
+        for version in ('2', '3'):
+            for person, place, keep, undo in (
+                ('不对，我说的是示例成人。', '不是示例地区，是示例湖。',
+                 '人和地点都不变，只看视频。', '把刚才那个筛选撤掉。'),
+                ('Actually, I meant Sample Adult.', 'Not Example region, but Sample lake.',
+                 'Same person and place, just videos.', 'Can you undo my last filter change?'),
+            ):
+                options = {'thread': self.new_thread(),
+                           'headers': {**self.headers, 'X-PhotoHouse-Search-Version': version}}
+
+                def ask(words, revision):
+                    return self.saved_search_result(words, revision, **options)
+
+                first = ask('找示例儿童2032年9月在示例地区的照片，包含“Example day”', 0)
+                adult = ask(person, 1)
+                self.assertEqual(adult['filters'], {**first['filters'], 'people': {
+                    'ids': ['302'], 'match': 'any'}})
+                self.assertEqual([card['id'] for card in adult['items']], ['103'])
+                self.assertEqual(ask('Not Sample Adult, but Sample Child.', 2)['context'], first['context'])
+                lake = ask(place, 3)
+                self.assertEqual(lake['filters'], {**first['filters'], 'locations': ['602']})
+                self.assertEqual((lake['kind'], lake['items']), ('results', []))
+                august = ask('What about August?', 4)
+                self.assertEqual([card['id'] for card in august['items']], ['101'])
+                videos = ask(keep, 5)
+                self.assertEqual(videos['filters'], {**august['filters'], 'media': ['video']})
+                self.assertEqual((videos['kind'], videos['items']), ('results', []))
+                self.app.state.assistant_workspace_store = AssistantWorkspaceStore(
+                    self.store.path, clock=self.store.clock)
+                self.assertEqual(ask('How many?', 6)['context'], videos['context'])
+                self.assertEqual(ask(undo, 7)['context'], august['context'])
+        self.assertEqual(self.planner.calls, [])
+
+    def test_name_corrections_require_matching_active_filters_and_whole_operands(self):
+        self.named_correction_fixture()
+        for version in ('2', '3'):
+            options = {'thread': self.new_thread(),
+                       'headers': {**self.headers, 'X-PhotoHouse-Search-Version': version}}
+            first = self.saved_search_result('找示例儿童2032年9月的照片', 0, **options)
+            for revision, words in enumerate((
+                '不是示例成人，是示例儿童。', 'Not Sample Child but Sample lake.',
+                'Actually, I meant Sample lake.', 'Same person and place, just videos.',
+                '我说的是示例成人和示例儿童。', 'I meant Sample Adult videos.',
+                'I meant Sample Adult in August.', 'Actually, I meant Sample Adult or someone else.',
+            ), 1):
+                with self.subTest(version=version, words=words):
+                    result = self.saved_search_result(words, revision, **options)
+                    self.assertEqual((result['kind'], result['effect']), ('clarification', None))
+                    self.assertEqual(result['context'], first['context'])
+        self.assertEqual(self.planner.calls, [])
 
     def test_spoken_correction_recovery_preserves_people_place_and_literal_text(self):
         self.month_correction_fixture()

@@ -316,6 +316,7 @@ class AssistantSearchReads(d.DiscoveryReads):
         def action(index, facts, context, member, check):
             from .kinship import KinshipUnavailable
             groups = {}; labels = []; ambiguous = False; related = set(); working_words = words
+            matched_names = []
             if self.kinship is not None:
                 targets, phrases, ambiguous = self.kinship.mentions(words)
                 labels.extend(phrases)
@@ -333,6 +334,10 @@ class AssistantSearchReads(d.DiscoveryReads):
                     names = name_hits(working_words, item['label'], item.get('aliases', ()), person=facet == 'people')
                     if names:
                         hits.append(item['id']); labels.append(max(names, key=len))
+                        # Keep the actual alias-to-ID association inside this
+                        # read. People IDs may be sorted or include kinship
+                        # matches, so zipping groups with labels is unsafe.
+                        matched_names.append((facet, item['id'], labels[-1]))
                 if facet == 'people': hits = sorted(set(hits) | related, key=int)
                 if len(hits) > 20:
                     ambiguous = True
@@ -347,6 +352,7 @@ class AssistantSearchReads(d.DiscoveryReads):
                         ambiguous = True
             return {'binding': context, 'enabled': [*index.enabled, *self._supplemental_search_fields()],
                     'groups': groups, 'labels': labels, 'ambiguous': ambiguous,
+                    'matched_names': matched_names,
                     **({'text_source_limited': True} if self._text_source_limited else {}),
                     **self._search_presentation(facts[2], {})}
         return self._run(token, library, binding, action, cancelled)

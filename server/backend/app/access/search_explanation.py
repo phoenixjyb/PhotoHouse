@@ -71,7 +71,9 @@ _LAST_MATCHES = frozenset((
 ))
 _UNDO_FILTER = frozenset((
     'undo the last filter', 'undo that last filter', 'undo my last filter',
-    'undo the last filter change', '撤销上一次筛选', '撤销上次筛选', '撤销刚才的筛选',
+    'undo the last filter change', 'undo my last filter change', 'undo that filter change',
+    '撤销上一次筛选', '撤销上次筛选', '撤销刚才的筛选', '撤销刚才的筛选条件',
+    '把刚才那个筛选撤掉', '把刚才的筛选撤掉', '把上一个筛选撤掉',
 ))
 _RECENT_RESULTS = frozenset((
     '给我看刚才找到的那些', '再看看刚才找到的那些', 'show me what you just found',
@@ -142,8 +144,8 @@ def search_history_action(words):
     """Only an explicit whole utterance can replace all current search filters."""
     query = _polite_query(words)
     query = re.sub(r'^(?:can|could|would) (?:we|you|i) (?:please )?', '', query)
-    query = re.sub(r'^(?:能不能|能|可以)(?=回到|返回|撤销|给我看)', '', query)
-    if query.startswith(('回到', '返回', '撤销', '给我看')):
+    query = re.sub(r'^(?:能不能|能|可以)(?=回到|返回|撤销|给我看|把)', '', query)
+    if query.startswith(('回到', '返回', '撤销', '给我看', '把')):
         query = query.removesuffix('吗').removesuffix('吧')
     if query in _PREVIOUS_SEARCH:
         return 'previous'

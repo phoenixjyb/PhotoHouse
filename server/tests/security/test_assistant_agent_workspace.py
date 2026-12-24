@@ -254,6 +254,22 @@ class AssistantAgentWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         for secret in ('prior_search', 'visible_ids', result['context']['fingerprint']):
             self.assertNotIn(secret, str((self.runtime.inputs, self.runtime.tools)))
 
+    async def test_agent_continues_a_capture_date_without_receiving_private_position_state(self):
+        first = (await self.post_turn('Find photos of Sample Child in September 2032')).json()['result']
+        self.assertGreaterEqual(len(first['items']), 2)
+        day = first['items'][1]['taken_at'][:10]
+        asked = await self.post_turn('第 2 项是什么时候拍的？', revision=1, agent=True)
+        self.assertEqual(asked.status_code, 200, asked.text)
+        self.assertEqual(asked.json()['result']['context'], first['context'])
+        response = await self.post_turn('Only that day please', revision=2, agent=True)
+        self.assertEqual(response.status_code, 200, response.text)
+        result = response.json()['result']
+        self.assertEqual(result['filters'], {**first['filters'], 'date': {'from': day, 'to': day}})
+        self.assertIsNone(result['effect'])
+        observed = str((self.runtime.inputs, self.runtime.tools))
+        for secret in ('result_focus', 'matched_names', 'visible_ids', first['context']['fingerprint']):
+            self.assertNotIn(secret, observed)
+
     async def test_agent_combines_the_pair_without_receiving_private_snapshots(self):
         photos = (await self.post_turn('Find photos of Sample Child in September 2032')).json()['result']
         videos = (await self.post_turn('那会儿有视频吗？', revision=1)).json()['result']

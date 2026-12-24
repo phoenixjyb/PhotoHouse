@@ -1,20 +1,20 @@
 /* Public product records only. No runtime polling or household data. */
 window.PHOTOHOUSE_ROADMAP = {
   "schema_version": 1,
-  "updated_at": "2026-12-13",
+  "updated_at": "2026-12-24",
   "snapshot_label": {
-    "en": "13 December 2026 · reviewed snapshot",
-    "zh": "2026 年 12 月 13 日 · 进展回顾"
+    "en": "24 December 2026 · Jude Search update",
+    "zh": "2026 年 12 月 24 日 · 小贾搜索进展"
   },
   "runtime_notice": {
     "severity": "info",
     "title": {
-      "en": "What’s live and what’s next",
-      "zh": "Windows 已上线的功能与下一步计划"
+      "en": "Jude Search updates awaiting Windows rollout",
+      "zh": "小贾搜索更新，待部署到 Windows"
     },
     "body": {
-      "en": "The December 12 Windows release keeps reader controls in reach and Jude’s replies in view. Faster previews, voice paging and draft recovery have passed local tests with generated data. They still need a Windows rollout and a family device check.",
-      "zh": "12 月 12 日的 Windows 版本让阅读控件更容易操作，也让小贾的新回复保持在视野内。预览提速、语音翻页和草稿恢复已用模拟数据在本地验证，仍待部署到 Windows 并在家庭设备上试用。"
+      "en": "PR #165 brought date corrections, counts across pages and filter undo to main. In local tests, Jude can also follow a photo to its capture date and find videos from that day. These updates still need a Windows rollout and a family microphone test.",
+      "zh": "PR #165 已将日期更正、跨页统计和撤销筛选合入主分支。本地测试中，小贾还能回答某张照片是哪天拍的，再查找那天的视频。这些更新仍待部署到 Windows，并用家庭设备的麦克风试用。"
     }
   },
   "areas": [
@@ -758,10 +758,18 @@ window.PHOTOHOUSE_ROADMAP = {
         "zh": "多轮对话细化搜索"
       },
       "summary": {
-        "en": "Refine a search across turns instead of repeatedly starting over.",
-        "zh": "跨轮次细化搜索，而不是每次从头开始。"
+        "en": "Ask about a specific photo, narrow the date or change one search condition at a time.",
+        "zh": "可以围绕某张照片继续提问、缩小日期范围，或只改一项查找条件。"
       },
       "implementation": [
+        {
+          "en": "In local tests, ask “Why result 2?”, then “When was it taken?” and “Any videos from that day?” Jude uses the recorded date and keeps the other filters. A new search clears the reference.",
+          "zh": "在本地测试中，先问「为什么是第 2 项？」，再问「这张是哪天拍的？」「那天还有视频吗？」小贾会按记录的拍摄日期查找，并保留其他条件。重新搜索后，要再次指定照片。"
+        },
+        {
+          "en": "If Jude asks what “my photos” means, answer with a registered name or “the whole library”. You can also correct one selected person or place without repeating the date.",
+          "zh": "如果小贾追问「我的照片」指什么，可以回答已登记的姓名或「整个相册库」。更正已选的人物或地点时，不用重复日期。"
+        },
         {
           "en": "Generated English, Chinese and mixed-language turns retain reviewed people while changing the month or media. The Web assistant can prepare Any date or Any person for review and Send.",
           "zh": "合成的中英文及混合语言流程可更改月份或媒体类型，同时保留已核对的人物条件。网页助手可填入「不限日期」或「不限人物」，供用户确认后发送。"
@@ -798,12 +806,12 @@ window.PHOTOHOUSE_ROADMAP = {
         }
       ],
       "next_step": {
-        "en": "Try multi-filter follow-ups and exact dates on household devices. Confirm the displayed conditions as well as the results.",
-        "zh": "在家庭设备上试用含多个条件的追问和指定日期，并同时核对显示的条件与搜索结果。"
+        "en": "On a family device, switch languages mid-conversation and ask for videos from a photo’s date. Check the filters, reply and thumbnail together.",
+        "zh": "在家庭设备上试着中途切换语言，查找与某张照片同一天拍摄的视频。同时核对筛选条件、回复和缩略图。"
       },
       "delivery_note": {
-        "en": "Windows includes the earlier bilingual refinements from PR #159. Adjacent months, year comparisons and direct later-page filters have local coverage.",
-        "zh": "Windows 已包含 PR #159 的中英文追问改进。相邻月份、跨年对比和后续页直接筛选已在本地测试。"
+        "en": "PR #165 is merged. Follow-ups about a specific picture and corrections to names or places have passed local tests. Windows and microphone checks are pending.",
+        "zh": "PR #165 已合并。围绕具体画面的追问和人物、地点更正已通过本地测试，仍待在 Windows 和真实麦克风上验证。"
       },
       "acceptance_note": {
         "en": "Test with real user phrasing without hardcoding a demonstration.",
@@ -880,6 +888,24 @@ window.PHOTOHOUSE_ROADMAP = {
             "zh": "本地双语搜索 · 日期、计数、月份切换与翻页后筛选"
           },
           "at": "2026-12-13",
+          "state": "verified"
+        },
+        {
+          "kind": "source",
+          "label": {
+            "en": "PR #165 · bilingual search corrections, totals and undo",
+            "zh": "PR #165 · 双语搜索更正、统计与撤销"
+          },
+          "at": "2026-12-24",
+          "state": "verified"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Generated searches and simulated voice · item dates, same-day videos and visible previews",
+            "zh": "模拟搜索和语音对话 · 查询拍摄日期、查找当天视频与显示预览"
+          },
+          "at": "2026-12-24",
           "state": "verified"
         }
       ]

@@ -425,7 +425,8 @@ def _ordinal(words):
     if command:
         raw = command[1]
         return int(raw) if raw.isdecimal() else _PAGE_NUMBERS.get(raw)
-    command = re.fullmatch(r'open the ([1-9][0-9]?(?:st|nd|rd|th)|[a-z]+) (?:item|result)', value)
+    command = re.fullmatch(r'(?:please )?(?:open|show) (?:the )?([1-9][0-9]?(?:st|nd|rd|th)|[a-z]+) '
+                           r'(?:item|result|picture|photo|video|clip)', value)
     if command:
         raw = command[1]
         if raw[0].isdigit():
@@ -433,11 +434,12 @@ def _ordinal(words):
             suffix = 'th' if 11 <= number <= 13 else {1: 'st', 2: 'nd', 3: 'rd'}.get(number % 10, 'th')
             return number if raw.endswith(suffix) else None
         return _PAGE_ORDINALS.get(raw)
-    command = re.fullmatch(r'(?:请)?打开 *第 *([1-9][0-9]?|[一二三四五六七八九十]+) *(?:项|张|个结果|条结果)', value)
+    command = re.fullmatch(r'(?:请)?(?:打开|查看|看) *第 *([1-9][0-9]?|[一二三四五六七八九十]+) *'
+                           r'(?:项|张(?:照片|图片|相片)?|段(?:视频)?|个视频|个结果|条结果)', value)
     if command:
         raw = command[1]
         return int(raw) if raw.isdecimal() else _PAGE_ZH.get(raw)
-    compact = re.sub(r'\s+', '', words.strip().casefold())
+    compact = re.sub(r'\s+', '', value)
     english = re.fullmatch(r'(?:open|show)(?:the)?(first|second|third|fourth|fifth|[1-9]|10)(?:result|photo|video)?', compact)
     if english:
         raw = english.group(1)
@@ -447,6 +449,16 @@ def _ordinal(words):
         return None
     raw = match.group(1)
     return ORDINALS.get(raw, int(raw) if raw.isdecimal() else None)
+
+
+def _requested_media(words):
+    """Used only after a complete position/ID command has been recognized."""
+    compact = re.sub(r'\s+', '', words.casefold())
+    if re.search('视频|段|video|clip', compact):
+        return 'video'
+    if re.search('照片|图片|相片|张|photo|picture', compact):
+        return 'image'
+    return None
 
 
 def _asset_number(words):
@@ -722,21 +734,43 @@ def _compared_media(engine, token, library, words, current, prior):
     return {**after, 'media': ['image', 'video']}
 
 
+def _capture_reply(question, current, existing, focus, lang):
+    from .result_explanation import capture_target
+    items = existing['items'] if existing else []
+    position = capture_target(question, items, focus and focus['ordinal'])
+    day = d.taken_day(items[position - 1].get('taken_at')) if position else None
+    if not position:
+        reply = ('请指定当前结果中显示的编号和对应的类型，比如“第 2 项是什么时候拍的？”'
+                 if lang == 'zh' else
+                 'Use a matching number and type from the current results, like “When was item 2 taken?”')
+    elif not day:
+        reply = (f'第 {position} 项没有记录拍摄日期。' if lang == 'zh' else
+                 f'Item {position} has no recorded capture date.')
+    else:
+        year, month, number = map(int, day.split('-'))
+        reply = (f'第 {position} 项的拍摄日期是 {year}年{month}月{number}日。' if lang == 'zh' else
+                 f'Item {position} was taken on {_MONTH_NAMES[month - 1]} {number}, {year}.')
+    return {'version': 1, 'kind': 'results' if day else 'clarification', 'reply': reply,
+            'context': current, 'filters': current['filters'] if current else None, 'items': items,
+            'total': existing['total'] if existing else 0,
+            'has_more': existing['has_more'] if existing else False, 'effect': None}
+
+
 def _turn(engine, token, library, words, previous, clock, *, language=None, continuation=None,
-          planner_outcome=None, reply_length='standard', prior_search=None):
+          planner_outcome=None, reply_length='standard', prior_search=None, result_focus=None):
     from .assistant_search import SearchRuntime
     if isinstance(engine, SearchRuntime):
         with engine.turn_scope(reuse_from=engine):
             return _turn_scoped(engine, token, library, words, previous, clock, language=language,
                                 continuation=continuation, planner_outcome=planner_outcome,
-                                reply_length=reply_length, prior_search=prior_search)
+                                reply_length=reply_length, prior_search=prior_search, result_focus=result_focus)
     return _turn_scoped(engine, token, library, words, previous, clock, language=language,
                         continuation=continuation, planner_outcome=planner_outcome,
                         reply_length=reply_length)
 
 
 def _turn_scoped(engine, token, library, words, previous, clock, *, language=None, continuation=None,
-                 planner_outcome=None, reply_length='standard', prior_search=None):
+                 planner_outcome=None, reply_length='standard', prior_search=None, result_focus=None):
     from .assistant_search import SearchRuntime
     v2 = isinstance(engine, SearchRuntime)
     if previous is not None:
@@ -789,7 +823,7 @@ def _turn_scoped(engine, token, library, words, previous, clock, *, language=Non
     else:
         result = _turn_impl(engine, token, library, words, previous, clock, language=language,
                             source=source, continuation=continuation,
-                            planner_outcome=planner_outcome, reply_length=reply_length)
+                            planner_outcome=planner_outcome, reply_length=reply_length, result_focus=result_focus)
     if v2:
         result['version'] = engine.search_version
         interpretation = source.get('interpretation')
@@ -805,7 +839,7 @@ def _turn_scoped(engine, token, library, words, previous, clock, *, language=Non
 
 
 def _turn_impl(engine, token, library, words, previous, clock, *, language=None, source=None,
-               continuation=None, planner_outcome=None, reply_length='standard'):
+               continuation=None, planner_outcome=None, reply_length='standard', result_focus=None):
     from .assistant_search import SearchRuntime
     search_v2 = isinstance(engine, SearchRuntime)
     search_v3 = search_v2 and engine.search_version == 3
@@ -876,6 +910,11 @@ def _turn_impl(engine, token, library, words, previous, clock, *, language=None,
             return {'version': 1, 'kind': 'results', 'reply': reply,
                     'context': previous, 'filters': previous['filters'], 'items': existing['items'],
                     'total': existing['total'], 'has_more': existing['has_more'], 'effect': None}
+    if search_v2 and continuation is None:
+        from .result_explanation import parse_capture_question
+        question = parse_capture_question(words)
+        if question and (not question['followup'] or result_focus and result_focus['date_question']):
+            return _capture_reply(question, previous, existing, result_focus, lang)
     from .result_explanation import parse_why_result_query, explain_result
     why_result = parse_why_result_query(words)
     if why_result is not None:
@@ -917,16 +956,16 @@ def _turn_impl(engine, token, library, words, previous, clock, *, language=None,
                             {'facet': 'people', 'page': 1, 'page_size': 1})
         found = _normalize_cards(engine.call('assistant_asset', token, library, lambda: False,
             {'asset_id': asset_id, 'binding': first['binding']}))
-        if found['items']:
-            source.clear()
-            source.update(found)
-        if not found['items']:
+        requested = _requested_media(words)
+        if not found['items'] or (requested and requested != found['items'][0]['kind']):
             return {'version': 1, 'kind': 'clarification',
                     'reply': ('当前相册库中没有可访问的这个编号。请确认编号和相册库。' if lang == 'zh' else
                               'This number is not available in the current library. Check the number and library.'),
                     'context': previous, 'filters': previous['filters'] if previous else None,
                     'items': existing['items'] if existing else [], 'total': existing['total'] if existing else 0,
                     'has_more': existing['has_more'] if existing else False, 'effect': None}
+        source.clear()
+        source.update(found)
         context = {'library_id': library, 'binding': found['binding'], 'fingerprint': found['fingerprint'],
                    'filters': {}, 'visible_ids': [asset_id], 'total': 1}
         reply = ((f'打开编号 {asset_id}。' if opens else f'找到编号 {asset_id}。') if lang == 'zh' else
@@ -936,13 +975,20 @@ def _turn_impl(engine, token, library, words, previous, clock, *, language=None,
                 'effect': {'type': 'open_asset', 'asset_id': asset_id} if opens else None}
     ordinal = _ordinal(words)
     if ordinal is not None:
-        if existing is None or ordinal > len(existing['items']):
-            reply = '请先查找，再从当前结果中选择。' if lang == 'zh' else 'Search first, then choose a visible result.'
+        card = existing['items'][ordinal - 1] if existing and 1 <= ordinal <= len(existing['items']) else None
+        requested = _requested_media(words)
+        if not card or (requested and requested != card['kind']):
+            if card:
+                reply = (f'第 {ordinal} 项和你说的类型不符。请按当前列表的编号选择，或先筛选照片或视频。'
+                         if lang == 'zh' else
+                         f'Item {ordinal} is a different media type. Choose its number in the list, or filter by photos or videos first.')
+            else:
+                reply = '请先查找，再从当前结果中选择。' if lang == 'zh' else 'Search first, then choose a visible result.'
             return {'version': 1, 'kind': 'clarification', 'reply': reply,
                     'context': previous, 'filters': previous['filters'] if previous else None,
                     'items': existing['items'] if existing else [], 'total': existing['total'] if existing else 0,
                     'has_more': existing['has_more'] if existing else False, 'effect': None}
-        asset_id = existing['items'][ordinal - 1]['id']
+        asset_id = card['id']
         reply = f'打开第{ordinal}项。' if lang == 'zh' else f'Opening result {ordinal}.'
         return {'version': 1, 'kind': 'open', 'reply': reply, 'context': previous,
                 'filters': previous['filters'], 'items': existing['items'],
@@ -1028,11 +1074,21 @@ def _turn_impl(engine, token, library, words, previous, clock, *, language=None,
     if continuation is not None and binding != continuation['binding']:
         raise AssistantChanged()
     if search_v2:
-        from .search_refinement import plan_query
+        from .search_refinement import asks_about_that_day, plan_query
+        active = previous['filters'] if previous else None
+        if result_focus and existing and asks_about_that_day(words, date_question=result_focus['date_question']):
+            # The workspace supplied only a position. Resolve it against the
+            # rechecked page. Never persist a date or edit the prior snapshot.
+            position = result_focus['ordinal']
+            if first['binding'] != previous['binding'] or not 1 <= position <= len(existing['items']):
+                raise AssistantChanged()
+            day = d.taken_day(existing['items'][position - 1].get('taken_at'))
+            if day:
+                active = {**active, 'date': {'from': day, 'to': day}}
         if search_v3:
             from .search_intent import plan_query as plan_intent
             plan = plan_intent(words, now=now, entities=first,
-                               previous_filters=previous['filters'] if previous else None,
+                               previous_filters=active,
                                planner=engine.intent_planner,
                                redacted_span=continuation.get('redacted_span')
                                if continuation is not None else None)
@@ -1056,7 +1112,7 @@ def _turn_impl(engine, token, library, words, previous, clock, *, language=None,
             plan = (people_answer if people_answer is not None else
                     location_answer if location_answer is not None else
                     plan_query(words, now=now, entities=first,
-                               previous_filters=previous['filters'] if previous else None, refine=refine))
+                               previous_filters=active, refine=refine))
             if planner_outcome is not None:
                 planner_outcome.update(status=plan.status, reason=plan.reason,
                                        binding=binding)
@@ -1072,6 +1128,9 @@ def _turn_impl(engine, token, library, words, previous, clock, *, language=None,
                 from .search_policy import exclusion_reply
                 reply = exclusion_reply(lang)
             elif plan.reason == 'personal_media_scope' and 'people' in enabled:
+                if planner_outcome is not None and previous is None and continuation is None:
+                    from .search_pending import scope_filters
+                    planner_outcome['can_answer_scope'] = scope_filters(words, first, now) is not None
                 reply = ('想查整个相册库，还是找某个人出镜的画面？请再说一遍查找条件。'
                          '找人时请加上已登记的姓名，查全库时可以直接说日期和类型。'
                          if lang == 'zh' else

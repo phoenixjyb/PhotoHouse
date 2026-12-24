@@ -77,6 +77,83 @@ def parse_why_result_query(words):
     return None
 
 
+_EN_DATE_POSITIONS = {**_EN_ORDINALS, **dict(zip(
+    'sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth '
+    'sixteenth seventeenth eighteenth nineteenth twentieth'.split(), range(6, 21)))}
+_ZH_DATE_POSITIONS = {**_ZH_ORDINALS, **{'十' + n: 10 + i for n, i in _ZH_ORDINALS.items()
+                                        if i < 10}, '二十': 20}
+_EN_DATE_ITEM = (
+    rf'(?:(?:the )?(?P<position>{"|".join(_EN_DATE_POSITIONS)}|[1-9][0-9]?(?:st|nd|rd|th))'
+    r'(?: (?P<media>one|photo|picture|video|clip|item|result))?|'
+    r'(?P<kind>result|item|photo|picture|video|clip) (?:number |#)?(?P<index>[1-9][0-9]?)|'
+    r'(?:this|that) (?P<which>one|photo|picture|video|clip|item|result)|it|this|that)')
+_ZH_DATE_ITEM = (
+    r'(?:第\s*(?P<position>[1-9][0-9]?|[一二三四五六七八九十]{1,3})\s*|[这那])'
+    r'(?P<media>张(?:照片|图片|相片)?|段(?:视频)?|个视频|项(?:结果)?|个(?:结果)?|条结果)')
+_EN_DATE = re.compile(
+    rf'(?:(?P<follow>what about|how about|and)|'
+    rf'(?:and )?(?:(?:when|what (?:date|day)) (?:(?P<passive>was)|did (?:we|i|you) take)|'
+    rf"what(?: is|[’']s) the (?:capture )?date (?:on|of|for))) {_EN_DATE_ITEM}"
+    r'(?(passive) (?:taken|recorded|shot|filmed|made|captured))')
+_ZH_DATE = re.compile(
+    rf'(?:那(?=[第这]))?{_ZH_DATE_ITEM}(?:(?:是)?(?:什么时候|哪一?天|几号)拍(?:摄)?的?'
+    r'|(?:是)?(?:哪一?天|几号)的|拍摄于(?:哪一?天|几号|什么时候)|(?P<follow>呢))吗?')
+_ZH_DATE_PRONOUN = re.compile(r'(?:(?:那)?这(?:是)?(?:哪一?天|什么时候|几号)拍(?:摄)?的|拍摄日期呢)')
+
+
+def parse_capture_question(words):
+    """Read a displayed position, never an asset ID or a guessed face."""
+    text = _query_text(words)
+    if not text:
+        return None
+    text = re.sub(r'^(?:(?:hey )?jude|小贾)[,， ]+', '', text)
+    text = re.sub(r'^(?:请问|请|麻烦问一下|你知道|please |(?:can|could) you tell me |do you know )\s*', '', text)
+    # Embedded questions keep the verb after the subject. Still validate the
+    # entire subject against the same closed item grammar below.
+    text = re.sub(r'^(when|what date|what day) (.+) was (\w+)$', r'\1 was \2 \3', text)
+    if _ZH_DATE_PRONOUN.fullmatch(text):
+        return {'ordinal': None, 'kind': None, 'followup': False}
+    match = _EN_DATE.fullmatch(text)
+    if match:
+        if match['follow'] and not (match['index'] or match['position']):
+            return None
+        raw, noun = match['index'] or match['position'], match['media'] or match['kind'] or match['which']
+        if raw and raw[0].isdigit() and not raw.isdecimal():
+            n = int(raw[:-2])
+            suffix = 'th' if 11 <= n <= 13 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')
+            if raw[-2:] != suffix:
+                return None
+            raw = raw[:-2]
+        position = _EN_DATE_POSITIONS.get(raw)
+        kind = {'photo': 'image', 'picture': 'image', 'clip': 'video', 'video': 'video'}.get(noun)
+    else:
+        match = _ZH_DATE.fullmatch(text)
+        if not match:
+            return None
+        raw, noun = match['position'], match['media']
+        position = _ZH_DATE_POSITIONS.get(raw)
+        kind = 'image' if noun.startswith('张') else 'video' if '视频' in noun or noun == '段' else None
+    if raw:
+        if raw.isdecimal():
+            position = int(raw)
+        if position is None:
+            return None
+    return {'ordinal': position, 'kind': kind, 'followup': bool(match['follow'])}
+
+
+def capture_target(question, items, focus=None):
+    """Resolve only an explicit result, the last referenced item or a singleton."""
+    selected = question['ordinal']
+    if selected is None:
+        selected = focus or (1 if len(items) == 1 else None)
+    if not selected or selected > len(items):
+        return None
+    card = items[selected - 1]
+    if question['kind'] and question['kind'] != card.get('kind'):
+        return None
+    return selected
+
+
 def _date_reason_matches(reason, item, filters):
     if type(reason) is not dict or reason.get('source') != 'capture_date':
         return False
