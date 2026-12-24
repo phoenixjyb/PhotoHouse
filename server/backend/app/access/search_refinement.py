@@ -9,7 +9,8 @@ import re
 from . import discovery as d
 from .assistant_query_plan import (QueryPlan, plan_query as _plan_query,
                                    query_mode as _query_mode, _SEARCH_OPEN, _MEDIA, _MEDIA_ONLY_EN)
-from .assistant_query_plan import (_CONTENT_INTRO, _DISTANCE_ZH, _MONTH_PATTERN, _QUOTE,
+from .assistant_query_plan import (_CONTENT_INTRO, _DISTANCE_ZH, _MONTH_PATTERN, _QUOTE, _ZH_MONTH_VALUE,
+                                   _MEDIA_ASK_EN, _MEDIA_ASK_ZH, _MEDIA_ZH, _MONTH_MEDIA_QUESTION,
                                    _consumed_label, _date_range, _distance_count, _distance_en,
                                    _mask_about_opener, _month_bounds, _remove_occurrences, _shift_month)
 
@@ -63,11 +64,9 @@ _DATE_YEAR_REFERENCE = re.compile(
     r'\s*的?\s*(?P<zh>同月|同一个月|同一月份|同期|同一天|同一日期范围)'
     r'|同一月份的\s*(?P<trailing_year>(?:19|20)[0-9]{2})\s*年)(?:呢)?)'
     r'[\s,，。.!！?？]*$', re.I)
-_MEDIA_ZH = r'(?:照片|图片|相片|视频|影片)'
-_MEDIA_ASK_EN = r'(?:(?:do\s+(?:we|you)\s+have|are\s+there)\s+(?:any\s+)?|any\s+)'
-_MEDIA_ASK_ZH = r'(?:还|也)?有(?:没有)?'
 _POLITE_EN = r'(?:(?:please|(?:can|could|would)\s+(?:you|we)(?:\s+please)?)\s+)?'
 _PLEASE_END = r'(?:(?:\s*,\s*|\s+)please)?'
+_SEE_EN = rf'(?:{_POLITE_EN}show\s+(?:me|us)|(?:can|could|may)\s+(?:i|we)\s+see)'
 
 # Move by a stated distance from a selected period. "Two months ago" and
 # "两个月前" have a different anchor and must never borrow the search date.
@@ -142,49 +141,68 @@ _SWITCH_MEDIA = re.compile(
     rf'(?:{_SWITCH_OPEN_EN}(?:then|(?:go\s+)?back\s+to|(?:switch|change)(?:\s+back)?\s+to)\s+'
     rf'{_MEDIA_TARGET_EN}{_PLEASE_END}'
     r'|(?:小贾[\s,，。!！]+)?(?:那(?:么|就)?\s*(?:[,，]\s*)?)?'
+    r'(?:(?:保留|留着)(?:之前|原来)的条件\s*[,，]?\s*)?'
     r'(?:(?:(?:请|麻烦|能不能|可以)你?|我想|能)\s*)?(?:(?:帮我|给我)\s*)?'
-    r'(?:现在只看|现在只要|仅看|仅|还是看|再?(?:换回|切回|改回|换成|改成|切换到|切换成))'
-    rf'\s*(?P<zh>{_MEDIA_ZH})(?:呢|吧|吗|好吗)?)'
+    r'(?:(?:现在)?只[看要]|仅看?|还是看|再?(?:换回|切回|改回|换成|改成|切换到|切换成))'
+    rf'\s*(?P<zh>{_MEDIA_ZH}|{_MEDIA_ONLY_EN})(?:呢|吧|吗|好吗|就(?:行|好)[了啦]?)?)'
     r'[\s,，。.!！?？]*', re.I)
 _MEDIA_INSTEAD = re.compile(
     rf'(?:{_POLITE_EN}(?:(?:just\s+)?show\s+(?:me|us)\s+)?|(?:can|could|may)\s+(?:i|we)\s+see\s+)'
     rf'{_MEDIA_TARGET_EN}\s+instead{_PLEASE_END}'
     r'[\s,，。.!！?？]*', re.I)
 _SHOW_ONLY_MEDIA = re.compile(
-    rf'{_POLITE_EN}(?:(?:just|only)\s+show\s+(?:me|us)|show\s+(?:me|us)\s+(?:just|only))'
+    rf'(?:{_POLITE_EN}(?:just|only)\s+show\s+(?:me|us)|'
+    rf'(?:{_SEE_EN}\s+|of\s+(?:those|these)\s*,?\s+)(?:just|only))'
     rf'\s+(?:the\s+)?(?P<en>{_MEDIA_ONLY_EN}){_PLEASE_END}'
     r'[\s,，。.!！?？]*', re.I)
-_SAME_MONTH_MEDIA = re.compile(
-    rf'(?:(?:{_MEDIA_ASK_EN}|(?:(?:what|how)\s+about\s+)?(?:(?:only|just)\s+)?(?:the\s+)?)'
-    r'(?P<en>photos?|videos?|pictures?|images?)\s+(?:from|in)\s+(?:that|the\s+same)\s+month'
-    rf'|(?:(?:只看|只要)\s*(?:那个月|同月)|(?:那个月|同月)\s*(?:只看|只要|{_MEDIA_ASK_ZH})?)\s*的?\s*'
-    r'(?P<zh>照片|图片|相片|视频|影片)(?:呢|吗)?)'
-    r'[\s,，。.!！?？]*', re.I)
-_SAME_DAY_MEDIA = re.compile(
-    rf'(?:(?:{_MEDIA_ASK_EN}|(?:(?:what|how)\s+about\s+)?(?:(?:only|just)\s+)?(?:the\s+)?)'
-    r'(?P<en>photos?|videos?|pictures?|images?)\s+(?:(?:from|on)\s+)?(?:that|the\s+same)\s+day'
-    rf'|(?:(?:只看|只要)\s*(?:那一天|那天|当天|同一天)|(?:那一天|那天|当天|同一天)\s*(?:只看|只要|{_MEDIA_ASK_ZH})?)\s*的?\s*'
-    r'(?P<zh>照片|图片|相片|视频|影片)(?:呢|吗)?)'
-    r'[\s,，。.!！?？]*', re.I)
-_MEDIA_REFINEMENTS = (_KEEP_DATE_MEDIA, _SAME_MONTH_MEDIA, _SAME_DAY_MEDIA,
-                      _SWITCH_MEDIA, _MEDIA_INSTEAD, _SHOW_ONLY_MEDIA)
+
+
+def _period_media(english, chinese):
+    """Keep the complete time reference visible to the day/month checks."""
+    return re.compile(
+        rf'(?:(?:{_MEDIA_ASK_EN}|(?:(?:what|how)\s+about\s+|{_SEE_EN}\s+)?'
+        rf'(?:(?:only|just)\s+)?(?:the\s+)?)(?P<en>{_MEDIA_ONLY_EN})\s+{english}{_PLEASE_END}'
+        rf'|(?:(?:只看|只要|{_MEDIA_ASK_ZH}|(?:能|给我|我想)?看看)\s*{chinese}'
+        rf'|{chinese}\s*(?:只看|只要|{_MEDIA_ASK_ZH}拍?)?)\s*的?\s*(?P<zh>{_MEDIA_ZH})(?:呢|吗|吧)?)'
+        r'[\s,，。.!！?？]*', re.I)
+
+
+_THEN_MEDIA = _period_media(r'from\s+(?:back\s+)?then', r'(?:当时|那时候|那会儿)')
+_SAME_MONTH_MEDIA = _period_media(r'(?:from|in)\s+(?:that|the\s+same)\s+month', r'(?:那个月|同月)')
+_SAME_DAY_MEDIA = _period_media(r'(?:(?:from|on)\s+)?(?:that|the\s+same)\s+day', r'(?:那一天|那天|当天|同一天)')
+_DATED_MEDIA = (_KEEP_DATE_MEDIA, _THEN_MEDIA, _SAME_MONTH_MEDIA, _SAME_DAY_MEDIA)
+_MEDIA_REFINEMENTS = (*_DATED_MEDIA, _SWITCH_MEDIA, _MEDIA_INSTEAD, _SHOW_ONLY_MEDIA)
 _MONTH_REPLACEMENT = re.compile(
-    rf'(?:(?P<en>{_MONTH_PATTERN})\s+instead(?:(?:\s*,\s*|\s+)please)?'
-    r'|把月份(?:改成|换成)\s*(?P<zh>(?:[0-9]{1,2}|[一二三四五六七八九十]{1,2})月份?))'
+    rf'(?:(?:{_POLITE_EN}try\s+|sorry,?\s+)?(?P<en>{_MONTH_PATTERN})\s+instead{_PLEASE_END}'
+    rf'|(?:能不能|可以|请|麻烦你?)?(?:把月份)?(?:改成|换成|换到|改到)\s*'
+    rf'(?P<zh>(?:{_ZH_MONTH_VALUE})\s*月份?)(?P<particle>吧|呢|吗)?)'
     r'[\s,，。.!！?？]*', re.I)
+_BOTH_EN = r'(?:photos\s+and\s+videos|videos\s+and\s+photos)'
+_BOTH_ZH = r'(?:照片和?视频|视频和?照片)'
 _MEDIA_EXPANSION = re.compile(
-    r'(?:(?:both\s+)?(?:photos\s+and\s+videos|videos\s+and\s+photos)'
-    r'|(?:照片和视频|视频和照片)都要'
-    r'|(?:include\s+)?(?P<en>photos|videos)\s+too'
-    r'|(?P<zh>照片|视频)也要)[。.!！?？]*$', re.I)
+    rf'(?:(?:(?:(?:{_SEE_EN}\s+)?both\s+)?{_BOTH_EN}|{_SEE_EN}\s+{_BOTH_EN}\s+together'
+    rf'|(?:{_SWITCH_OPEN_EN}include\s+)?(?:the\s+)?(?:photos|videos)\s+(?:too|as\s+well)'
+    rf'|{_POLITE_EN}also\s+include\s+(?:the\s+)?(?:photos|videos)){_PLEASE_END}'
+    rf'|{_BOTH_ZH}都(?:要|看看?|算上)吧?|两种都(?:要|看看?)\s*,?\s*{_BOTH_ZH}'
+    rf'|(?:也要{_MEDIA_ZH}|(?:也?把)?{_MEDIA_ZH}(?:也(?:要|算上|算进去|加上|加进来)|加进来))吧?)'
+    r'[\s。.!！?？]*', re.I)
 _NAMED_PARENT_COMPANION = re.compile(
     r'(?P<anchor>.+?)\s*(?P<join>(?:(?a:\b)(?:with|and)(?a:\b)|和|跟|与))\s*'
     r'(?P<pronoun>(?:(?a:\b)(?:her|his)(?a:\b)|她|他))\s*(?:的\s*)?'
     r'(?P<parent>(?:(?a:\b)(?:mom|mother|dad|father)(?a:\b)|妈妈|爸爸))', re.I)
 
 _CORRECTION_INTRO = re.compile(
-    r'^(?:(?:no(?:\s*[,，:：]\s*|\s+))?i\s+meant(?a:\b)|'
-    r'actually(?a:\b)\s*[,，:：]?(?:\s*我说的是)?|我说的是|不对\s*[,，:：]?\s*(?:我说的)?是)\s*', re.I)
+    r'^(?:(?:(?:no|sorry|actually)(?:\s*[,，:：]\s*|\s+))?i\s+meant(?a:\b)|'
+    rf'{_POLITE_EN}(?:change|switch)\s+it\s+to(?a:\b)|'
+    r'actually(?a:\b)\s*[,，:：]?(?:\s*我说的是)?|make\s+that(?a:\b)|'
+    r'(?:(?:不对|不好意思)\s*[,，:：]?\s*)?(?:我说的是|我是说)|'
+    r'(?:不对|我(?:刚才)?说错了)\s*[,，:：]?\s*是)\s*', re.I)
+# In "August, not September", September must match the active month.
+# Restrict both operands to calendar or media values, never scene text.
+_REPLACEMENT_VALUE = rf'(?:{_MONTH_PATTERN}|{_MEDIA_ONLY_EN}|(?:{_ZH_MONTH_VALUE})\s*月份?|{_MEDIA_ZH})'
+_REVERSED_CORRECTION = re.compile(
+    rf'(?:no\s*,?\s+)?(?P<new>{_REPLACEMENT_VALUE})(?:\s*,\s*|\s+|(?=不是))(?:not\s+|不是\s*)'
+    rf'(?P<old>{_REPLACEMENT_VALUE})[\s,，。.!！?？]*', re.I)
 _CORRECTION_PAIRS = (
     re.compile(r'^not(?a:\b)\s*(?P<old>.*?)\s*[,，]?\s*(?a:\b)but(?a:\b)\s*(?P<new>.*)$', re.I),
     re.compile(r'^不是\s*(?P<old>.*?)\s*(?:[,，]\s*(?:而)?是|而是|是)\s*(?P<new>.*)$'),
@@ -196,16 +214,22 @@ def standalone_refinement(words):
     surface = d.fold(words.strip())
     return any(pattern.fullmatch(surface) for pattern in
                (_ADJACENT_MONTH, _MONTH_REPLACEMENT, _DATE_YEAR_REFERENCE, _ADJACENT_DAY,
-                _MEDIA_QUESTION, *_MEDIA_REFINEMENTS))
+                _MEDIA_QUESTION, _MONTH_MEDIA_QUESTION, _MEDIA_EXPANSION, *_MEDIA_REFINEMENTS))
 
 
 def _correction_parts(words):
     """Recognize only anchored correction forms; conditions remain untrusted."""
     surface = d.fold(words.strip())
     intro = _CORRECTION_INTRO.match(surface)
-    if intro:
+    if reverse := _REVERSED_CORRECTION.fullmatch(surface, intro.end() if intro else 0):
+        spans = [reverse.span('old'), reverse.span('new')]
+    elif intro:
         spans = [None, (intro.end(), len(surface))]
     elif month := _MONTH_REPLACEMENT.fullmatch(surface):
+        # The ordinary planner also accepts 改成八月 as a first date filter.
+        # Only the conversational wrappers need correction semantics.
+        if surface.startswith(('改成', '换成')) and not month['particle']:
+            return None
         spans = [None, month.span('en' if month.group('en') else 'zh')]
     else:
         pair = next((match for pattern in _CORRECTION_PAIRS
@@ -382,12 +406,13 @@ def _plan_media_choice(words, match, *, now, entities, previous_filters, refine)
     surface = match.group(0)
     if _consumed_label(surface, ' ' * len(surface), entities.get('labels', [])):
         return QueryPlan(1, 'clarification', dict(previous_filters or {}), 'ambiguous_entities')
-    if match.re in (_KEEP_DATE_MEDIA, _SAME_MONTH_MEDIA, _SAME_DAY_MEDIA) and 'date' not in previous_filters:
-        return QueryPlan(1, 'clarification', dict(previous_filters), 'date_context_unavailable')
-    if match.re is _SAME_DAY_MEDIA:
-        prior = previous_filters['date']
+    if match.re in _DATED_MEDIA:
+        if 'date' not in previous_filters:
+            return QueryPlan(1, 'clarification', dict(previous_filters), 'date_context_unavailable')
         if 'date' not in entities['enabled']:
             return QueryPlan(1, 'clarification', dict(previous_filters), 'date_unavailable')
+    if match.re is _SAME_DAY_MEDIA:
+        prior = previous_filters['date']
         if not prior['from'] or prior['from'] != prior['to']:
             return QueryPlan(1, 'clarification', dict(previous_filters), 'day_reference_unavailable')
     if match.re is _SAME_MONTH_MEDIA:
@@ -412,15 +437,13 @@ def _plan_media_expansion(words, match, *, now, entities, previous_filters, refi
         return QueryPlan(1, 'clarification', dict(previous_filters), 'ambiguous_media_entity')
     if 'media' not in entities['enabled']:
         return QueryPlan(1, 'clarification', dict(previous_filters), 'media_unavailable')
-    addition = match.group('en') or match.group('zh')
-    if addition is None:
-        media = ['image', 'video']
-    elif 'media' in previous_filters:
-        kind = 'video' if addition in {'videos', '视频'} else 'image'
-        media = sorted({*previous_filters['media'], kind})
-    else:
+    requested = {kind for kind, pattern in _MEDIA if pattern.search(surface)}
+    if len(requested) == 2:
+        return QueryPlan(1, 'ready', {**previous_filters, 'media': ['image', 'video']})
+    if 'media' not in previous_filters:
         # An unfiltered media slot already includes the requested type.
         return QueryPlan(1, 'ready', dict(previous_filters))
+    media = sorted(requested.union(previous_filters.get('media', [])))
     return QueryPlan(1, 'ready', {**previous_filters, 'media': media})
 
 

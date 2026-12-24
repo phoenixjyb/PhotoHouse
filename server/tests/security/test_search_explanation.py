@@ -9,23 +9,36 @@ sys.path.insert(0, str(ROOT / 'backend'))
 
 from app.access.search_explanation import (
     describe_empty_query, describe_filter_query, explain_filters, no_results_guidance,
-    people_scope_notice, describe_count_query, explain_count, search_history_action,
+    people_scope_notice, describe_count_query, explain_count, search_history_action, asks_for_both,
 )
 
 
 def test_history_requires_a_whole_utterance_and_never_swallows_filters_or_effects():
-    for words in ('请回到上一次搜索。', 'Back to the previous results, please!', ' GO  BACK ONE SEARCH '):
+    for words in ('请回到上一次搜索。', 'Back to the previous results, please!', ' GO  BACK ONE SEARCH ',
+                  'Could we go back to those results?', '能回到刚才的结果吗？', '还是刚才那组吧'):
         assert search_history_action(words) == 'previous'
     for words in ('请回到上次有结果的搜索！', 'Go back to the last search with matches.'):
         assert search_history_action(words) == 'matches'
+    for words in ('撤销刚才的筛选吧', 'Can we undo the last filter?'):
+        assert search_history_action(words) == 'filter'
+    for words in ('给我看刚才找到的那些', 'Show me what you just found.'):
+        assert search_history_action(words) == 'recent'
+    for words in ('那两种都看吧', 'Could we see both?', 'Show us both, please.'):
+        assert asks_for_both(words)
+        assert search_history_action(words) is None
     for words in ('go back', 'previous page', '上个月', '上一张', '“上一组结果”', '撤销删除',
+                  'do not undo the last filter', 'undo the last filter and open one', '撤销上一次筛选并分享',
+                  'show me both people', '两种都看然后删除', 'find photos containing "show me both"',
                   '回到上一次搜索并打开第一张', 'show the previous results without Jane',
                   'find photos containing "go back one search"', 'do not go back one search', None):
         assert search_history_action(words) is None
+        assert not asks_for_both(words)
 
 
 def test_count_phrases_do_not_absorb_new_filters_or_other_commands():
-    for words in ('How many?', ' HOW   MANY RESULTS？ ', '有几张照片？', '照片和视频各有多少'):
+    for words in ('How many?', ' HOW   MANY RESULTS？ ', '有几张照片？', '照片和视频各有多少',
+                  'How many photos is that?', 'How many did you find in total?',
+                  'How many are there altogether?', '一共找到了多少张照片？', '那一共找到了几张？'):
         assert describe_count_query(words)
     for words in ('How many in May?', 'How many photos of Jane?', '“有几张照片”', '一共有几张，发给我',
                   'How many? Delete them', '多少张是红色的', 'not how many videos', None):

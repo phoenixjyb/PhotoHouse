@@ -96,6 +96,57 @@ class AssistantIntentSearchTests(unittest.TestCase):
                 self.assertIn('interpretation', body)
                 self.assertEqual(calls, ['entities', 'search'])
 
+    def test_conversational_openers_preserve_the_date_and_media_without_scene_planning(self):
+        for ask in (self.turn, self.intent):
+            for words in ('请给我找2032年9月份的照片', '小贾，帮我找一下2032年9月的照片',
+                          '给我找找2032年九月的照片', '我要看2032年九月份的照片',
+                          '2032年9月的照片有吗？', '小贾，我想看看2032年九月的照片',
+                          'Can we see the photos from September 2032?',
+                          'Hey Jude, could you show me photos from September 2032?',
+                          'Do we have any photos from September 2032?',
+                          'Jude, find photos from September 2032, please',
+                          'I want to see photos from September 2032',
+                          'I’d like to see photos from September 2032',
+                          "Let's see photos from September 2032"):
+                with self.subTest(ask=ask.__name__, words=words):
+                    result = ask(words).json()
+                    self.assertEqual(result['kind'], 'results', result)
+                    self.assertEqual(result['filters'], {'date': {'from': '2032-09-01', 'to': '2032-09-30'},
+                                                         'media': ['image']})
+                    self.assertEqual([row['id'] for row in result['items']], ['103', '101'])
+        self.assertEqual(self.planner.calls, [])
+
+    def test_month_question_without_a_year_keeps_the_person_and_original_year(self):
+        for ask in (self.turn, self.intent):
+            first = ask('Find photos of Sample Child in September 2032').json()
+            self.assertIn('people', first['filters'])
+            for words in ('八月的视频有吗？', '有没有八月份的视频？', 'Do we have any videos from August?',
+                          'Any videos in August?', 'Can we see the videos from August?'):
+                with self.subTest(ask=ask.__name__, words=words):
+                    reply = ask(words, context=first['context']).json()
+                    self.assertEqual(reply['kind'], 'results', reply)
+                    self.assertEqual(reply['filters'], {**first['filters'], 'media': ['video'],
+                                     'date': {'from': '2032-08-01', 'to': '2032-08-31'}})
+            for words in ('Do we have any videos from August 2031?', '2031年8月的视频有吗？'):
+                explicit = ask(words, context=first['context']).json()
+                self.assertEqual(explicit['filters'], {'media': ['video'],
+                                 'date': {'from': '2031-08-01', 'to': '2031-08-31'}})
+            refused = ask('十三月的视频有吗？', context=first['context']).json()
+            self.assertEqual((refused['kind'], refused['context']), ('clarification', first['context']))
+        self.assertEqual(self.planner.calls, [])
+
+    def test_library_membership_does_not_identify_who_appears_in_a_photo(self):
+        for ask in (self.turn, self.intent):
+            for words, hint in (('Could I see my photos from September 2032?', 'whole library'),
+                                ("I'd like to see our photos from September 2032", 'whole library'),
+                                ('小贾，帮我找2032年9月我们的照片', '整个相册库')):
+                with self.subTest(ask=ask.__name__, words=words):
+                    result = ask(words).json()
+                    self.assertEqual((result['kind'], result['items'], result['context']),
+                                     ('clarification', [], None))
+                    self.assertIn(hint, result['reply'])
+        self.assertEqual(self.planner.calls, [])
+
     def test_a_spaced_chinese_month_is_one_filter_including_bare_replies(self):
         for ask in (self.turn, self.intent):
             first = ask('找 2032 年 9 月的照片').json()
@@ -249,6 +300,22 @@ class AssistantIntentSearchTests(unittest.TestCase):
                     self.assertEqual(empty['items'], [])
                     changed = dict(first['context'], visible_ids=['101', '103'])
                     self.assertEqual(ask(words, context=changed).status_code, 409)
+        self.assertEqual(self.planner.calls, [])
+
+    def test_both_requires_a_private_comparison_or_explicit_types(self):
+        for ask in (self.turn, self.intent):
+            self.assertIsNone(ask('Show me both').json()['context'])
+            first = ask('find photos in September 2032').json()
+            for words in ('Could we see both?', '两种都看看吧'):
+                with self.subTest(ask=ask.__name__, words=words):
+                    result = ask(words, context=first['context']).json()
+                    self.assertEqual((result['kind'], result['context'], result['items']),
+                                     ('clarification', first['context'], first['items']))
+                    self.assertIsNone(result['effect'])
+            both = ask('Can you include videos as well?', context=first['context']).json()
+            self.assertEqual(both['filters'], {**first['filters'], 'media': ['image', 'video']})
+            self.assertIn('2 photos and 0 videos', both['reply'])
+            self.assertNotIn('_media_counts', both)
         self.assertEqual(self.planner.calls, [])
 
     def test_counted_steps_move_between_real_matches_without_calling_the_scene_model(self):

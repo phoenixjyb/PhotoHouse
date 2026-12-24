@@ -1029,8 +1029,16 @@ class AssistantWorkspaceStore:
                 trail.append(context)
         if last != revision or not trail or trail[-1] != current:
             return None
-        return next((item for item in reversed(trail[:-1])
-                     if action == 'previous' or item['total'] > 0), None)
+        if action in ('matches', 'recent'):
+            candidates = trail if action == 'recent' else trail[:-1]
+            return next((item for item in reversed(candidates) if item['total'] > 0), None)
+        if len(trail) < 2:
+            return None
+        if action == 'filter':
+            before, after = trail[-2]['filters'], current['filters']
+            if sum(before.get(k) != after.get(k) for k in before.keys() | after.keys()) != 1:
+                return None
+        return trail[-2]
 
     @staticmethod
     def _pending_for(db, thread_id, account_id, library_id, revision, now, *, include_expired=False):
@@ -1157,8 +1165,11 @@ class AssistantWorkspaceStore:
                 result['pending_intent'] = pending_intent
             elif (result['context'] is not None and result['context'].get('search_version') in (2, 3)
                   and not require_resolved_scope):
-                from .search_explanation import search_history_action
+                from .search_explanation import asks_for_both, search_history_action
                 action = search_history_action(input_text)
+                if asks_for_both(input_text):
+                    # A comparison needs the previous result but does not pop it.
+                    action = 'previous'
                 if action:
                     result['prior_search'] = self._prior_search_for(
                         db, thread_id, account_id, library_id, expected_revision, now,

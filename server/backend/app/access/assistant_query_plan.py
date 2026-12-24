@@ -82,6 +82,20 @@ _ZH_SEARCH_GREETING = r'(?:(?:你好|您好)[\s,，。!！]+)?'
 _ZH_SINGLE_PHOTO_ARTICLE = re.compile(
     r'(?<![0-9零〇一二三四五六七八九十百千万两])(?:一|1)\s*张\s*(?=照片|图片|相片)')
 _MEDIA_ONLY_EN = r'(?:videos?|movies?|photos?|photographs?|pictures?|images?)'
+_MEDIA_ASK_EN = r'(?:(?:do\s+(?:we|you)\s+have|are\s+there)\s+(?:any\s+)?|any\s+)'
+_MEDIA_ASK_ZH = r'(?:还|也)?有(?:没有)?'
+_MEDIA_ZH = r'(?:照片|图片|相片|视频|影片)'
+# A question naming only a month can continue an existing search. Keep its
+# month and media spans intact for date validation and reviewed-name checks.
+_MONTH_MEDIA_QUESTION = re.compile(
+    rf'(?:(?:{_MEDIA_ASK_EN}|(?:can|could|may)\s+(?:we|i)\s+see\s+(?:the\s+)?)'
+    rf'(?P<en>{_MEDIA_ONLY_EN}\s+(?:from|in)\s+(?:{_MONTH_PATTERN})(?:\s+(?P<year>(?:19|20)\d{{2}}))?)'
+    rf'|(?P<ask>(?:那\s*)?{_MEDIA_ASK_ZH}\s*)?'
+    rf'(?P<zh>(?:(?P<zh_year>(?:19|20)\d{{2}})\s*年\s*)?'
+    rf'(?P<month>\d{{1,2}}|[{_ZH_DIGITS}十零]{{1,3}})\s*月份?\s*的?\s*{_MEDIA_ZH})'
+    r'(?(ask)(?:吗|呢)?|有吗))[\s。.!！?？]*', re.I)
+_PERSONAL_MEDIA = re.compile(
+    rf'(?a:\b)(?:my|our)\s+{_MEDIA_ONLY_EN}(?a:\b)|我(?:们)?的\s*(?:照片|图片|相片|视频|影片)', re.I)
 _NARROW_REFINEMENT_OPEN = (
     r'(?:(?:please|(?:can|could|would)\s+(?:you|we))\s+)?'
     r'narrow\s+(?:it|the\s+(?:search|results))\s+to\s+(?:the\s+)?'
@@ -98,17 +112,21 @@ _MEDIA_ONLY_REFINEMENT = re.compile(
     rf'(?P<suffix>{_MEDIA_ONLY_EN})\s+only(?a:\b)|'
     rf'(?:那就\s*)?只看(?P<chinese>视频|影片|照片|图片|相片)'
     rf')[。.!！?？]*$', re.I)
+_HAVE_OPEN = rf'do\s+we\s+have(?:\s+any(?=\s+{_MEDIA_ONLY_EN}(?a:\b)))?'
 _SEARCH_OPEN = re.compile(
-    r'^(?:'
+    # A name on its own is never a command. Mask a greeting only alongside
+    # a search verb, with the same label collision check as other syntax.
+    r'^(?:(?:小贾|(?:hey\s+)?jude)\s*[,，。!！:：]\s*)?(?:'
     # Route "the photos where ..." through the closed planner while keeping
     # the stated media type as a hard filter.
     r'(?:(?:the\s+)?(?:photos?|videos?|pictures?|images?)\s+where(?a:\b))|'
     r'(?:(?:please\s+)?(?:i(?:\s+am|[\x27’]m)\s+looking\s+for|'
-    r'i\s+would\s+like\s+to\s+see|do\s+we\s+have|can\s+you\s+pull\s+up|'
-    r'look\s+for)(?a:\b))|'
+    rf'{_HAVE_OPEN}|can\s+you\s+pull\s+up|look\s+for|'
+    r'(?:(?:can|could|may)\s+(?:we|i)|i\s+want\s+to|'
+    r'i(?:\s+would|[\x27’]d)\s+like\s+to|let[\x27’]s)\s+see)(?a:\b))|'
     rf'(?:{_ZH_SEARCH_GREETING}(?:(?:请|麻烦)(?:你)?\s*)?'
-    r'(?:(?:帮我|替我|我想|帮忙|帮我忙|能不能|可以)(?:你)?\s*)?'
-    r'(?:(?:找一找|搜一搜|查找|搜索|找|查|搜|看看|看)|给我(?:看看|看)|显示)(?:一下)?|'
+    r'(?:(?:帮我|替我|我想|我要|给我|帮忙|帮我忙|能不能|可以)(?:你)?\s*)?'
+    r'(?:(?:找一找|搜一搜|查找|搜索|找找|查查|找|查|搜|看看|看)|给我(?:看看|看)|显示)(?:一下)?|'
     r'(?:(?:please|can you|could you|would you)\s+)?(?:find|search|show)(?a:\b)'
     r'(?:\s+(?:me|for)(?a:\b))?)|'
     r'(?:(?:请)?(?:我想看看|我想看|我想找|想找|想看|还有没有|有没有))'
@@ -199,6 +217,8 @@ def query_mode(words):
     value = d.fold(words.strip())
     if _MEDIA_ONLY_REFINEMENT.fullmatch(value):
         return 'refine'
+    if question := _MONTH_MEDIA_QUESTION.fullmatch(value):
+        return 'search' if question['year'] or question['zh_year'] else 'media_question'
     if _SEARCH_OPEN.match(value):
         return 'search'
     if _REFINE_OPEN.match(value):
@@ -799,7 +819,15 @@ def plan_query(words, *, now: datetime, entities: dict,
         return _clarify('ambiguous_entities', previous_filters if refine else None)
     outside = _CONTENT_INTRO.sub(lambda match: ' ' * len(match.group(0)), outside)
     prefixed = outside
-    outside = _strip_prefix(outside)
+    if question := _MONTH_MEDIA_QUESTION.fullmatch(outside, len(outside) - len(outside.lstrip())):
+        # Reject the whole malformed month instead of reading 十三月 as 三月.
+        month = question['month']
+        if month and not month.isdecimal() and month not in _ZH_MONTHS:
+            return _clarify('invalid_date', previous_filters if refine else None)
+        start, end = question.span('en' if question['en'] else 'zh')
+        outside = ' ' * start + outside[start:end] + ' ' * (len(outside) - end)
+    else:
+        outside = _strip_prefix(outside)
     if _consumed_label(prefixed, outside, labels):
         return _clarify('ambiguous_entities', previous_filters if refine else None)
 
@@ -825,8 +853,13 @@ def plan_query(words, *, now: datetime, entities: dict,
     outside = media_surface
     # Do this before masking media nouns or asking an intent model to select
     # spans. A model cannot turn an unresolved exclusion into a positive clue.
-    if requires_semantic_clarification(_remove_occurrences(outside, labels)):
+    unlabelled = _remove_occurrences(outside, labels)
+    if requires_semantic_clarification(unlabelled):
         return _clarify('unsupported_negation', previous_filters if refine else None)
+    # A signed-in account identifies a library member, not the people in a
+    # photo or its photographer. Leave literal content and named people alone.
+    if content_start is None and _PERSONAL_MEDIA.search(unlabelled):
+        return _clarify('personal_media_scope', previous_filters if refine else None)
 
     without_article = _ZH_SINGLE_PHOTO_ARTICLE.sub(lambda match: ' ' * len(match.group(0)), outside)
     if _consumed_label(outside, without_article, labels):

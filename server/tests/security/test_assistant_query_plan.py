@@ -127,6 +127,25 @@ class AssistantQueryPlanTests(unittest.TestCase):
                             'labels': [label]}
                 self.assert_clarifies('find photos about ' + label, entities=entities)
 
+    def test_search_openings_cannot_consume_names_or_change_quoted_content(self):
+        for name, words in (('Jude', 'Hey Jude, could you show me photos?'),
+                            ('小贾', '小贾，帮我找照片'), ('Any', 'Do we have any photos?')):
+            with self.subTest(name=name):
+                entities = {**ENTITIES, 'groups': {'people': ['301'], 'tags': [], 'locations': []},
+                            'labels': [name]}
+                self.assert_clarifies(words, 'ambiguous_entities', entities=entities)
+        for literal in ('Jude, find my photos', '2032年9月的照片有吗？', '我们的照片'):
+            self.assert_ready(f'find photos containing "{literal}"',
+                              {'media': ['image'], 'text': literal})
+        self.assert_ready('Can we see photos of Sample Child?',
+                          {'people': {'ids': ['301'], 'match': 'any'}, 'media': ['image']})
+
+    def test_month_questions_do_not_pick_one_of_two_possible_years(self):
+        prior = {'date': {'from': '2031-09-01', 'to': '2032-09-30'}, 'media': ['image']}
+        for words in ('Any videos from August?', '八月的视频有吗？', '有没有8月份的视频？'):
+            with self.subTest(words=words):
+                self.assert_clarifies(words, 'conflicting_dates', previous=prior, refine=True)
+
     def test_quoted_content_fits_existing_discovery_text_byte_limit(self):
         for literal in ('x' * 513, '海' * 171):
             with self.subTest(length=len(literal)):

@@ -19,10 +19,15 @@ are still pending for these changes.
 
 ### English
 
-1. Ask “Find photos in September 2024” and choose **Find**. Check **Filters**
-   to see which conditions Jude used. Choose **Back to results** to browse.
+1. Ask “Hey Jude, could you show me photos from September 2024?” and choose
+   **Find**. Check **Filters** to see which conditions Jude used. Choose
+   **Back to results** to browse. If Jude asks what “my photos” means, repeat
+   the search with a registered name to find that person, or say “Find photos
+   in September 2024” to search the whole library.
 2. Say or type “Show me videos instead”, then “Back to photos”. Both
    turns keep September 2024 and any people or places you selected.
+   Ask “Any videos in August?” to keep the year, person and place. If the
+   search spans more than one year, specify the year you mean.
    Tap a thumbnail to open it. Even on page two you can type “Any videos?” and
    choose **Find** if you have no picks. Jude checks the original results
    before sending. For other questions or if you have picks, **Return to
@@ -50,13 +55,24 @@ are still pending for these changes.
    to undo one search change. Repeat to step back again. If several searches
    came up empty, say “Back to the last matches” to skip them. You can
    continue refining the restored results, even after reopening the chat.
+9. Try “Sorry, I meant August, not September.” Jude checks that September
+   was selected before changing the month. “Show me the videos from that
+   month” keeps August, the year and any people, place or caption filters.
+10. After switching from photos to videos, ask “Could we see both?” Jude
+    can combine the two searches when only the media type changed. In a
+    standard reply, Jude gives separate photo and video totals across all
+    pages. “Undo that last filter” goes back to videos. Asking for a count
+    in between still lets you undo the filter.
 
 ### 中文
 
-1. 输入“找 2024 年 9 月的照片”，点击 **查找**。点 **条件** 查看小贾实际使用的
-   筛选条件，再点 **返回结果** 浏览。
+1. 输入“小贾，帮我找一下 2024 年 9 月的照片”，点击 **查找**。点 **条件** 查看
+   小贾实际使用的筛选条件，再点 **返回结果** 浏览。如果小贾问“我的照片”指什么，
+   想找某个人出镜的照片时，请带上已登记的姓名再说一遍。想查整个相册库，
+   直接说“2024 年 9 月的照片有吗？”就可以。
 2. 继续说或输入“只看视频”，再说“换回照片”或“再换回照片”。小贾会保留
-   2024 年 9 月和已选的人物、地点。点缩略图即可打开。
+   2024 年 9 月和已选的人物、地点。问“八月的视频有吗？”会沿用年份、人物和地点。
+   如果当前范围跨年，请明确说出年份。点缩略图即可打开。
    翻页后，如果没有勾选照片或视频，可以直接输入“有没有视频”并点 **查找**。
    小贾会先确认原来的搜索结果仍然有效。想问别的问题或已有勾选时，点
    **返回首批结果并继续提问**，已输入的文字会保留。
@@ -77,6 +93,12 @@ are still pending for these changes.
 8. 在私密对话里说“回到上一次搜索”，就能退回上次的筛选条件。再说一次可以
    再退一步。如果连续几次都没有找到，直接说“回到上次有结果的搜索”。
    重新打开同一段对话后，也可以从恢复的结果继续筛选。
+9. 说“我说的是八月，不是九月”，小贾会先确认当前选的是九月，再改成八月。
+   接着问“那会儿有视频吗？”，小贾会保留原来的年份、八月份和已选的人物、
+   地点、说明文字等条件。
+10. 从照片切换到视频后，试试“两种都看看吧”。如果前后两次查找只换了媒体
+    类型，小贾会一起显示照片和视频。标准回复会告诉你总共有多少张照片、
+    多少段视频。说“撤销上一次筛选”就能回到只看视频的状态，中间问过数量也可以。
 
 ### What Jude remembers / 小贾能记住什么
 
@@ -85,11 +107,16 @@ Asking for a count or opening a result by position doesn't add a search step.
 Jude checks access and result order again before showing the first page. If
 you signed in again, changed libraries or the results changed, start a fresh
 search. An unresolved exclusion still needs a complete revised question.
+If “both” is unclear, say “include videos too” or “both photos and videos”.
+If the last search changed several filters, name the one to change or
+ask to go back to the previous search.
 
 小贾只回看同一段私密对话中最近的 20 轮。询问数量或按顺序打开某一项，
 都不会多算一次搜索。恢复首页前，小贾会重新检查访问权限和结果顺序。
 如果重新登录、切换了相册库或结果已经变化，请重新查找。如果小贾仍在确认
 你想排除的内容，请先完整说一遍新的查找条件。
+如果“两种”指代不明，可以说“把视频也加上”或“照片和视频都要”。如果上次
+同时改了好几个条件，请指明要改哪一个，或说“回到上一次搜索”。
 
 ### Resume an unsent question / 继续编辑未发送的问题
 

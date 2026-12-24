@@ -66,6 +66,84 @@ class AssistantPendingIntentTests(unittest.TestCase):
         self.assertEqual(value['revision'], revision + 1)
         return value['result']
 
+    def test_bilingual_conversation_grounds_both_then_undo_skips_count_and_survives_reopen(self):
+        self.mutate("UPDATE assets SET taken_at='2032-09-01' WHERE id=102")
+        self.month_correction_fixture()
+        for version in ('2', '3'):
+            with self.subTest(version=version):
+                options = {'thread': self.new_thread(),
+                           'headers': {**self.headers, 'X-PhotoHouse-Search-Version': version}}
+
+                def ask(words, n):
+                    return self.saved_search_result(words, n, **options)
+
+                photos = ask('找2032年9月的照片', 0)
+                ambiguous = ask('Could we see both?', 1)
+                self.assertEqual((ambiguous['kind'], ambiguous['context'], ambiguous['items']),
+                                 ('clarification', photos['context'], photos['items']))
+                self.assertIn('photos and videos', ambiguous['reply'])
+                videos = ask('Show me the videos from that month', 2)
+                self.assertEqual(videos['filters'], {**photos['filters'], 'media': ['video']})
+                self.assertEqual([i['id'] for i in videos['items']], ['102'])
+                self.app.state.assistant_workspace_store = AssistantWorkspaceStore(
+                    self.store.path, clock=self.store.clock)
+                both = ask('两种都看看吧', 3)
+                self.assertEqual(both['filters'], {**photos['filters'], 'media': ['image', 'video']})
+                self.assertEqual([i['id'] for i in both['items']], ['103', '102'])
+                self.assertIn('1 张照片和 1 段视频', both['reply'])
+                self.assertNotIn('_media_counts', both)
+                count = ask('How many did you find in total?', 4)
+                self.assertEqual(count['context'], both['context'])
+                self.assertIn('1 photo and 1 video', count['reply'])
+                self.assertEqual(ask('Undo that last filter', 5)['context'], videos['context'])
+                self.assertEqual(ask('撤销上一次筛选', 6)['context'], photos['context'])
+                no_more = ask('Can we undo the last filter?', 7)
+                self.assertEqual((no_more['kind'], no_more['context']), ('clarification', photos['context']))
+                self.assertEqual(self.planner.calls, [])
+
+    def test_comparison_and_filter_undo_require_compatible_searches(self):
+        self.month_correction_fixture()
+        for version in ('2', '3'):
+            headers = {**self.headers, 'X-PhotoHouse-Search-Version': version}
+            options = {'thread': self.new_thread(), 'headers': headers}
+            self.saved_search_result('找2032年九月的照片', 0, **options)
+            changed = self.saved_search_result('find videos in August 2032', 1, **options)
+            for n, words in enumerate(('Can we see both?', '撤销刚才的筛选吧'), 2):
+                reply = self.saved_search_result(words, n, **options)
+                self.assertEqual((reply['kind'], reply['context'], reply['effect']),
+                                 ('clarification', changed['context'], None))
+            original = self.saved_search_result('能回到刚才的结果吗？', 4, **options)
+            self.assertEqual([i['id'] for i in original['items']], ['103'])
+            self.assertEqual(self.planner.calls, [])
+
+    def test_spoken_correction_recovery_preserves_people_place_and_literal_text(self):
+        self.month_correction_fixture()
+        for version in ('2', '3'):
+            options = {'thread': self.new_thread(),
+                       'headers': {**self.headers, 'X-PhotoHouse-Search-Version': version}}
+
+            def ask(words, n):
+                return self.saved_search_result(words, n, **options)
+
+            first = ask('找示例儿童2032年9月在示例地区的照片，包含“Example day”', 0)
+            wrong = ask('Sorry, I meant August, not July.', 1)
+            self.assertEqual((wrong['kind'], wrong['context']), ('clarification', first['context']))
+            august = ask('Sorry, I meant August, not September.', 2)
+            self.assertEqual(august['filters'], {**first['filters'], 'date': {
+                'from': '2032-08-01', 'to': '2032-08-31'}})
+            self.assertEqual([i['id'] for i in august['items']], ['101'])
+            self.assertEqual(ask('给我看刚才找到的那些', 3)['context'], august['context'])
+            day = ask('有没有那天的视频？', 4)
+            self.assertEqual((day['kind'], day['context']), ('clarification', august['context']))
+            self.assertIn('选定一天', day['reply'])
+            empty = ask('那会儿有视频吗？', 5)
+            self.assertEqual(empty['filters'], {**august['filters'], 'media': ['video']})
+            self.assertEqual(empty['total'], 0)
+            self.assertEqual(ask('Show me what you just found', 6)['context'], august['context'])
+            self.assertEqual(ask('不对，我是说九月份', 7)['context'], first['context'])
+            self.assertEqual(ask('一共找到了几张照片？', 8)['context'], first['context'])
+            self.assertEqual(self.planner.calls, [])
+
     def test_return_to_matches_after_reopen_then_step_back_and_refine(self):
         self.month_correction_fixture()
         for version in ('2', '3'):
@@ -139,9 +217,10 @@ class AssistantPendingIntentTests(unittest.TestCase):
                 with self.store.connection() as db:
                     db.execute('UPDATE turn_requests SET result_summary=? WHERE request_id=?',
                                (json.dumps(changed), rid))
-                refused = self.send('go back one search', 2)
-                self.assertEqual(refused.status_code, 409, refused.text)
-                self.assertNotIn('items', refused.json())
+                for words in ('go back one search', 'Could we see both?', '撤销上一次筛选'):
+                    refused = self.send(words, 2)
+                    self.assertEqual(refused.status_code, 409, refused.text)
+                    self.assertNotIn('items', refused.json())
 
     def test_search_recall_binds_thread_session_revision_source_and_exclusions(self):
         self.month_correction_fixture()
@@ -168,6 +247,12 @@ class AssistantPendingIntentTests(unittest.TestCase):
             self.assertEqual((blocked['kind'], blocked['context'], blocked['items']),
                              ('clarification', asked['context'], asked['items']))
             self.assertIn('exclusion', blocked['reply'].lower())
+            for n, follow_up in enumerate(('Show me both', 'Undo that last filter',
+                                            'Show me the videos from that month'), 4):
+                held = self.saved_search_result(follow_up, n, **options)
+                self.assertEqual((held['kind'], held['context'], held['items'], held['effect']),
+                                 ('clarification', asked['context'], asked['items'], None))
+                self.assertIn('exclusion', held['reply'].lower())
 
         self.send('find photos in 2032')
         self.send('only videos', 1)

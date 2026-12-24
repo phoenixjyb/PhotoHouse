@@ -10,7 +10,7 @@ from datetime import datetime
 import re
 
 from . import discovery as d
-from .assistant_query_plan import (QueryPlan, _QUOTE, _MEDIA, _NEGATION, _entity_filters,
+from .assistant_query_plan import (QueryPlan, _QUOTE, _MEDIA, _NEGATION, _HAVE_OPEN, _entity_filters,
                                    _extract_dates, _consumed_label, _valid_previous,
                                    _mask_about_opener, _strip_prefix, _remove_occurrences)
 from .kinship import SELECTORS
@@ -49,7 +49,7 @@ _GRAMMAR = re.compile(r'(?a:\b)(?:the|a|an|of|in|on|at|by|from|during|taken|plea
                       r'请|麻烦|帮忙|帮我|替我|我想|能不能|可以|一下|的|那些|一些|里面|有关|关于|在|于|呢|吗|和|与|及|或|一起|同时|[\s。！？.!?、，,：:]+', re.I)
 _INTENT_OPEN = re.compile(
     r'^\s*(?:(?:please\s+)?(?:i(?:\s+am|[\x27’]m)\s+looking\s+for|i\s+would\s+like\s+to\s+see|'
-    r'do\s+we\s+have|can\s+you\s+pull\s+up|where\s+are(?:\s+those)?)(?a:\b)|'
+    rf'{_HAVE_OPEN}|can\s+you\s+pull\s+up|where\s+are(?:\s+those)?)(?a:\b)|'
     r'(?:请)?(?:我想看看|我想看|我想找|想找|想看|有没有|还有没有))\s*', re.I)
 _DESCRIPTIVE_CORRECTIONS = (
     re.compile(r'^\s*not(?a:\b)\s*(?P<old>.+?)\s*[,，]?\s*but(?a:\b)\s*(?P<new>.+?)\s*$', re.I),
