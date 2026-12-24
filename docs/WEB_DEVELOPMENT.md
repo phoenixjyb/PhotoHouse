@@ -25,6 +25,13 @@ with an empty object retain the existing owner policy. Older servers refuse
 the new create request before receiving any file bytes. A matching old recovery
 pointer can still resolve the original unbound transfer without redirecting it.
 
+An upload reads one slice at a time with an abortable FileReader. Pause
+cancels even a stalled local read. The file check uses 1 MiB reads for large
+files and the transfer uses up to 4 MiB per chunk. Each new attempt checks the
+server offset before sending more bytes. Only a confirmed completion receipt
+counts as received for review. The browser test holds one local read, drops
+responses after writes, reopens the page and checks the offset on screen.
+
 The review inbox filters the requested destination before counting and paging.
 Legacy unbound submissions retain their original review path. `GET /uploads`
 accepts an optional `notes_for` library to return a `notes_available` flag on

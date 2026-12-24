@@ -169,9 +169,13 @@
     webUploadRejected:'Rejected by the server',webUploadDuplicate:'Already received',
     webUploadHeicRejected:'This HEIC/HEIF photo could not be read. Try a JPEG copy.',
     webUploadHeicUnavailable:'HEIC/HEIF processing is temporarily unavailable. Resume later, or stop the batch and add a JPEG copy.',
-    webUploadChecking:'Checking file {number} of {total} · {percent}%',
-    webUploadWorking:'Uploading file {number} of {total} · {percent}%',
+    webUploadChecking:'Checking file {number} of {total} on this device. Large videos can take several minutes.',
+    webUploadContacting:'Checking for saved progress on file {number} of {total}…',
+    webUploadWorking:'Sending file {number} of {total}. Keep this page open.',
     webUploadFinishing:'Verifying file {number} of {total} on the server…',
+    webUploadRead:'Checked on this device · {size} · {percent}%',
+    webUploadStored:'Received by PhotoHouse · {size} · {percent}%',
+    webUploadConfirming:'All bytes received · Waiting for confirmation',
     webUploadRetry:'PhotoHouse is busy. Trying again in {seconds} seconds…',
     webUploadInterrupted:'Upload interrupted. Resume in this tab or stop the batch.',
     webUploadPaused:'Upload paused. Resume in this tab or stop the batch.',
@@ -213,9 +217,13 @@
     webUploadRejected:'服务器拒绝了此文件',webUploadDuplicate:'已收到此文件',
     webUploadHeicRejected:'无法读取这张 HEIC/HEIF 照片。请尝试上传 JPEG 副本。',
     webUploadHeicUnavailable:'暂时无法处理 HEIC/HEIF 照片。请稍后续传，或停止本批上传后添加 JPEG 副本。',
-    webUploadChecking:'正在检查第 {number} 个文件，共 {total} 个 · {percent}%',
-    webUploadWorking:'正在上传第 {number} 个文件，共 {total} 个 · {percent}%',
+    webUploadChecking:'正在本机检查第 {number} 个文件，共 {total} 个。长视频可能需要几分钟。',
+    webUploadContacting:'正在核对第 {number} 个文件的续传位置，共 {total} 个…',
+    webUploadWorking:'正在上传第 {number} 个文件，共 {total} 个。请保持页面打开。',
     webUploadFinishing:'服务器正在核对第 {number} 个文件，共 {total} 个…',
+    webUploadRead:'本机已检查 {size} · {percent}%',
+    webUploadStored:'相册已收到 {size} · {percent}%',
+    webUploadConfirming:'文件已传完，等待相册确认',
     webUploadRetry:'相册正忙，{seconds} 秒后自动重试…',
     webUploadInterrupted:'上传中断。请在当前标签页继续上传，或停止本批上传。',
     webUploadPaused:'上传已暂停。请在当前标签页继续上传，或停止本批上传。',
@@ -467,6 +475,7 @@
     destination.textContent=destination.hidden?'':webUploadText('webUploadDestination',{library:currentLibraryName()});
     $('web-upload-folder-field').hidden=!('webkitdirectory' in folder);
     file.disabled=folder.disabled=Boolean(operation||plan?.batch);
+    $('web-upload-choices').hidden=$('web-upload-help').hidden=Boolean(plan?.batch);
     const send=$('web-upload-send');
     send.hidden=Boolean(operation);
     send.disabled=!plan||Boolean(operation);
@@ -478,6 +487,10 @@
     $('web-upload-clear').hidden=Boolean(plan?.batch);
     $('web-upload-batch').hidden=!plan?.batch;
     const batchStatus=$('web-upload-batch-status'),batch=$('web-upload-batch-progress');
+    const single=Boolean(plan?.batch)&&plan.files.length===1;
+    $('web-upload-queue').setAttribute('aria-labelledby',single?'web-upload-name':'web-upload-queue-summary');
+    $('web-upload-queue-summary').hidden=$('web-upload-queue-files').hidden=single;
+    batch.hidden=batchStatus.hidden=single;
     if(plan?.batch){
       const total=plan.files.length,done=plan.index;
       batch.max=total;batch.value=done;
@@ -492,19 +505,26 @@
     $('web-upload-size').textContent=selected?uploadSize(selected.size):'';
     $('my-uploads-open').textContent=t(recovery==='webUploadRecovery'?'webUploadPending':'myUploads');
     $('web-upload-guide').hidden=Boolean(recovery);
-    const meter=$('web-upload-progress');
+    const meter=$('web-upload-progress'),phase=$('web-upload-phase');
+    phase.hidden=progress===null;
     meter.hidden=progress===null;
-    if(progress!==null)meter.value=progress;
+    if(progress===null){
+      meter.removeAttribute('value');phase.textContent='';
+    }else{
+      meter.value=progress.percent;
+      phase.textContent=webUploadText(progress.label,{size:uploadSize(progress.offset),percent:progress.percent});
+    }
     const hint=$('web-upload-recovery');
     hint.hidden=!recovery;
     hint.textContent=recovery?t(recovery):'';
     const status=$('web-upload-status');
-    status.textContent=message?webUploadText(message.key,message.values):'';
-    if(message?.values.duplicates)status.append(' ',webUploadText('webUploadDuplicates',{count:message.values.duplicates}));
+    let text=message?webUploadText(message.key,message.values):'';
+    if(message?.values.duplicates)text+=' '+webUploadText('webUploadDuplicates',{count:message.values.duplicates});
+    // Announce phase changes, not each one-percent update to the meter.
+    if(status.textContent!==text)status.textContent=text;
   }
   function webUploadStatus(key,values={}){
     webUploadState.status=key?{key,values}:null;
-    if(Number.isInteger(values.percent))webUploadState.progress=values.percent;
     renderWebUpload();
   }
   function clearWebUpload({skipped=null,rejections=[]}={}){
@@ -563,19 +583,40 @@
   async function webUploadDigest(bytes){
     return webUploadHex(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)));
   }
-  async function readUploadSlice(file,start,length,check){
+  async function readUploadSlice(file,start,length,check,signal){
     check();
     const end=Math.min(start+length,file.size);
-    const bytes=new Uint8Array(await file.slice(start,end).arrayBuffer());
+    // Blob.arrayBuffer() cannot be cancelled while a cloud-backed file is
+    // waiting on the device. Release the current reader on Pause or sign-out.
+    const chunk=file.slice(start,end);
+    const buffer=await new Promise((resolve,reject)=>{
+      const reader=new FileReader();
+      const release=()=>{
+        signal.removeEventListener('abort',cancel);
+        reader.onload=reader.onerror=reader.onabort=null;
+      };
+      const cancel=()=>{
+        release();
+        reader.abort();
+        reject(new DOMException('Upload paused','AbortError'));
+      };
+      reader.onload=()=>{release();resolve(reader.result);};
+      reader.onerror=reader.onabort=()=>{release();reject(new Error('File read interrupted'));};
+      signal.addEventListener('abort',cancel,{once:true});
+      if(signal.aborted){cancel();return;}
+      try{reader.readAsArrayBuffer(chunk);}
+      catch(error){release();reject(error);}
+    });
     check();
+    const bytes=new Uint8Array(buffer);
     if(bytes.length!==end-start)throw new Error('Incomplete file read');
     return bytes;
   }
-  async function checkUploadFile(file,check,progress){
+  async function checkUploadFile(file,check,progress,signal){
     // The existing API pins the entire content before accepting the first PUT.
     // Yield between bounded reads, including when Safari has to fetch an iCloud file.
     if(file.size<=WEB_UPLOAD_CHUNK){
-      return webUploadDigest(await readUploadSlice(file,0,file.size,check));
+      return webUploadDigest(await readUploadSlice(file,0,file.size,check,signal));
     }
     await loadPanelScript('upload-hash');
     check();
@@ -583,7 +624,7 @@
     let lastYield=performance.now();
     try{
       for(let start=0;start<file.size;){
-        const bytes=await readUploadSlice(file,start,1024*1024,check);
+        const bytes=await readUploadSlice(file,start,1024*1024,check,signal);
         hash.update(bytes);
         start+=bytes.length;
         progress(start);
@@ -756,6 +797,11 @@
       const percent=Math.floor(100*offset/plan.files[plan.index].file.size);
       const previous=webUploadState.status;
       if(previous?.key===key&&previous.values.percent===percent&&previous.values.number===plan.index+1)return;
+      // Only the server session receipt determines the uploaded byte count.
+      // A completed local check cannot tell us whether any bytes arrived.
+      const label=key==='webUploadChecking'?'webUploadRead':
+        key==='webUploadWorking'?'webUploadStored':'webUploadConfirming';
+      webUploadState.progress=key==='webUploadContacting'?null:{label,percent,offset};
       webUploadStatus(key,{number:plan.index+1,total:plan.files.length,percent});
     };
     const rowStatus=(index,key)=>{
@@ -778,10 +824,11 @@
             if(!attempt.digest){
               const report=offset=>progress('webUploadChecking',offset);
               report(0);
-              const digest=await checkUploadFile(file,check,report);
+              const digest=await checkUploadFile(file,check,report,controller.signal);
               check();
               attempt.digest=digest;
             }
+            progress('webUploadContacting',0);
             if(!attempt.pinned){
               await pinWebUpload(plan,attempt,file,kind,check);
               check();
@@ -806,7 +853,7 @@
             }
             while(result.state==='uploading'&&result.offset<file.size){
               progress('webUploadWorking',result.offset);
-              const offset=result.offset,part=await readUploadSlice(file,offset,WEB_UPLOAD_CHUNK,check);
+              const offset=result.offset,part=await readUploadSlice(file,offset,WEB_UPLOAD_CHUNK,check,controller.signal);
               const digest=await webUploadDigest(part);
               result=await transfer(path,{method:'PUT',rawBody:part,extraHeaders:{
                 'Content-Type':'application/octet-stream','Upload-Offset':String(offset),'X-Chunk-SHA256':digest,

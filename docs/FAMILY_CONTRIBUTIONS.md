@@ -24,8 +24,11 @@
    to start over. These controls only change your selection.
 4. Check the library shown above the file picker. Tap **Send for review**
    and keep the page visible. The first progress bar
-   counts finished files. The second shows the current file being checked and
-   sent. Your family can see the photos after the owner approves them.
+   counts finished files. The second shows the current file. **Checked on
+   this device** can take several minutes for a long video. **Received by
+   PhotoHouse** starts at the amount the server has confirmed, even after a
+   pause. Wait for the review receipt. Your family can see the photos after
+   the owner approves them.
 5. If you paused in the open tab, tap **Resume upload**. If you locked the phone,
    changed apps or closed Safari, reopen the same library with the same account
    in the same browser. Choose the **same file with the same name** and submit
@@ -105,7 +108,9 @@ clears the temporary selection.
    提交前核对文件名、数量和总大小。轻点文件旁的**移除**可取消单个选择，
    也可以**清空所选文件**重新选择。手机里的原文件会保留。
 4. 核对选取按钮上方的相册库名称，轻点**提交审核**，让页面保持在前台。第一条进度条显示已处理的文件数，
-   第二条显示当前文件的检查和上传进度。主人审核后，家人才能在共享相册里看到。
+   第二条显示当前文件的进度。长视频的**本机检查**可能需要几分钟。开始上传时，
+   **相册已收到**会从服务器已确认的位置开始显示，续传时也一样。等页面显示
+   待审核回执后再离开。主人审核后，家人才能在共享相册里看到。
 5. 暂停后可在原页面点**继续上传**。如果锁屏、切换应用或关闭了页面，
    用原浏览器和原账号打开同一个相册库，重新选择**文件名和内容都相同**的文件，
    再次提交。系统核对后从服务器已收到的位置继续。**停止本批上传**会取消

@@ -1572,6 +1572,8 @@ body:has(#assistant-form[data-voice-dock])::after{content:"";display:block;heigh
 .upload-queue-heic-rejection{grid-column:1/-1;max-inline-size:none;text-align:start;color:#834116}
 #web-upload-batch{margin-top:.5rem}
 #web-upload-batch-status{margin:0;font-size:.95rem;font-weight:600}
+#web-upload-upload #web-upload-phase{color:var(--accent);font-size:.91rem;line-height:1.4;
+  font-weight:600;font-variant-numeric:tabular-nums;margin:.4rem 0 0;overflow-wrap:anywhere}
 #web-upload-details{margin:.65rem 0 .1rem;padding:.55rem .65rem;border-radius:.55rem;background:var(--surface)}
 #web-upload-name{min-width:0;unicode-bidi:isolate}
 #web-upload-size{font-size:.875rem;color:var(--muted);font-variant-numeric:tabular-nums}

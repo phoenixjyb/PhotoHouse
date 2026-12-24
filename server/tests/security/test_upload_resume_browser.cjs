@@ -39,6 +39,7 @@ function rpc(body){
 const MiB=1024*1024,chunk=4*MiB,limit=16*1024*MiB;
 const errors=[],outside=[],creates=[],puts=[],completions=[];
 let busy=false,dropPut=false,dropComplete=false,boundary=null;
+let resumedPhase=null,confirmingPhase=null;
 let createLegacy=false;
 const expectStatus=(page,pattern)=>page.locator('#web-upload-status').filter({hasText:pattern}).waitFor();
 // Isolated WebKit interception can drop Set-Cookie even on a successful
@@ -67,6 +68,14 @@ async function intercept(route){
     return route.fulfill({status:200,json:item});
   }
   if(busy&&method==='PUT'){busy=false;return failure(429);}
+  if(dropComplete&&method==='PUT'&&!resumedPhase){
+    const page=req.frame().page();
+    resumedPhase=await page.locator('#web-upload-phase').innerText();
+    await screenshot(page,'confirmed-offset');
+  }
+  if(dropComplete&&pathname.endsWith('/complete')){
+    confirmingPhase=await req.frame().page().locator('#web-upload-phase').innerText();
+  }
   let input=raw;
   if(createLegacy&&pathname==='/upload-sessions'){
     createLegacy=false;
@@ -135,13 +144,11 @@ async function virtualFile(page,size){
   await page.evaluate(size=>{
     // A stable virtual File avoids allocating or writing a multi-GiB fixture.
     const picker=document.getElementById('web-upload-file');
-    const part=new Uint8Array(1024*1024);
+    const part=new Blob([new Uint8Array(1024*1024)]);
     const file={name:'boundary.mov',size,slice(start,end){
-      if(!Number.isSafeInteger(end)||end>size||end-start>4*part.length)throw new Error('Unbounded slice');
-      return {async arrayBuffer(){
-        if(end-start===part.length){window.checkedBytes+=part.length;return part.buffer;}
-        return new ArrayBuffer(end-start);
-      }};
+      if(!Number.isSafeInteger(end)||end>size||end-start>4*part.size)throw new Error('Unbounded slice');
+      if(end-start===part.size){window.checkedBytes+=part.size;return part;}
+      return new Blob([new Uint8Array(end-start)]);
     }};
     window.checkedBytes=0;
     Object.defineProperty(picker,'files',{value:[file],configurable:true});
@@ -179,12 +186,31 @@ async function runBoundary(page){
       deviceScaleFactor:1,serviceWorkers:'block'});
     await context.route('**/*',route=>intercept(route).catch(error=>{errors.push(error.message);return route.abort().catch(()=>{});}));
     await context.addInitScript(()=>{
-      const read=Blob.prototype.arrayBuffer;
+      // Hold a single local slice, as when the phone is waiting for the
+      // original to download. A pending read must not disable Pause forever.
+      const read=Blob.prototype.arrayBuffer,readFile=FileReader.prototype.readAsArrayBuffer;
+      const abort=FileReader.prototype.abort;
       window.maxRead=0;
+      const hold=blob=>{
+        window.maxRead=Math.max(window.maxRead,blob.size);
+        if(blob.size>4*1024*1024)throw new Error('Whole-file buffer');
+        if(!window.holdSlice||blob.size!==1024*1024)return false;
+        window.holdSlice=false;
+        window.waitingForSlice=true;
+        return true;
+      };
       Blob.prototype.arrayBuffer=function(){
-        window.maxRead=Math.max(window.maxRead,this.size);
-        if(this.size>4*1024*1024)throw new Error('Whole-file buffer');
+        if(hold(this))return new Promise(()=>{});
         return read.call(this);
+      };
+      let deferred=null;
+      FileReader.prototype.readAsArrayBuffer=function(blob){
+        if(hold(blob)){deferred=this;return;}
+        return readFile.call(this,blob);
+      };
+      FileReader.prototype.abort=function(){
+        if(this===deferred){window.sliceAborted=true;deferred=null;}
+        return abort.call(this);
       };
     });
     let page=await uploadPage(context,true);
@@ -201,6 +227,20 @@ async function runBoundary(page){
     await choose(page,movie);
     await screenshot(page,'selected-zh');
     assert.equal(creates.length,0);
+    await page.evaluate(()=>{window.holdSlice=true;});
+    await send(page);
+    await page.waitForFunction(()=>window.waitingForSlice);
+    assert.match(await page.locator('#web-upload-phase').innerText(),/本机已检查|Checked on this device/);
+    assert.ok(await page.locator('#web-upload-choices').isHidden());
+    assert.ok(await page.locator('#web-upload-queue-files').isHidden());
+    assert.equal(await page.locator('#web-upload-upload progress:visible').count(),1);
+    await screenshot(page,'checking-on-device');
+    await page.locator('#web-upload-pause').click();
+    await page.locator('#web-upload-send').waitFor({state:'visible',timeout:3000});
+    await expectStatus(page,/上传已暂停|Upload paused/);
+    assert.ok(await page.evaluate(()=>window.sliceAborted));
+    assert.equal(creates.length,0,'a paused local check must not create a session');
+    assert.equal(await page.evaluate(()=>localStorage.getItem('photohouse.upload.v1')),null);
     busy=dropPut=true;
     await send(page);
     await expectStatus(page,/相册正忙|PhotoHouse is busy/);
@@ -224,6 +264,9 @@ async function runBoundary(page){
     assert.deepEqual(creates[0].body,creates[1].body);
     assert.equal(creates[1].result.offset,chunk);
     assert.equal(creates[1].result.upload_id,creates[0].result.upload_id);
+    assert.match(resumedPhase,/(相册已收到|Received by PhotoHouse).*4\.0 MiB/);
+    assert.match(confirmingPhase,/等待相册确认|Waiting for confirmation/);
+    assert.equal(await page.evaluate(()=>window.maxRead),chunk);
     assert.equal(completions.length,1);
     let position=0;
     for(const [offset,length] of puts){assert.equal(offset,position);assert.ok(length<=chunk);position+=length;}
@@ -237,6 +280,9 @@ async function runBoundary(page){
     assert.equal(creates[2].result.asset_id,completions[0]);
     assert.equal(puts.length,sent);assert.equal(completions.length,1);
     assert.equal(await page.evaluate(()=>localStorage.getItem('photohouse.upload.v1')),null);
+    assert.ok(await page.locator('#web-upload-phase').isHidden());
+    assert.equal(await page.locator('#web-upload-phase').textContent(),'');
+    assert.ok(await page.locator('#web-upload-choices').isVisible());
     assert.ok(await page.evaluate(()=>window.maxRead<=4*1024*1024));
     console.log('PASS',engine.name(),position,'bytes,',sent,'PUTs, 429, reopen twice, one pending review receipt');
     await runBoundary(page);
