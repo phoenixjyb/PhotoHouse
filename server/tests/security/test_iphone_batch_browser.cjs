@@ -269,6 +269,7 @@ async function capture(form, name, target) {
     await send.click();
     await status.filter({hasText: /2 received for review|已收到 2 个待审核文件/})
       .filter({hasText: /1 repeated selection|1 个重复选择/}).waitFor();
+    assert.doesNotMatch(await status.textContent(),/0 rejected|拒绝了 0|0 个文件需要检查/);
     assert.deepEqual(uploads.map(row => row.sha256), [images[0], images[1], images[1], images[0]].map(digest));
     assert.equal(new Set(uploads.map(row => row.request_id)).size, 2);
     assert.equal(uploads[1].request_id, uploads[2].request_id);
@@ -277,11 +278,31 @@ async function capture(form, name, target) {
     assert.ok(uploads.every(row => row.kind === 'image' && !('destination_library_id' in row)));
     assert.deepEqual(puts, [0, 0], 'committed bytes are neither replayed nor duplicated');
     assert.ok(await queue.isHidden());
+    const filenameToggle = page.locator('#my-uploads-filenames');
+    await filenameToggle.check();
+    assert.ok(await page.locator('#web-upload-recovery').isHidden());
+    assert.ok(await page.locator('#web-upload-guide').isHidden());
+    assert.ok(await send.isHidden());
+    const labels = page.locator('#my-uploads-list .receipt-local-file:visible');
+    assert.deepEqual(await labels.locator('bdi').allTextContents(), Array(2).fill('IMG_0001.PNG'));
+    const positions = await labels.locator('small').allTextContents();
+    assert.match(positions[0], /File 2 of 3|本批第 2 项，共 3 项/);
+    assert.match(positions[1], /File 1 of 3|本批第 1 项，共 3 项/);
+    await page.locator('#my-uploads-name-toggle').evaluate(el=>el.scrollIntoView({block:'center'}));
+    await page.screenshot({path:path.join(artifacts,'same-name-receipts.png')});
+    await page.locator('#my-uploads-panel > summary').click();
+    await page.locator('#my-uploads-list .receipt-card').first().waitFor({state:'detached'});
+    await open();
+    await page.locator('#my-uploads-list .receipt-card').first().waitFor();
+    assert.ok(await filenameToggle.isHidden());
+    assert.equal(await labels.count(),0);
 
     // Exercise both future decoder responses without requiring this fixture
     // server to install or configure a HEIC decoder.
     heicResponses.push([503, 'HEIC decoder unavailable'], [415, 'Unsupported HEIC photo']);
     await file.setInputFiles([payload('IMG_0008.HEIC', 'image/heic'), payload('forgotten.gif', 'image/gif')]);
+    assert.ok(await send.isVisible());
+    await page.locator('#web-upload-recovery').waitFor();
     await send.click();
     await status.filter({hasText: /temporarily unavailable|暂时无法处理/}).filter({hasText: /JPEG/}).waitFor();
     assert.match(await form.locator('#web-upload-name').textContent(), /IMG_0008.HEIC/);
@@ -303,6 +324,7 @@ async function capture(form, name, target) {
     ]);
     await send.click();
     await form.locator('#web-upload-rejections li').filter({hasText:'damaged.jpg'}).waitFor();
+    assert.match(await status.textContent(),/No files confirmed\. Check the file listed below|本批暂无上传回执。.*1 个文件需要检查/);
     assert.match(await skipped.textContent(), /other.gif/);
     assert.ok(await queue.isHidden());
     assert.ok(await send.isDisabled());

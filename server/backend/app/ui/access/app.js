@@ -132,7 +132,7 @@
   Object.assign(words.zh,{annotationListTitle:'已保存的留言',annotationAddTitle:'添加留言'});
   Object.assign(words.en,{tagReviewTitle:'Review suggested tags',tagReviewHelp:'Review suggestions for uploads already added to this library. The original and polished words stay visible; accepted tags can be found in memory search.',tagReviewEmpty:'No tags are waiting for review in this library.',tagReviewAccept:'Accept tag',tagReviewReject:'Reject tag',tagReviewSuggested:'Suggested tag',tagReviewSaved:'Tag decision saved.',tagReviewConflict:'This suggestion changed. Review the refreshed list.',tagReviewUncertain:'The decision could not be confirmed. Refresh before trying again.',tagReviewUnavailable:'Suggested tags could not load. Try Refresh.'});
   Object.assign(words.zh,{tagReviewTitle:'审核建议标签',tagReviewHelp:'审核已加入此相册库的上传内容所生成的标签建议。原文和润色文字仍可查看；接受的标签可在回忆搜索中找到。',tagReviewEmpty:'此相册库没有待审核的标签。',tagReviewAccept:'接受标签',tagReviewReject:'拒绝标签',tagReviewSuggested:'建议标签',tagReviewSaved:'标签审核结果已保存。',tagReviewConflict:'此建议已更新，请查看刷新的列表。',tagReviewUncertain:'暂时无法确认审核结果，请先刷新再重试。',tagReviewUnavailable:'暂时无法加载建议标签，请点击刷新。'});
-  const myUploadsState={page:1,total:0,load:0,busy:false,preparationController:null,preparationLoad:0};
+  const myUploadsState={page:1,total:0,load:0,busy:false,preparationController:null,preparationLoad:0,labels:null};
   const webUploadState={plan:null,operation:null,status:null,progress:null,skipped:null,recovery:null,rejections:[]};
   const WEB_UPLOAD_PHOTO_LIMIT=25*1024*1024, WEB_UPLOAD_VIDEO_LIMIT=16*1024**3;
   const WEB_UPLOAD_FILE_COUNT=100, WEB_UPLOAD_CHUNK=4*1024*1024;
@@ -179,9 +179,16 @@
     webUploadRetry:'PhotoHouse is busy. Trying again in {seconds} seconds…',
     webUploadInterrupted:'Upload interrupted. Resume in this tab or stop the batch.',
     webUploadPaused:'Upload paused. Resume in this tab or stop the batch.',
-    webUploadDone:'{received} received for review. {rejected} rejected by the server.',
-    webUploadDuplicates:'{count} repeated selections were already received.',
-    webUploadStopped:'Batch stopped. {received} already received for review.',
+    webUploadDone:'{received} received for review.',
+    webUploadNone:'No files confirmed.',
+    webUploadCheckOne:'Check the file listed below.',
+    webUploadCheckMany:'Check the {rejected} files listed below.',
+    receiptShowNames:'Show filenames from this batch',
+    receiptNameHelp:'Only in this tab until you close My uploads or pick more files.',
+    receiptFileNumber:'File {index} of {count}',
+    webUploadRepeatOne:'1 repeated selection skipped.',
+    webUploadDuplicates:'{count} repeated selections skipped.',
+    webUploadStopped:'Batch stopped.',
     webUploadStopUnknown:'The stop could not be confirmed. Try stopping again or resume to check the transfer.',
   });
   Object.assign(words.zh,{
@@ -227,9 +234,16 @@
     webUploadRetry:'相册正忙，{seconds} 秒后自动重试…',
     webUploadInterrupted:'上传中断。请在当前标签页继续上传，或停止本批上传。',
     webUploadPaused:'上传已暂停。请在当前标签页继续上传，或停止本批上传。',
-    webUploadDone:'已收到 {received} 个待审核文件。服务器拒绝了 {rejected} 个。',
-    webUploadDuplicates:'有 {count} 个重复选择的文件已收到。',
-    webUploadStopped:'已停止本批上传。已收到 {received} 个待审核文件。',
+    webUploadDone:'已收到 {received} 个待审核文件。',
+    webUploadNone:'本批暂无上传回执。',
+    webUploadCheckOne:'有 1 个文件需要检查，请查看下方说明。',
+    webUploadCheckMany:'有 {rejected} 个文件需要检查，请查看下方说明。',
+    receiptShowNames:'在回执上显示本批文件名',
+    receiptNameHelp:'仅本页可见。关闭“我的上传”或重新选文件后清除。',
+    receiptFileNumber:'本批第 {index} 项，共 {count} 项',
+    webUploadRepeatOne:'已跳过 1 个重复选择。',
+    webUploadDuplicates:'已跳过 {count} 个重复选择。',
+    webUploadStopped:'已停止本批上传。',
     webUploadStopUnknown:'暂时无法确认是否已停止。请重试停止操作，或继续上传以检查当前进度。',
   });
   Object.assign(words.en,{annotationRecord:'Record with microphone',annotationStop:'Stop recording',annotationRecording:'Recording… up to 60 seconds',annotationReady:'Recording ready. Save it to this batch or item.',annotationCaptureError:'Microphone recording is unavailable. You can choose a WAV file instead.'});
@@ -370,6 +384,8 @@
     }
   }
   function clearMyUploads(){
+    if(webUploadState.plan?.batch)webUploadState.plan.forgetNames=true;
+    clearReceiptNames();
     uploadStory.beginPage();
     uploadStory.reset();
     if(annotationState.capture)void annotationState.capture.stop(false);
@@ -478,7 +494,8 @@
     file.disabled=folder.disabled=Boolean(operation||plan?.batch);
     $('web-upload-choices').hidden=$('web-upload-help').hidden=Boolean(plan?.batch);
     const send=$('web-upload-send');
-    send.hidden=Boolean(operation);
+    const finished=message?.key==='webUploadDone'||message?.key==='webUploadStopped';
+    send.hidden=Boolean(operation)||finished;
     send.disabled=!plan||Boolean(operation);
     send.textContent=t(plan?.batch?'webUploadResume':'webUploadSend');
     $('web-upload-pause').hidden=!operation||operation.cancel;
@@ -505,7 +522,7 @@
     $('web-upload-name').textContent=selected?selected.name:'';
     $('web-upload-size').textContent=selected?uploadSize(selected.size):'';
     $('my-uploads-open').textContent=t(recovery==='webUploadRecovery'?'webUploadPending':'myUploads');
-    $('web-upload-guide').hidden=Boolean(recovery);
+    $('web-upload-guide').hidden=Boolean(recovery)||finished;
     const meter=$('web-upload-progress'),phase=$('web-upload-phase');
     phase.hidden=progress===null;
     meter.hidden=progress===null;
@@ -516,11 +533,20 @@
       phase.textContent=webUploadText(progress.label,{size:uploadSize(progress.offset),percent:progress.percent});
     }
     const hint=$('web-upload-recovery');
-    hint.hidden=!recovery;
-    hint.textContent=recovery?t(recovery):'';
+    // A different unfinished transfer can still need attention. Do not tell
+    // someone to keep this page open for a batch that already finished.
+    hint.hidden=!recovery||(finished&&recovery==='webUploadTemporary');
+    hint.textContent=hint.hidden?'':t(recovery);
     const status=$('web-upload-status');
-    let text=message?webUploadText(message.key,message.values):'';
-    if(message?.values.duplicates)text+=' '+webUploadText('webUploadDuplicates',{count:message.values.duplicates});
+    let text='';
+    if(finished){
+      const {received,rejected,duplicates}=message.values;
+      const lines=message.key==='webUploadStopped'?[t('webUploadStopped')]:[];
+      lines.push(received?webUploadText('webUploadDone',{received}):t('webUploadNone'));
+      if(rejected)lines.push(webUploadText(rejected===1?'webUploadCheckOne':'webUploadCheckMany',{rejected}));
+      if(duplicates)lines.push(webUploadText(duplicates===1?'webUploadRepeatOne':'webUploadDuplicates',{count:duplicates}));
+      text=lines.join(state.language==='zh'?'':' ');
+    }else if(message)text=webUploadText(message.key,message.values);
     // Announce phase changes, not each one-percent update to the meter.
     if(status.textContent!==text)status.textContent=text;
   }
@@ -528,7 +554,49 @@
     webUploadState.status=key?{key,values}:null;
     renderWebUpload();
   }
+  // Keep the connection between a local picker position and a receipt out
+  // of storage and URLs. Never retain a File or an object URL for this.
+  function rememberReceiptNames(plan,account,library){
+    if(plan.forgetNames||!$('my-uploads-panel').open)return;
+    const rows=new Map();
+    plan.files.forEach(({file,kind,receipt},i)=>{
+      if(!receipt)return;
+      const name=file.name.replace(/[\u202a-\u202e\u2066-\u2069]/g,'');
+      rows.set(receipt,{name,kind,bytes:file.size,index:i+1,count:plan.files.length});
+    });
+    if(rows.size)myUploadsState.labels={account,library,rows};
+  }
+  function receiptName(item){
+    const batch=myUploadsState.labels;
+    if(!batch||state.locked||batch.account!==state.profile?.account_id||batch.library!==state.library||
+       !$('my-uploads-panel').open)return null;
+    const entry=batch.rows.get(item.asset_id);
+    if(!entry||entry.kind!==item.kind||entry.bytes!==item.bytes)return null;
+    if(item.state==='available')return item.library_id===batch.library?entry:null;
+    return item.state==='awaiting_review'&&item.notes_available===true?entry:null;
+  }
+  function clearReceiptNames(){
+    myUploadsState.labels=null;
+    $('my-uploads-filenames').checked=false;
+    $('my-uploads-name-toggle').hidden=true;
+    for(const node of $('my-uploads-list').querySelectorAll('.receipt-local-file'))node.remove();
+  }
+  function renderReceiptNames(){
+    const holders=$('my-uploads-list').querySelectorAll('.receipt-local-file');
+    $('my-uploads-name-toggle').hidden=!holders.length;
+    for(const holder of holders){
+      holder.replaceChildren();
+      const entry=$('my-uploads-filenames').checked&&receiptName(holder.receipt);
+      holder.hidden=!entry;
+      if(!entry)continue;
+      const position=document.createElement('small'),name=document.createElement('bdi');
+      position.textContent=webUploadText('receiptFileNumber',entry);
+      name.textContent=entry.name;
+      holder.append(position,name);
+    }
+  }
   function clearWebUpload({skipped=null,rejections=[]}={}){
+    clearReceiptNames();
     webUploadState.operation?.controller.abort();
     Object.assign(webUploadState,{operation:null,plan:null,progress:null,skipped,recovery:null,rejections});
     $('web-upload-file').value='';
@@ -538,6 +606,7 @@
   }
   function selectWebMedia(input){
     if(webUploadState.operation||webUploadState.plan?.batch||!input.files.length)return;
+    clearReceiptNames();
     const files=webUploadState.plan?.files||[];
     if(['webUploadDone','webUploadStopped'].includes(webUploadState.status?.key)){
       webUploadState.skipped=null;
@@ -883,6 +952,7 @@
             entry.result='webUploadDuplicate';
           }else{
             plan.receipts.add(attempt.assetId);
+            if(!attempt.legacy)entry.receipt=attempt.assetId;
             entry.result='webUploadReceived';
           }
           rowStatus(plan.index,entry.result);
@@ -893,6 +963,7 @@
       const rejections=plan.files.filter(entry=>['webUploadHeicRejected','webUploadRejected'].includes(entry.result))
         .map(({file,result})=>({name:file.name,reason:result==='webUploadRejected'?'webUploadUnreadable':result}));
       clearWebUpload({skipped:webUploadState.skipped,rejections});
+      rememberReceiptNames(plan,account,library);
       webUploadStatus(cancel?'webUploadStopped':'webUploadDone',{
         received:plan.receipts.size,rejected:plan.rejected,duplicates:plan.duplicates,
       });
@@ -1302,6 +1373,7 @@
       label.append(input,copy);card.append(label);
     }
     function invalidatePicks(){
+      clearReceiptNames();
       beginPage();
       reset();cancelUploadPreparation();
       myUploadsState.load++;myUploadsState.busy=false;
@@ -1371,6 +1443,7 @@
 
   async function loadMyUploads(){
     if(state.locked||!state.profile||!$('my-uploads-panel').open)return;
+    $('my-uploads-name-toggle').hidden=true;
     uploadStory.beginPage();
     cancelUploadPreparation();const epoch=state.generation,account=state.profile.account_id,load=++myUploadsState.load,page=myUploadsState.page;
     const current=()=>!stale(epoch)&&account===state.profile?.account_id&&load===myUploadsState.load&&$('my-uploads-panel').open;
@@ -1415,12 +1488,18 @@
           card.prepend(heading);
           uploadStory.offer(card,item,current);
         }
+        if(receiptName(item)){
+          const holder=document.createElement('p');
+          holder.className='receipt-local-file';holder.hidden=true;holder.receipt=item;
+          title.after(holder);
+        }
         $('my-uploads-list').append(card);
       }
       $('my-uploads-status').textContent=t(data.total?'receiptHelp':'myUploadsEmpty');$('my-uploads-pages').hidden=data.total===0;
       $('my-uploads-page-label').textContent=`${t('page')} ${page} ${t('of')} ${Math.max(1,Math.ceil(data.total/10))}`;
       $('my-uploads-previous').disabled=page<=1;$('my-uploads-next').disabled=page*10>=data.total;
       uploadStory.checkPage(data.items);
+      renderReceiptNames();
       if(current())void loadUploadPreparation(page,data,{epoch,account,load});
     }catch(error){
       if(!current()||error.name==='AbortError')return;
@@ -8111,6 +8190,7 @@
   $('my-uploads-open').addEventListener('click',()=>{if(state.locked||state.busy)return;$('my-uploads-panel').open=true;$('my-uploads-panel').scrollIntoView({block:'start'});});
   $('my-uploads-panel').addEventListener('toggle',()=>{if($('my-uploads-panel').open){void webUploadHint();void loadMyUploads();}else clearMyUploads();});
   $('web-upload-file').addEventListener('change',event=>selectWebMedia(event.target));
+  $('my-uploads-filenames').addEventListener('change',renderReceiptNames);
   $('web-upload-folder').addEventListener('change',event=>selectWebMedia(event.target));
   $('web-upload-clear').addEventListener('click',()=>removeWebUploadSelection());
   $('web-upload-dismiss').addEventListener('click',()=>{

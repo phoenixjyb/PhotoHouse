@@ -38,6 +38,14 @@ accepts an optional `notes_for` library to return a `notes_available` flag on
 each personal receipt. The original response stays unchanged if omitted. Notes
 are fetched only when opened, with a fresh rights check.
 
+**Show filenames from this batch** is off by default. The open panel can
+match the first confirmed picker position and local basename to a current
+receipt for that account, library, media type and byte count. Pending items
+also need the matching destination flag. Older unbound transfers are excluded.
+The labels use no persistent storage. Discard them on panel close, a new
+selection, account or library change, or access loss. A completed batch hides
+the keep-open reminder. A recovery hint for a different upload stays visible.
+
 Owners can step through a snapshot of up to ten inbox items. Each item needs
 its own review plan and explicit approval. Skipping makes no write. If an
 approval receipt is lost, an explicit retry uses the same plan. The page

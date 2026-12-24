@@ -56,6 +56,12 @@ tab and library to keep your queue and story picks.
 
 ### Leave a Family note
 
+Just sent several similar photos? Turn on **Show filenames from this batch**
+in **My uploads**. Each matching receipt shows the name and position in your
+selection, even when two files have the same name. If you picked the same
+file twice, look for its first position. The labels disappear when you close
+**My uploads**, reload, switch accounts or libraries, or choose more files.
+
 Open **My uploads** in the library you sent the files to. Tap **Family notes**
 on a receipt, including one awaiting review. When the library accepts notes,
 you can write a memory or add a recording. Choose whether it belongs to that
@@ -137,6 +143,11 @@ MP4、MOV 视频每个最多 **16 GiB**。长视频建议使用稳定的 Wi-Fi�
 和已经选好的故事画面。
 
 ### 给家人留言
+
+刚上传了好几张照片，不确定该给哪张留言？在**我的上传**里勾选**在回执上显示本批文件名**，
+就能看到每个文件的名字和选取顺序。同名文件可以按顺序区分。重复选了同一份文件时，
+回执会标出第一次选取的位置。关闭**我的上传**、刷新网页、切换账号或相册库、重新选择
+文件后，这些标记会清除。
 
 进入提交时选择的相册库，打开**我的上传**，在记录上轻点**家庭留言**。
 即使还在等待审核，只要相册库已开启留言功能，就可以写下回忆或添加录音。

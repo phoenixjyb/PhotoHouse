@@ -1650,6 +1650,13 @@ body:has(#assistant-form[data-voice-dock])::after{content:"";display:block;heigh
 .receipt-summary h3,.receipt-summary p{margin:0}
 .receipt-summary .fine{font-variant-numeric:tabular-nums;line-height:1.4}
 .receipt-summary .receipt-state{margin-top:.25rem;color:var(--accent);font-size:.86rem}
+#my-uploads-name-toggle{display:flex;align-items:center;gap:.7rem;margin:.5rem 0 1rem;
+  padding:.7rem .8rem;min-height:44px;border-radius:.75rem;background:var(--surface-soft);
+  font-weight:600;line-height:1.4;cursor:pointer;overflow-wrap:anywhere;color:var(--accent);scroll-margin-top:8rem}
+#my-uploads-name-toggle input{flex:none;margin:0;width:1.2rem;height:1.2rem;accent-color:var(--accent)}
+#my-uploads-name-toggle small,.receipt-local-file small{display:block;font-weight:400;color:var(--muted)}
+#my-uploads-list h3:has(+.receipt-local-file:not([hidden])){margin-block-end:0}
+#my-uploads-list .receipt-local-file{font-weight:600;margin:.1rem 0;overflow-wrap:anywhere;line-height:1.45}
 .upload-thumb{position:relative;display:grid;place-items:center;flex:none;width:4.5rem;max-width:31%;
   aspect-ratio:1;overflow:hidden;border-radius:.7rem;background:#edf1ed;color:#557766}
 .upload-thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
