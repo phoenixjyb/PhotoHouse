@@ -348,6 +348,10 @@ async function capture(form, name, target) {
     release();
     await status.filter({hasText: /Upload interrupted|上传中断/}).waitFor();
     assert.equal(await rows.count(), 3);
+    const skip = form.locator('#web-upload-skip');
+    assert.ok(await skip.isHidden(), 'never skip when the server may already have accepted bytes');
+    await skip.evaluate(el => el.dispatchEvent(new MouseEvent('click')));
+    assert.equal(await progress.evaluate(el => el.value), 1);
     await send.click();
     await status.filter({hasText: /2 received for review|已收到 2 个待审核文件/})
       .filter({hasText: /1 repeated selection|1 个重复选择/}).waitFor();
@@ -411,6 +415,134 @@ async function capture(form, name, target) {
     assert.ok(await queue.isHidden());
     assert.ok(await send.isDisabled());
     await capture(form, 'failed-receipt', exceptions);
+
+    // One phone original is unavailable between two readable pictures.
+    // Fail only that File's local reads. The other files use the real bridge.
+    const fixture = name => ({name, mimeType: 'image/jpeg',
+      buffer: fs.readFileSync(path.join(__dirname, 'fixtures', name))});
+    const firstPhoto = fixture('home-8x8.jpg'), lastPhoto = fixture('home-3840x2160.jpg');
+    const pendingPhoto = payload('waiting-for-original.png', 'image/png');
+    await page.evaluate(name => {
+      const slice = File.prototype.slice, read = FileReader.prototype.readAsArrayBuffer;
+      const deferred = new WeakSet();
+      File.prototype.slice = function(...args) {
+        const bytes = slice.apply(this, args);
+        if (this.name === name) deferred.add(bytes);
+        return bytes;
+      };
+      window.originalAvailable = 'fail';
+      FileReader.prototype.readAsArrayBuffer = function(blob) {
+        if (!deferred.has(blob) || window.originalAvailable === 'ready') return read.call(this, blob);
+        if (window.originalAvailable === 'checksum-only') {
+          window.originalAvailable = 'fail';
+          return read.call(this, blob);
+        }
+        if (window.originalAvailable === 'hold') {
+          window.pendingReader = this;
+          return;
+        }
+        queueMicrotask(() => this.dispatchEvent(new ProgressEvent('error')));
+      };
+      window.resetReader = () => {
+        File.prototype.slice = slice;
+        FileReader.prototype.readAsArrayBuffer = read;
+      };
+    }, pendingPhoto.name);
+    const start = uploads.length;
+    await file.setInputFiles([firstPhoto, pendingPhoto, lastPhoto]);
+    await send.click();
+    await send.waitFor({state: 'visible'});
+    assert.deepEqual(uploads.slice(start).map(row => row.filename), [firstPhoto.name]);
+    assert.match(await status.innerText(), /无法读取|couldn’t read/i);
+    assert.ok((await status.innerText()).includes(pendingPhoto.name));
+    assert.match(await send.innerText(), /重试此文件|Retry this file/);
+    assert.match(await skip.innerText(), /跳过.*继续|Skip.*continue/);
+    assert.equal(await progress.evaluate(el => el.value), 1);
+    await capture(form, 'local-read-zh', status);
+    await page.locator('#language').click();
+    assert.match(await skip.innerText(), /Skip.*continue/);
+    assert.match(await status.innerText(), /couldn’t read/i);
+    await page.setViewportSize({width: 1200, height: 900});
+    await capture(form, 'local-read-desktop', status);
+    await page.setViewportSize({width: 390, height: 844});
+    await page.evaluate(() => {document.documentElement.style.zoom = '150%';});
+    await capture(form, 'local-read-en-150', status);
+    const searchSource = page.locator('#search-source');
+    if (webkit) assert.ok(await searchSource.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await searchSource.evaluate(el => el.scrollIntoView({block: 'center'}));
+    if (artifacts) await page.screenshot({path:path.join(artifacts,'search-source-en-150.png')});
+    await page.evaluate(() => {document.documentElement.style.zoom = '100%';});
+    await skip.tap();
+    await status.filter({hasText: /2 received for review/}).waitFor();
+    assert.deepEqual(uploads.slice(start).map(row => row.filename), [firstPhoto.name, lastPhoto.name]);
+    assert.equal(uploads[start].batch, uploads[start + 1].batch);
+    assert.equal(await heicError.count(), 1);
+    assert.match(await heicError.innerText(), /waiting-for-original.png.*Skipped/s);
+    await filenameToggle.check();
+    assert.deepEqual(await labels.locator('small').allTextContents(), ['File 3 of 3', 'File 1 of 3']);
+    await capture(form, 'local-skip-result', status);
+    await page.locator('#language').click();
+    assert.match(await heicError.innerText(), /已跳过/);
+    assert.equal(await skip.isHidden(), true);
+
+    // A retry uses the original selection, then carries on with the next item.
+    await file.setInputFiles([pendingPhoto, payload('retry-next.png', 'image/png')]);
+    await send.click();
+    await skip.waitFor();
+    assert.equal(uploads.length, start + 2);
+    await page.evaluate(() => {window.originalAvailable = 'ready';});
+    await send.click();
+    await status.filter({hasText:/已收到/}).waitFor();
+    assert.deepEqual(uploads.slice(start + 2).map(row => row.filename), [pendingPhoto.name, 'retry-next.png']);
+    assert.equal(await heicError.count(), 0);
+
+    // Pausing a stalled final read makes finishing without it an explicit choice.
+    await page.evaluate(() => {window.originalAvailable = 'hold';});
+    await file.setInputFiles([firstPhoto, pendingPhoto]);
+    await send.click();
+    await page.waitForFunction(() => !!window.pendingReader);
+    assert.ok(await skip.isHidden());
+    await form.locator('#web-upload-pause').tap();
+    await skip.waitFor();
+    assert.match(await skip.innerText(), /跳过.*结束/);
+    assert.ok((await status.innerText()).includes(pendingPhoto.name));
+    await skip.focus();
+    await page.keyboard.press('Enter');
+    await status.filter({hasText:/已收到 1 个/}).waitFor();
+    assert.deepEqual(uploads.slice(start + 4).map(row => row.filename), [firstPhoto.name]);
+    assert.match(await heicError.innerText(), /waiting-for-original.png.*已跳过/s);
+
+    // A single unavailable photo can be retried or cancelled, never skipped.
+    await page.evaluate(() => {window.originalAvailable = 'fail';});
+    await file.setInputFiles(pendingPhoto);
+    await send.click();
+    await status.filter({hasText:/无法读取/}).waitFor();
+    assert.ok(await skip.isHidden());
+    assert.match(await send.innerText(), /重试此文件/);
+    await form.locator('#web-upload-cancel').click();
+    await status.filter({hasText:/已停止本批上传/}).waitFor();
+    assert.equal(uploads.length, start + 5);
+
+    // The phone can lose the file after the checksum, when the server has
+    // already opened a session. Resume must reuse that exact request.
+    const opened = uploads.length, sent = puts.length;
+    await page.evaluate(() => {window.originalAvailable = 'checksum-only';});
+    await file.setInputFiles([pendingPhoto, lastPhoto]);
+    await send.click();
+    await status.filter({hasText:/上传中断/}).waitFor();
+    assert.equal(uploads.length, opened + 1);
+    assert.equal(puts.length, sent);
+    assert.ok(await skip.isHidden());
+    assert.match(await send.innerText(), /继续上传/);
+    await page.evaluate(() => {window.originalAvailable = 'ready';});
+    await send.click();
+    await status.filter({hasText:/已收到 2 个待审核文件/}).waitFor();
+    assert.deepEqual(uploads[opened + 1], uploads[opened]);
+    assert.deepEqual(uploads.slice(opened).map(row => row.filename), [pendingPhoto.name, pendingPhoto.name, lastPhoto.name]);
+    assert.equal(puts.length, sent + 2);
+    assert.ok(await page.evaluate(() => !JSON.stringify([localStorage,sessionStorage]).includes('waiting-for-original')));
+    await page.evaluate(() => window.resetReader());
+    console.log('PASS unavailable original, bilingual skip, ordered receipts, retry, stalled final file and session recovery');
 
     await file.setInputFiles([payload('Queue-private.heic', 'image/heic'), payload('New-private.gif', 'image/gif')]);
     assert.equal(await heicError.count(), 0);

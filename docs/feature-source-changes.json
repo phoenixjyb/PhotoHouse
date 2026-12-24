@@ -44445,6 +44445,42 @@
       "authorization_changed": false,
       "schema_changed": false,
       "notes": "Offer Chinese and English on-device previews for one selected file before sending. Release stale photo decodes and temporary video URLs, preserve upload checks and original file bytes, and verify dismissal, navigation, removal and retries in both browser engines."
+    },
+    {
+      "feature": "family-batch-recovery-20261224",
+      "source_commit": "f6e0c9444c1e3f65d7bb9d835e8f2dc869272c76",
+      "base_commit": "9d09e0c292b19ecf303afc7a2ab29baeec90748e",
+      "files": [
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": "76f4bb27210c0779afcfd8edfcd150be8f2b62ad3f137d53e8657c8c872054a7",
+          "sha256": "b8b1f3f0efec262077e9bcc82b40cb7ff682b09f09fdff0576566ec7e0b550e3"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "89c142ed6940cf48d5a4c78e00f916225eb3d395731c9930f570af1f9ec034f7",
+          "sha256": "bfd13b238e15bcc680a31daf192bacba8bc915f9de0090b6f2ed350aa1ccac94"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "c8950c4bef4403fe7a1ea930d6194ec6664015dffe6888535230edece3f890f4",
+          "sha256": "bcc417804a3f4eb8414ab5fd7602c826fb096ea3cb8ba1ea4e0f60718065a343"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "473ba7f685870539fe9f8867d92638e6c624931704f5182bf77d3a79f3e9c546",
+          "sha256": "5a00b4c616bae41c27d39b1e504d8e951d935c2e521f40d4f5b9da580d9d8a63"
+        },
+        {
+          "path": "server/tests/security/test_iphone_batch_browser.cjs",
+          "before_sha256": "7d64e773c4133c982c210344574b2893b8297252eec532b57a9b50ce977a96e6",
+          "sha256": "a34ee0d37cd096be3f98192515d7103f84fc6431ee233b6c9deaa9064df40849"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Offer retry or skip for unreadable or paused files during the initial device check. Preserve receipt positions and resume existing upload sessions. Wrap the mobile Search selector and exercise Chinese and English recovery with touch and keyboard in Edge and WebKit."
     }
   ]
 }

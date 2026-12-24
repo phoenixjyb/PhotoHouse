@@ -38,6 +38,20 @@
    again. The browser checks the file and the server confirms where to continue.
    **Stop batch** cancels the current partial transfer and leaves completed items intact.
 
+### If one file won’t open
+
+Check the filename above **Retry this file**. If the original is in iCloud,
+download it to your phone and retry. If the phone is still waiting for the
+original, tap **Pause upload** first.
+
+In a batch with several files, choose **Skip this file and continue** to
+send the rest, or **Skip this file and finish** on the last one. Check the
+list after the batch and select skipped files again later. Skipping is
+available only during the initial device check. If the transfer has already
+started, use **Resume upload** to check the progress saved by PhotoHouse.
+
+### File sizes and formats
+
 Choose up to 100 files in a batch. JPEG, PNG and single HEVC stills in
 HEIC/HEIF files can be up to **25 MiB** each. PhotoHouse keeps the original
 bytes it receives. If you want to send the original HEIC, select the unchanged
@@ -143,6 +157,17 @@ is still being prepared, you can return to the story and try again later.
    用原浏览器和原账号打开同一个相册库，重新选择**文件名和内容都相同**的文件，
    再次提交。系统核对后从服务器已收到的位置继续。**停止本批上传**会取消
    当前未传完的文件，已经收到的文件会保留。
+
+### 如果有一个文件打不开
+
+先核对**重试此文件**上方的文件名。如果原件在 iCloud，请先下载到手机再重试。
+如果手机一直在等待原件，可以先点**暂停上传**。
+
+一次选了多个文件时，点**跳过此文件并继续**即可先传其余文件。如果已是最后一个，
+点**跳过此文件并结束**。本批结束后可查看列表，稍后重新选择跳过的文件。
+只有在本机初次检查文件时才能跳过。如果文件已开始传输，点**继续上传**核对相册已收到的进度。
+
+### 文件大小和格式
 
 每批最多 100 个文件。JPEG、PNG 照片和采用 HEVC 编码的单张 HEIC/HEIF 静态照片
 每张最多 **25 MiB**。相册会保留收到的原文件。如需保留 HEIC 原图，可从“文件”
