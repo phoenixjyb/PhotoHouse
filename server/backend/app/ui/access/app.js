@@ -1169,7 +1169,14 @@
   const uploadStory=(()=>{
     const chosen=new Map(),list=$('upload-story-list'),tray=$('upload-story-picks');
     const start=$('upload-story-start'),clear=$('upload-story-clear'),notice=$('upload-story-status');
-    let limit=null,operation=null;
+    let limit=null,operation=null,feedback=null;
+    function message(key=null){
+      feedback=key;
+      notice.textContent=key?t(key):'';
+    }
+    function sourceTitle(id,kind){
+      return t(kind==='image'?'photo':'video')+' '+id;
+    }
     function author(){
       return !state.locked&&state.profile?.memberships.some(m=>m.available===true&&
         m.library_id===state.library&&['owner','contributor'].includes(m.role));
@@ -1180,9 +1187,12 @@
     function sync(){
       const enabled=limit>0&&author(),full=enabled&&chosen.size>=limit;
       let order=0;
-      for(const item of chosen.values()){
+      for(const [id,item] of chosen){
         item.position.textContent=String(++order);
         item.remove.disabled=!!operation;
+        const label=t('uploadStoryRemove').replace('{asset}',sourceTitle(id,item.kind));
+        item.remove.title=label;
+        item.remove.setAttribute('aria-label',label);
       }
       for(const input of $('my-uploads-list').querySelectorAll('.receipt-story-pick')){
         const pick=chosen.get(input.value);
@@ -1191,7 +1201,7 @@
         input.parentElement.hidden=!enabled;
         const copy=pick?t('uploadStoryPicked').replace('{order}',pick.position.textContent):t('uploadStoryPick');
         input.nextElementSibling.textContent=copy;
-        input.setAttribute('aria-label',copy+' · '+input.dataset.name);
+        input.setAttribute('aria-label',copy+' · '+sourceTitle(input.value,input.dataset.kind));
       }
       tray.hidden=!chosen.size;
       $('upload-story-count').textContent=String(chosen.size);
@@ -1206,22 +1216,21 @@
     }
     function reset(){
       operation?.abort();operation=null;
-      chosen.clear();list.replaceChildren();notice.textContent='';sync();
+      chosen.clear();list.replaceChildren();message();sync();
     }
     function drop(id){
       const item=chosen.get(id);
       if(!item)return;
-      item.row.remove();chosen.delete(id);notice.textContent='';sync();
+      item.row.remove();chosen.delete(id);message();sync();
     }
     function focusChoice(id){
       const box=[...$('my-uploads-list').querySelectorAll('.receipt-story-pick')].find(input=>input.value===id&&!input.disabled);
       (box||$('my-uploads-refresh')).focus();
     }
-    function pick(id,kind,name){
+    function pick(id,kind){
       const row=document.createElement('li'),remove=document.createElement('button'),position=document.createElement('span');
       row.dataset.asset=id;
-      const label=t('uploadStoryRemove').replace('{asset}',name);
-      remove.type='button';remove.title=label;remove.setAttribute('aria-label',label);
+      remove.type='button';
       remove.addEventListener('click',()=>{
         if(operation||chosen.get(id)?.row!==row)return;
         const neighbor=row.nextElementSibling||row.previousElementSibling;
@@ -1232,20 +1241,20 @@
       remove.append(uploadThumbnail(id,kind),position);
       row.append(remove);list.append(row);
       chosen.set(id,{kind,row,remove,position});
-      notice.textContent='';sync();
+      message();sync();
       list.scrollLeft=list.scrollWidth;
     }
-    function offer(card,item,name,current){
+    function offer(card,item,current){
       const id=item.asset_id;
       if(!eligible(item))return;
       const label=document.createElement('label'),input=document.createElement('input'),copy=document.createElement('span');
       label.className='receipt-story-choice';label.hidden=true;
       input.type='checkbox';input.className='receipt-story-pick';input.value=id;
-      input.dataset.name=name;
+      input.dataset.kind=item.kind;
       input.addEventListener('change',()=>{
         if(!current()||!card.isConnected||!eligible(item)||!limit||operation){sync();return;}
         if(!input.checked)drop(id);
-        else if(!chosen.has(id)&&chosen.size<limit)pick(id,item.kind,name);
+        else if(!chosen.has(id)&&chosen.size<limit)pick(id,item.kind);
         else sync();
       });
       label.append(input,copy);card.append(label);
@@ -1271,25 +1280,25 @@
       operation=controller;
       const current=()=>operation===controller&&!stale(epoch)&&state.profile?.account_id===account&&
         state.library===library&&!state.locked&&$('my-uploads-panel').open;
-      notice.textContent=t('uploadStoryChecking');sync();
+      message('uploadStoryChecking');sync();
       const timeout=setTimeout(()=>controller.abort(),30000);
       try{
         const response=await request('/uploads/story-selection',{method:'POST',epoch,signal:controller.signal,
           body:{library_id:library,asset_ids:ids}});
         if(!current())return;
-        if(controller.signal.aborted){notice.textContent=t('uploadStoryRetry');return;}
+        if(controller.signal.aborted){message('uploadStoryRetry');return;}
         if(response?.library_id!==library||!Array.isArray(response.items)||response.items.length!==ids.length||
           !response.items.every((item,index)=>item?.id===ids[index]&&item.kind===chosen.get(item.id)?.kind)){
           invalidatePicks();return;
         }
         const frames=response.items.map(({id,kind})=>({id,kind}));
         const opened=limit&&author()&&storyWorkspace?.fromUploads(frames);
-        notice.textContent=opened?'':t('uploadStoryBusy');
+        message(opened?null:'uploadStoryBusy');
       }catch(error){
         if(!current())return;
         if(error.status===401)await failure(error,epoch);
         else if(error.status===403)invalidatePicks();
-        else notice.textContent=t('uploadStoryRetry');
+        else message('uploadStoryRetry');
       }finally{
         clearTimeout(timeout);
         if(operation===controller){operation=null;sync();}
@@ -1301,11 +1310,19 @@
       reset();focusChoice(first);
     });
     start.addEventListener('click',()=>void open());
-    return {offer,reset,checkPage,sync,access(next){
-      if(limit===next)return;
-      limit=next;
-      if(next===0&&chosen.size)invalidatePicks();else sync();
-    }};
+    return {offer,reset,checkPage,sync,
+      get active(){return chosen.size>0;},
+      translate(){
+        message(feedback);
+        sync();
+        if(!operation&&!annotationState.capture&&$('my-uploads-panel').open)void loadMyUploads();
+      },
+      access(next){
+        if(limit===next)return;
+        limit=next;
+        if(next===0&&chosen.size)invalidatePicks();else sync();
+      }
+    };
   })();
 
   async function loadMyUploads(){
@@ -1351,7 +1368,7 @@
           body.append(title,meta,label);
           heading.append(uploadThumbnail(item.asset_id,item.kind),body);
           card.prepend(heading);
-          uploadStory.offer(card,item,title.textContent,current);
+          uploadStory.offer(card,item,current);
         }
         $('my-uploads-list').append(card);
       }
@@ -6276,7 +6293,7 @@
     if(state.busy||state.locked||!state.profile||document.hidden)return;
     const account=state.profile.account_id,epoch=state.generation;
     if(link&&(link!==receivedInvite||link.account!==account))return;
-    if(webUploadState.plan||webUploadState.operation||albumState.draft?.dirty||storyState.dirty){
+    if(webUploadState.plan||webUploadState.operation||uploadStory.active||albumState.draft?.dirty||storyState.dirty){
       if(link){link.notice='linkInProgress';renderInvitation();}
       else status('linkInProgress');
       return;
@@ -6525,7 +6542,7 @@
       void next(s);
     }
     function personalWork(){
-      return !!webUploadState.plan||!$('upload-story-picks').hidden||storyState.dirty||storyState.busy;
+      return !!webUploadState.plan||uploadStory.active||storyState.dirty||storyState.busy;
     }
     async function reveal(approved){
       if(!approved||stale(approved.epoch)||approved.library!==state.library||state.locked)return;
@@ -8558,7 +8575,11 @@
     closeAssistantWorkspace({restoreFocus:false,restoreScroll:false});
     if(assistantState.voiceSession.phase!=='idle')endAssistantVoice();
     state.language=state.language==='en'?'zh':'en';translate();
-    const keepWork=assistantState.pendingTurn||assistantState.busy||assistantState.transcribing||
+    // A full restore discards local File handles and cross-page picks. Keep
+    // this account and library in place while translating the open panel.
+    const keepUploads=webUploadState.plan||webUploadState.skipped||webUploadState.rejections.length||uploadStory.active;
+    if(keepUploads&&state.profile&&!state.locked)uploadStory.translate();
+    const keepWork=keepUploads||assistantState.pendingTurn||assistantState.busy||assistantState.transcribing||
       assistantState.transcriptReviewPending||assistantState.capture||assistantState.captureStarting||
       memoryCommunity?.isBookEditing?.()||peopleReviewState.person||$('oral-history-panel').open;
     if(state.profile&&!state.locked&&!keepWork)void restore(true,intent);

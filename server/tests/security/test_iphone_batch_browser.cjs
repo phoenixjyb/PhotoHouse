@@ -252,6 +252,17 @@ async function capture(form, name, target) {
     assert.ok(await send.isHidden());
     assert.ok(await form.locator('#web-upload-progress').isVisible());
     await capture(form, 'transfer-phone-zh');
+    // Change languages while the second PUT is still waiting for its receipt.
+    await page.locator('#language').click();
+    assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+    assert.deepEqual(await names(), Array(3).fill('IMG_0001.PNG'));
+    assert.ok(await form.locator('#web-upload-pause').isVisible());
+    assert.equal(await progress.evaluate(el => el.value), 1);
+    assert.match(await rows.nth(1).textContent(), /Current file/);
+    assert.match(await form.locator('#web-upload-phase').innerText(), /Received by PhotoHouse/);
+    await capture(form, 'transfer-phone-en', queue);
+    await page.locator('#language').click();
+    assert.match(await rows.nth(1).textContent(), /当前文件/);
     release();
     await status.filter({hasText: /Upload interrupted|上传中断/}).waitFor();
     assert.equal(await rows.count(), 3);

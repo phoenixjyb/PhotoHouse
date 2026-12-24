@@ -51,6 +51,9 @@ Each MP4 or MOV can be up to **16 GiB**.
 For long videos, use reliable Wi-Fi and keep the same copy in Files. Exporting
 a video again can change its bytes and start another transfer.
 
+You can switch between English and 中文 during an upload. Stay in the same
+tab and library to keep your queue and story picks.
+
 ### Leave a Family note
 
 Open **My uploads** in the library you sent the files to. Tap **Family notes**
@@ -127,6 +130,9 @@ clears the temporary selection.
 
 MP4、MOV 视频每个最多 **16 GiB**。长视频建议使用稳定的 Wi-Fi，保留同一份
 视频以便续传。重新导出可能改变文件内容，需要从头上传。
+
+上传时可以切换中文和英文。在同一标签页和相册库里切换语言，会保留上传队列
+和已经选好的故事画面。
 
 ### 给家人留言
 
