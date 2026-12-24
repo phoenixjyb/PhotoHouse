@@ -3,18 +3,18 @@ window.PHOTOHOUSE_ROADMAP = {
   "schema_version": 1,
   "updated_at": "2026-12-24",
   "snapshot_label": {
-    "en": "24 December 2026 · Jude Search update",
-    "zh": "2026 年 12 月 24 日 · 小贾搜索进展"
+    "en": "24 December 2026 · Family sharing and Jude",
+    "zh": "2026 年 12 月 24 日 · 家人分享与小贾"
   },
   "runtime_notice": {
     "severity": "info",
     "title": {
-      "en": "Jude Search updates awaiting Windows rollout",
-      "zh": "小贾搜索更新，待部署到 Windows"
+      "en": "Family sharing and Jude updates await Windows rollout",
+      "zh": "家人分享和小贾搜索的更新待部署到 Windows"
     },
     "body": {
-      "en": "PR #165 brought date corrections, counts across pages and filter undo to main. In local tests, Jude can also follow a photo to its capture date and find videos from that day. These updates still need a Windows rollout and a family microphone test.",
-      "zh": "PR #165 已将日期更正、跨页统计和撤销筛选合入主分支。本地测试中，小贾还能回答某张照片是哪天拍的，再查找那天的视频。这些更新仍待部署到 Windows，并用家庭设备的麦克风试用。"
+      "en": "In local tests, a relative joined by invitation, uploaded a HEIC photo and shared a story. Jude found videos from the day a photo was taken. After deployment, we’ll try an interrupted iPhone upload and spoken follow-ups.",
+      "zh": "本地测试中，受邀家人上传了 HEIC 照片并分享了故事。小贾也能根据照片的拍摄日期查找当天的视频。部署后还需用 iPhone 试传并中断后续传，再用语音连续追问。"
     }
   },
   "areas": [
@@ -259,6 +259,72 @@ window.PHOTOHOUSE_ROADMAP = {
             "zh": "ANDROID_UPLOAD_RECOVERY.md"
           },
           "at": "2026-11-25",
+          "state": "verified"
+        }
+      ]
+    },
+    {
+      "id": "family-contributions",
+      "area": "intake",
+      "stage": "source_ready",
+      "priority": "now",
+      "title": {
+        "en": "Invite relatives to share photos, videos and stories",
+        "zh": "邀请亲友分享照片、视频和故事"
+      },
+      "summary": {
+        "en": "A relative joins one library, sends a batch from their phone and adds a memory. A contributor can turn approved uploads into a story.",
+        "zh": "亲友受邀加入指定相册库，用手机批量上传并留言。协作者还可以把审核通过的照片和视频编成故事。"
+      },
+      "implementation": [
+        {
+          "en": "The owner chooses Viewer or Contributor and sends a private link. It works once and expires after 24 hours.",
+          "zh": "相册主人选择浏览者或协作者后，私发一次性邀请链接。链接 24 小时内有效。"
+        },
+        {
+          "en": "Choose up to 100 items. Each photo can be up to 25 MiB, including supported HEIC stills. MOV and MP4 videos can resume up to 16 GiB each.",
+          "zh": "每批最多 100 项。单张照片不超过 25 MiB，支持符合要求的 HEIC 静态照片。MOV 和 MP4 视频每个最多 16 GiB，可断点续传。"
+        },
+        {
+          "en": "Owners can read Family notes and approve each upload. Contributors can choose up to 48 approved items across pages. A photo and video kept their order after saving and reopening a story locally.",
+          "zh": "相册主人可查看家庭留言并逐条审核。协作者可跨页选取最多 48 项已通过审核的内容。本地测试中，保存故事后再次打开，照片和视频的顺序保持不变。"
+        }
+      ],
+      "gaps": [
+        {
+          "en": "A real iPhone transfer over a changing connection and playback of the approved video still need a household test.",
+          "zh": "还需用家里的 iPhone 在切换网络时试传，并在视频审核通过后确认能正常播放。"
+        }
+      ],
+      "next_step": {
+        "en": "After deployment, invite a relative, interrupt a video, resume it and check for one receipt. Approve the batch item by item, then reopen the story from a second account.",
+        "zh": "部署后邀请一位家人，中断视频上传再续传，确认只有一份回执。逐项审核后，用另一账号打开保存的故事。"
+      },
+      "delivery_note": {
+        "en": "PRs #167–169 merged the invitation and upload tools. The review and story improvements have passed local checks.",
+        "zh": "邀请和上传功能已通过 PR #167–169 合入主分支。审核和故事体验的后续改进通过了本地测试。"
+      },
+      "acceptance_note": {
+        "en": "Windows deployment and an iPhone trial are pending. An upload receipt alone does not confirm approval or playback.",
+        "zh": "待部署到 Windows 并在 iPhone 上试用。收到上传回执后，还要分别确认审核结果和播放状态。"
+      },
+      "evidence": [
+        {
+          "kind": "source",
+          "label": {
+            "en": "FAMILY_CONTRIBUTIONS.md",
+            "zh": "FAMILY_CONTRIBUTIONS.md"
+          },
+          "at": "2026-12-24",
+          "state": "verified"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Chromium and WebKit · generated HEIC and MP4",
+            "zh": "Chromium 和 WebKit · 测试用 HEIC 照片和 MP4 视频"
+          },
+          "at": "2026-12-24",
           "state": "verified"
         }
       ]
@@ -810,8 +876,8 @@ window.PHOTOHOUSE_ROADMAP = {
         "zh": "在家庭设备上试着中途切换语言，查找与某张照片同一天拍摄的视频。同时核对筛选条件、回复和缩略图。"
       },
       "delivery_note": {
-        "en": "PR #165 is merged. Follow-ups about a specific picture and corrections to names or places have passed local tests. Windows and microphone checks are pending.",
-        "zh": "PR #165 已合并。围绕具体画面的追问和人物、地点更正已通过本地测试，仍待在 Windows 和真实麦克风上验证。"
+        "en": "PRs #165 and #166 are merged. Follow-ups about a specific picture and corrections to names or places have passed local tests. Windows and microphone checks are pending.",
+        "zh": "PR #165 和 #166 已合并。围绕具体画面的追问和人物、地点更正已通过本地测试，仍待在 Windows 和真实麦克风上验证。"
       },
       "acceptance_note": {
         "en": "Test with real user phrasing without hardcoding a demonstration.",

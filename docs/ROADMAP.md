@@ -4,7 +4,7 @@
 [Bilingual download / 双语下载](product-roadmap/roadmap.md) ·
 [Maintenance / 维护](product-roadmap/README.md)
 
-Reviewed **2026-12-13**. The bilingual roadmap tracks implementation, dated
+Updated **2026-12-24**. The bilingual roadmap tracks implementation, dated
 Windows delivery and household acceptance separately. The production page is
 served under `/roadmap/`. See [Project Status](PROJECT_STATUS.md) for each
 installed revision and the most recent Windows results.
@@ -28,6 +28,14 @@ installed revision and the most recent Windows results.
    and prose against original material. Exercise approved Web, phone and TV
    journeys separately. Keep optional cloud proofreading off by default and
    show the proposed payload before any opt-in request.
+5. **Family contributions.** Follow the [iPhone guide](FAMILY_CONTRIBUTIONS.md)
+   after deployment. Invite a contributor and resume an interrupted video.
+   Check for one receipt, owner approval and playback. Save a story and have
+   a second account read it in the intended order.
+
+   **家人分享。** 部署后按 [iPhone 指南](FAMILY_CONTRIBUTIONS.md)邀请协作者，
+   试传视频并中断后续传。确认只有一份回执，主人审核后可以播放。保存故事后，
+   请另一位家人打开并核对顺序。
 
 ## Operating decisions
 

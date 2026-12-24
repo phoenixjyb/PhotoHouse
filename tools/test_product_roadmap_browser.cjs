@@ -14,7 +14,7 @@ const screenshot=async(page,name)=>{ if(screenshots) await page.screenshot({path
  page.on('pageerror',e=>errors.push(e.message));
  let url=pathToFileURL(root+'/index.html').href;
  await page.goto(url+'?lang=en');
- await page.waitForSelector('.feature-card'); assert.equal(await page.locator('.feature-card').count(),26);
+ await page.waitForSelector('.feature-card'); assert.equal(await page.locator('.feature-card').count(),27);
  await page.locator('#area-nav button[data-area=operations]').click();
  assert.equal(await page.locator('.feature-card').count(),1);
  assert.match(await page.locator('#installation-and-recovery').innerText(),/Installation and recovery/);
@@ -25,7 +25,7 @@ const screenshot=async(page,name)=>{ if(screenshots) await page.screenshot({path
  assert.equal(await page.locator('#literal-search details').getAttribute('open'),'');
  assert.match(await page.locator('#literal-search').innerText(),/结构化照片搜索/);
  await page.locator('#stage-filter').selectOption('source_ready');
- assert.equal(await page.locator('.feature-card').count(),3);
+ assert.equal(await page.locator('.feature-card').count(),4);
  await page.locator('#search-input').fill('cloud');assert.equal(await page.locator('.feature-card').count(),1);
  await page.locator('[data-language=en]').click();assert.equal(await page.locator('#search-input').inputValue(),'cloud');assert.equal(await page.locator('.feature-card').count(),1);
  await page.locator('#clear-filters').click();
@@ -43,7 +43,42 @@ const screenshot=async(page,name)=>{ if(screenshots) await page.screenshot({path
  assert.equal(await page.locator('#automatic-intake details').getAttribute('open'),'');
  assert.equal(await page.locator('html').getAttribute('lang'),'en');
  await page.locator('#search-input').fill('no-such-feature-qx');assert.equal(await page.locator('.feature-card').count(),0);assert.ok(await page.locator('#empty-state').isVisible());
- await page.locator('#empty-state button').click();assert.equal(await page.locator('.feature-card').count(),26);
+ await page.locator('#empty-state button').click();assert.equal(await page.locator('.feature-card').count(),27);
+ await page.goto(url+'?lang=en#family-contributions');
+ const sharing=page.locator('#family-contributions');
+ assert.equal(await sharing.getAttribute('data-stage'),'source_ready');
+ assert.equal(await sharing.locator('details').getAttribute('open'),'');
+ assert.match(await sharing.innerText(),/Windows deployment and an iPhone trial are pending/);
+ await page.locator('#search-input').fill('HEIC');
+ assert.equal(await page.locator('.feature-card').count(),1);
+ for(const [language,width,title] of [['en',1280,'Invite relatives'],['zh',390,'邀请亲友'],['en',320,'Invite relatives']]){
+   await page.setViewportSize({width,height:950});
+   await page.locator('[data-language='+language+']').click();
+   const text=await sharing.innerText();
+   for(const word of [title,'HEIC','16 GiB','25 MiB','48','#167','169'])assert.ok(text.includes(word),word);
+   assert.equal(await page.locator('#search-input').inputValue(),'HEIC');
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   // A native select can silently clip its label without widening the page.
+   const clipped=await page.locator('.filter-select select').evaluateAll(selects=>{
+     const ctx=document.createElement('canvas').getContext('2d');
+     return selects.flatMap(select=>{
+       const style=getComputedStyle(select);
+       ctx.font=style.font;
+       const available=select.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-18;
+       return Array.from(select.options,option=>option.textContent)
+         .filter(label=>ctx.measureText(label).width>available);
+     });
+   });
+   assert.deepEqual(clipped,[],'filter options must fit at '+width+'px');
+   if(screenshots&&width<=390){
+     await page.locator('.filters').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+     await page.locator('.filters').screenshot({path:path.join(screenshots,'filters-'+width+'.png')});
+   }
+   await sharing.evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+   const box=await sharing.boundingBox();
+   assert.ok(box.y>=0&&box.y+Math.min(box.height,850)<=950,'family card in view at '+width+'px '+JSON.stringify(box));
+   await screenshot(page,'ph-sharing-'+language+'-'+width+'.png');
+ }
  await page.goto(url+'?lang=zh');await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.className),'skip-link');
  assert.deepEqual(errors,[]);
  console.log('PASS bilingual content, URL override, filter/search/detail preservation, empty state, deep link, keyboard, 320/390/1440 and 200% layout');
