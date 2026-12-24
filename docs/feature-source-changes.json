@@ -44404,6 +44404,47 @@
       "authorization_changed": false,
       "schema_changed": false,
       "notes": "Ignore unrelated directory entry changes above private Search roots while checking path identity, owner, mode and reparse status. Preserve full protected directory and file checks. Exercise warm result parity, directory replacement and metadata changes."
+    },
+    {
+      "feature": "family-on-device-upload-preview-20261224",
+      "source_commit": "0ca9ba8475a8a0985a9a58440812bf990c8f8df6",
+      "base_commit": "ac26c98cdecee259561dc2f320f377cb6b51c350",
+      "files": [
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": "320eb4c88452010937a39827da08c64f5fa75800d4198e2a765c874ea80f6060",
+          "sha256": "76f4bb27210c0779afcfd8edfcd150be8f2b62ad3f137d53e8657c8c872054a7"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "867696a901c9f3473e69e43cadf9f37c2848a95bf4ef2345d5a64a8d093a75fc",
+          "sha256": "89c142ed6940cf48d5a4c78e00f916225eb3d395731c9930f570af1f9ec034f7"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "d67b5c1a50b10872550cb2c2f0c5ac862558a7e92d58496ad2ab2dea391c2f03",
+          "sha256": "c8950c4bef4403fe7a1ea930d6194ec6664015dffe6888535230edece3f890f4"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "60e2058e5c9f35b626d751589e74393ac55a58a567729def5bd8020f8057f274",
+          "sha256": "473ba7f685870539fe9f8867d92638e6c624931704f5182bf77d3a79f3e9c546"
+        },
+        {
+          "path": "server/tests/security/test_iphone_batch_browser.cjs",
+          "before_sha256": "c86104bad6b09c2ddb2a6e3f46a9b2419d2bb800b6d3171ac6df5b75d8a3e6d4",
+          "sha256": "7d64e773c4133c982c210344574b2893b8297252eec532b57a9b50ce977a96e6"
+        },
+        {
+          "path": "server/tests/security/test_video_upload_review_browser.cjs",
+          "before_sha256": "102cfd03890ce43b1eb6026e360559c2caa31c9d26be2a9bb558fd46f68c4452",
+          "sha256": "4342d63a9ea7f38ff4dd1f5468bbe0c2f5b84dae67b386dd920581f07ffcdfbc"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Offer Chinese and English on-device previews for one selected file before sending. Release stale photo decodes and temporary video URLs, preserve upload checks and original file bytes, and verify dismissal, navigation, removal and retries in both browser engines."
     }
   ]
 }
