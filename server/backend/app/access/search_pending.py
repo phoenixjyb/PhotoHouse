@@ -74,8 +74,8 @@ def _quote_mask(query):
     return residue, quotes, True
 
 
-def _has_explicit_date(text, today):
-    dates, _residue, error = _extract_dates(text, today)
+def _has_explicit_date(text, today, *, counted_ago=True):
+    dates, _residue, error = _extract_dates(text, today, counted_ago=counted_ago)
     return bool(dates) or error is not None
 
 
@@ -288,9 +288,11 @@ def validate_pending(value):
     outside, quotes, quotes_valid = _quote_mask(value['query'])
     age_phrase = {1: _LEGACY_AGE_PHRASE, 2: _V2_AGE_PHRASE, 3: _AGE_PHRASE}[value['version']]
     spans = [(match.start(), match.end()) for match in age_phrase.finditer(value['query'])]
+    # Private v1–3 receipts may predate recognition of "two days ago".
+    # Creation and resumption check find_date_slot with the current grammar.
     if (not quotes_valid or len(spans) != 1 or spans[0] != (start, end) or
             any(start < quote.end() and end > quote.start() for quote in quotes) or
-            _has_explicit_date(d.fold(outside), date(2000, 1, 1))):
+            _has_explicit_date(d.fold(outside), date(2000, 1, 1), counted_ago=False)):
         raise _invalid()
     return dict(value)
 

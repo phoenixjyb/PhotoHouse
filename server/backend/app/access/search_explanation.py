@@ -41,6 +41,21 @@ _EMPTY_QUERY_PHRASES = frozenset((
     '为什么没有结果',
     '为什么没有results',
 ))
+_PREVIOUS_SEARCH = frozenset((
+    'go back one search', 'go back to my previous search', 'go back to the previous search',
+    'go back to the last search', 'back to the previous search', 'back to my previous search',
+    'back to the previous results', 'go back to the previous results',
+    'show the previous results', 'show me the previous results', 'undo the last search',
+    '回到上一次搜索', '回到上次搜索', '返回上一次搜索', '回到上一次查找',
+    '回到刚才的搜索', '回到刚才的结果', '回到上一组结果', '返回上一组结果', '上一组结果',
+))
+_LAST_MATCHES = frozenset((
+    'go back to the last search with matches', 'go back to the last results with matches',
+    'go back to the last search that worked', 'show me the last search with results',
+    'show the last search with matches', 'back to the last matches',
+    '回到上次有结果的搜索', '回到上一次有结果的搜索', '回到上次有结果的查找',
+    '回到上次找到的结果', '回到上次有匹配的搜索', '回到刚才有结果的那次',
+))
 _TERMINAL_PUNCTUATION = frozenset('?!。？！.,;:，；：、')
 _MAX_BYTES = 600
 
@@ -76,21 +91,35 @@ def explain_count(total, counts, filters, language):
     return (result + ' ' + people_scope_notice(filters, language)).rstrip()
 
 
-def describe_filter_query(words) -> bool:
-    """Recognize only a complete, closed request to explain active filters."""
+def _polite_query(words):
     if type(words) is not str:
-        return False
+        return ''
     normalized = _normalize_query(words)
     # Politeness is a complete optional token at either edge, never an
     # allowance for a request embedded in a larger action.
     for token in ('please', '请'):
-        if normalized.startswith(token + ' '):
-            normalized = normalized[len(token):].strip()
+        if normalized.startswith((token + ' ', token + ',')):
+            normalized = normalized[len(token):].lstrip(', ')
         elif token == '请' and normalized.startswith(token):
             normalized = normalized[len(token):].strip()
         if normalized.endswith(' ' + token):
-            normalized = normalized[:-len(token)].strip()
-    return normalized in _FILTER_QUERY_PHRASES
+            normalized = normalized[:-len(token)].rstrip(', ')
+    return normalized
+
+
+def describe_filter_query(words) -> bool:
+    """Recognize only a complete, closed request to explain active filters."""
+    return _polite_query(words) in _FILTER_QUERY_PHRASES
+
+
+def search_history_action(words):
+    """Only an explicit whole utterance can replace all current search filters."""
+    query = _polite_query(words)
+    if query in _PREVIOUS_SEARCH:
+        return 'previous'
+    if query in _LAST_MATCHES:
+        return 'matches'
+    return None
 
 
 def describe_empty_query(words) -> bool:

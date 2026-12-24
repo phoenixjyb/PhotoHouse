@@ -7,6 +7,7 @@ import tempfile
 import threading
 import unittest
 import uuid
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'backend'))
@@ -55,6 +56,41 @@ class AssistantWorkspaceTurnStoreTests(unittest.TestCase):
         return self.store.begin_turn(self.account, self.library, self.thread,
                                      new_id() if request is None else request,
                                      revision, text)
+
+    def _search(self, revision, media, *, binding='a', version=2):
+        row = self.begin(revision=revision, text='Find ' + media)
+        ctx = dict(context(filters={'media': [media]}), binding=binding * 64, search_version=version)
+        self.store.complete_turn(self.account, self.library, self.thread,
+                                 row['request_id'], row['lease_id'], dict(summary(ctx=ctx), version=version))
+        return ctx
+
+    def test_recall_cannot_cross_an_expired_search_or_refresh_its_retention(self):
+        self._search(0, 'image')
+        self.now[0] += 10
+        latest = self._search(1, 'video')
+        self.now[0] += RETENTION_SECONDS - 10
+        row = self.begin(revision=2, text='回到上一次搜索')
+        self.assertEqual(row['context'], latest)
+        self.assertIsNone(row['prior_search'])
+
+    def test_recall_stops_at_changed_binding_or_search_protocol(self):
+        self._search(0, 'image')
+        self._search(1, 'video', binding='c')
+        self._search(2, 'image', version=3)
+        latest = self._search(3, 'video')
+        row = self.begin(revision=4, text='back to the last matches')
+        self.assertEqual(row['context'], latest)
+        self.assertIsNone(row['prior_search'])
+
+    def test_recall_uses_bounded_turns_and_ordinary_questions_skip_the_trail_read(self):
+        self._search(0, 'image')
+        with patch.object(self.store, '_prior_search_for', side_effect=AssertionError):
+            self._search(1, 'video')
+            latest = self._search(2, 'video')
+        with patch.object(module, 'SEARCH_RECALL_TURNS', 2):
+            row = self.begin(revision=3, text='回到上一组结果')
+        self.assertEqual(row['context'], latest)
+        self.assertIsNone(row['prior_search'])
 
     def test_pending_replay_context_commit_and_latest_turn(self):
         first = self.begin()

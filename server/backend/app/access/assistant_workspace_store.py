@@ -30,6 +30,7 @@ LEASE_SECONDS = 90
 MAX_CARDS = 40
 MAX_RECEIPTS = 20
 HISTORY_PAGE_SIZE = 20
+SEARCH_RECALL_TURNS = 20
 MAX_INPUT_BYTES = 1024
 MAX_THREAD_LABEL_QUERY_BYTES = 256
 MAX_REPLY_BYTES = 8192
@@ -988,6 +989,50 @@ class AssistantWorkspaceStore:
         return (None if row is None else _stored_context(row['context_json'], library_id))
 
     @staticmethod
+    def _prior_search_for(db, thread_id, account_id, library_id, revision, now, current, action):
+        """Rebuild the short search trail inside the turn reservation transaction.
+
+        Only return a candidate context. The protected search engine must still
+        validate the current and target snapshots before projecting any cards.
+        """
+        from .search_explanation import search_history_action
+        rows = db.execute('''SELECT revision,input_text,result_summary FROM turn_requests
+            WHERE thread_id=? AND account_id=? AND library_id=? AND status='completed'
+            AND expires_at>? AND revision>? AND revision<=? ORDER BY revision''',
+            (thread_id, account_id, library_id, now, revision - SEARCH_RECALL_TURNS, revision))
+        trail = []
+        last = 0
+        for row in rows:
+            if row['revision'] != last + 1:
+                trail.clear()
+            last = row['revision']
+            summary = _stored_summary(row['result_summary'], library_id)
+            context = summary['context']
+            if (summary['version'] != current['search_version'] or context is None or
+                    context['binding'] != current['binding'] or not context['filters'] or
+                    'pending_intent' in summary):
+                trail.clear()
+                continue
+            # Questions, ordinal opens and repeated identical searches are
+            # transparent. A numbered asset lookup never becomes a search.
+            if trail and trail[-1] == context:
+                continue
+            if summary['kind'] != 'results':
+                trail.clear()
+                continue
+            if search_history_action(row['input_text']):
+                # A successful return discards the intervening branch, so two
+                # consecutive requests walk backwards instead of toggling.
+                while trail and trail[-1] != context:
+                    trail.pop()
+            if not trail or trail[-1] != context:
+                trail.append(context)
+        if last != revision or not trail or trail[-1] != current:
+            return None
+        return next((item for item in reversed(trail[:-1])
+                     if action == 'previous' or item['total'] > 0), None)
+
+    @staticmethod
     def _pending_for(db, thread_id, account_id, library_id, revision, now, *, include_expired=False):
         # Only the immediately preceding completed exchange can supply a slot.
         # An intervening exchange or expired question never revives old intent.
@@ -1110,6 +1155,14 @@ class AssistantWorkspaceStore:
                                               expected_revision, now, include_expired=True)
             if pending_intent is not None:
                 result['pending_intent'] = pending_intent
+            elif (result['context'] is not None and result['context'].get('search_version') in (2, 3)
+                  and not require_resolved_scope):
+                from .search_explanation import search_history_action
+                action = search_history_action(input_text)
+                if action:
+                    result['prior_search'] = self._prior_search_for(
+                        db, thread_id, account_id, library_id, expected_revision, now,
+                        result['context'], action)
             db.commit()
             return result
 

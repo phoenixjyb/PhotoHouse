@@ -239,6 +239,21 @@ class AssistantAgentWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(october_result['filters']['date'], {
             'from': '2025-10-01', 'to': '2025-10-31'})
 
+    async def test_agent_can_step_back_without_exposing_private_search_context_to_runtime(self):
+        first = await self.post_turn('Find photos in 2032')
+        self.assertEqual(first.status_code, 200, first.text)
+        videos = await self.post_turn('只看视频', revision=1)
+        self.assertEqual(videos.json()['result']['filters']['media'], ['video'])
+        restored = await self.post_turn('回到上一次搜索', revision=2, agent=True)
+        self.assertEqual(restored.status_code, 200, restored.text)
+        result = restored.json()['result']
+        self.assertEqual(result['context'], first.json()['result']['context'])
+        self.assertEqual(result['items'], first.json()['result']['items'])
+        self.assertIsNone(result['effect'])
+        self.assertEqual(set(self.runtime.inputs[0]), {'version', 'locale', 'text', 'dialogue'})
+        for secret in ('prior_search', 'visible_ids', result['context']['fingerprint']):
+            self.assertNotIn(secret, str((self.runtime.inputs, self.runtime.tools)))
+
     async def test_ordinary_turn_is_default_and_never_calls_injected_runtime(self):
         response = await self.post_turn('find photos in 2032')
         self.assertEqual(response.status_code, 200, response.text)

@@ -231,6 +231,52 @@ class AssistantIntentSearchTests(unittest.TestCase):
                     context = turn['context']
         self.assertEqual(self.planner.calls, [])
 
+    def test_stateless_history_request_preserves_verified_results_without_scene_planning(self):
+        for ask in (self.turn, self.intent):
+            first = ask('find photos in September 2032').json()
+            self.assertEqual(first['context']['visible_ids'], ['103', '101'])
+            for words, hint in (('show me the previous results', 'private conversation'),
+                                ('回到上次有结果的搜索', '私密对话')):
+                with self.subTest(ask=ask.__name__, words=words):
+                    result = ask(words, context=first['context']).json()
+                    self.assertEqual(result['kind'], 'clarification')
+                    self.assertIn(hint, result['reply'])
+                    for field in ('context', 'filters', 'items', 'total', 'has_more'):
+                        self.assertEqual(result[field], first[field])
+                    self.assertIsNone(result['effect'])
+                    empty = ask(words).json()
+                    self.assertIsNone(empty['context'])
+                    self.assertEqual(empty['items'], [])
+                    changed = dict(first['context'], visible_ids=['101', '103'])
+                    self.assertEqual(ask(words, context=changed).status_code, 409)
+        self.assertEqual(self.planner.calls, [])
+
+    def test_counted_steps_move_between_real_matches_without_calling_the_scene_model(self):
+        self.mutate("UPDATE assets SET taken_at='2024-02-29' WHERE id=102")
+        self.mutate("UPDATE assets SET taken_at='2023-12-02' WHERE id=103")
+        self.mutate("UPDATE assets SET taken_at='2024-03-02' WHERE id=101")
+        with self.connection() as db:
+            self.install(reviewed(AccessService(db, clock=lambda: NOW)))
+        for ask in (self.turn, self.intent):
+            context = None
+            for words, start, end, ident in (
+                    ('找2023年12月的照片', '2023-12-01', '2023-12-31', '103'),
+                    ('那再往后两个月的视频呢？', '2024-02-01', '2024-02-29', '102'),
+                    ('What about photos from two months earlier?', '2023-12-01', '2023-12-31', '103'),
+                    ('Find photos on March 2, 2024', '2024-03-02', '2024-03-02', '101'),
+                    ('往前两天的视频', '2024-02-29', '2024-02-29', '102'),
+                    ('How about photos from two days later?', '2024-03-02', '2024-03-02', '101')):
+                with self.subTest(ask=ask.__name__, words=words):
+                    response = ask(words, context=context)
+                    self.assertEqual(response.status_code, 200, response.text)
+                    result = response.json()
+                    self.assertEqual(result['kind'], 'results', result)
+                    self.assertEqual(result['filters']['date'], {'from': start, 'to': end})
+                    self.assertEqual([item['id'] for item in result['items']], [ident])
+                    self.assertIsNone(result['effect'])
+                    context = result['context']
+        self.assertEqual(self.planner.calls, [])
+
     def test_media_question_starts_a_search_then_only_changes_the_type(self):
         for ask in (self.intent, self.turn):
             for words in ('有没有视频', 'Any videos?', 'Do we have videos?', '有视频吗？'):

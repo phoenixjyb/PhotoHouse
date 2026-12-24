@@ -21,6 +21,18 @@ def pending_for(query, *, labels=None, created_at=500):
 
 
 class SearchPendingDateTests(unittest.TestCase):
+    def test_older_time_receipts_remain_readable_but_competing_date_cannot_resume(self):
+        stale = pending_for('Find photos from childhood')
+        stale['query'] += ' two days ago'
+        self.assertEqual(validate_pending(stale), stale)
+        self.assertIsNone(find_date_slot(stale['query'], {'labels': []}, TODAY_DATETIME))
+        for response in ('two months ago', '两个月前'):
+            answer = resolve_date_answer(pending_for('Find photos from childhood'), response,
+                                         TODAY_DATETIME, {'enabled': ['date'], 'ambiguous': False,
+                                                          'labels': [], 'groups': {}})
+            self.assertIsNotNone(answer)
+            self.assertEqual(answer[1], {'from': '2032-07-01', 'to': '2032-07-31'})
+
     def test_closed_english_chinese_and_mixed_phrases_return_original_offsets(self):
         examples = (
             ("Find photos from childhood", "from childhood"),

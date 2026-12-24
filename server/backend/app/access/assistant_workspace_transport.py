@@ -881,8 +881,35 @@ def _validate_saved_reader_references(access, token, library, cards):
         raise
 
 
+def _recall_search(engine, token, library, current, target, action, lang, reply_length):
+    """Revalidate the search being left and reconstruct the destination from live cards."""
+    if target is not None:
+        if (not current or current['binding'] != target['binding'] or
+                target.get('search_version') != engine.search_version or not target['filters'] or
+                (action == 'matches' and target['total'] == 0)):
+            raise assistant_engine.AssistantChanged()
+        assistant_engine._context_result(engine, token, library, assistant_engine._context(current, library))
+        # Build the spoken confirmation only after the second read succeeds.
+        reply = None
+    elif action == 'matches':
+        reply = ('最近没有找到可以恢复的结果。想换个时间或条件吗？' if lang == 'zh' else
+                 'I couldn’t find an earlier search with matches. Try another date or filter.')
+    else:
+        reply = ('没有更早的搜索可以恢复。请告诉我想找什么。' if lang == 'zh' else
+                 'There’s no earlier search I can restore here. What would you like to find?')
+    context = target if target is not None else current
+    total = context['total'] if context else 0
+    summary = dict(version=engine.search_version, kind='results' if target else 'clarification',
+                   reply=reply, context=context, filters=context['filters'] if context else None,
+                   total=total, has_more=bool(context and total > len(context['visible_ids'])), effect=None)
+    result = _turn_result(engine, token, library, summary, recovered=False)
+    if target is not None:
+        result['reply'] = assistant_engine._restored_search_reply(result, lang, reply_length)
+    return result
+
+
 def _workspace_search_turn(engine, token, library, words, previous, clock, *, language,
-                            pending_intent=None, reply_length=None):
+                            pending_intent=None, reply_length=None, prior_search=None):
     """Resolve one server-owned date slot without changing either user input.
 
     Explicit v2/v3 searches may create pending state when the selected parser
@@ -892,6 +919,7 @@ def _workspace_search_turn(engine, token, library, words, previous, clock, *, la
     """
     from datetime import datetime
     from .assistant_search import SearchRuntime
+    from .search_explanation import search_history_action
     from .search_intent import intent_mode, _strong_content_cue_before
     from .search_refinement import plan_query as plan_deterministic, query_mode
     from .search_pending import (current_pending, description_context_digest,
@@ -910,7 +938,9 @@ def _workspace_search_turn(engine, token, library, words, previous, clock, *, la
     stamp = int(clock())
     now = datetime.fromtimestamp(stamp)
     lang = language if language in ('zh', 'en') else assistant_engine._language(words)
-    new_search = (intent_mode(words) if engine.search_version == 3 else query_mode(words)) == 'search'
+    history_action = search_history_action(words)
+    new_search = (not history_action and
+                  (intent_mode(words) if engine.search_version == 3 else query_mode(words)) == 'search')
     if type(previous) is dict and previous.get('search_version') == 4:
         if not new_search:
             # A legacy refinement cannot silently discard semantic order or
@@ -1041,6 +1071,10 @@ def _workspace_search_turn(engine, token, library, words, previous, clock, *, la
         # the original question's expiry is never extended by an invalid answer.
         return result, state if result['kind'] == 'clarification' else None
 
+    if history_action:
+        return _recall_search(engine, token, library, previous, prior_search, history_action,
+                              lang, reply_length), None
+
     if new_search and find_date_slot(words, {'labels': []}, now) is not None:
         entities = engine.call('entities', token, library, lambda: False, {'words': words})
         slot = (find_date_slot(words, entities, now) if not entities['ambiguous']
@@ -1073,6 +1107,13 @@ def _workspace_search_turn(engine, token, library, words, previous, clock, *, la
     result = assistant_engine._turn(engine, token, library, words, previous, clock,
                                     language=language, planner_outcome=planner_outcome,
                                     reply_length=reply_length)
+    if (not new_search and reply_length != 'brief' and previous and previous['total'] and
+            previous['filters'] and result['kind'] == 'results' and result['total'] == 0 and
+            result['filters'] and previous['binding'] == result['context']['binding']):
+        hint = (' 说“回到上次有结果的搜索”就能返回。' if lang == 'zh' else
+                ' Say “back to the last matches” to return.')
+        if len((result['reply'] + hint).encode('utf-8')) <= assistant_engine.MAX_REPLY_BYTES:
+            result['reply'] += hint
     if (engine.search_version == 3 and previous is not None and
             previous.get('search_version') == 3 and intent_mode(words) != 'search' and
             planner_outcome.get('status') == 'clarification' and
@@ -1080,11 +1121,14 @@ def _workspace_search_turn(engine, token, library, words, previous, clock, *, la
             result['kind'] == 'clarification' and result['context'] == previous):
         pending = make_description_pending(words, planner_outcome['binding'], previous, stamp)
         return result, pending
+    # An independent v3 search deliberately drops the old results. Bind a
+    # new exclusion question to the context actually kept by the planner.
     if (engine.search_version in (2, 3) and
             planner_outcome.get('status') == 'clarification' and
             planner_outcome.get('reason') == 'unsupported_negation' and
-            result['kind'] == 'clarification' and result['context'] == previous):
-        pending = make_exclusion_pending(words, planner_outcome['binding'], previous, stamp)
+            result['kind'] == 'clarification' and
+            (result['context'] == previous or (new_search and result['context'] is None))):
+        pending = make_exclusion_pending(words, planner_outcome['binding'], result['context'], stamp)
         return result, pending
     return result, None
 
@@ -1196,6 +1240,7 @@ async def _agent_turn(operation, *, store, access, engine, token, journal, journ
         dialogue = _agent_dialogue(history['exchanges'])
         tools = AgentTools(engine=engine, token=token, library=ident.library_id,
             words=ident.text, context=row['context'], pending_intent=row.get('pending_intent'),
+            prior_search=row.get('prior_search'),
             clock=access.clock, language=preferences['locale'], check=live,
             invalidated=operation.cancelled, reply_length=preferences['reply_length'])
 
@@ -1421,6 +1466,7 @@ async def create_turn(request: Request, thread_id: str):
                 result, pending_intent = await run_in_threadpool(_workspace_search_turn,
                     engine, token, library, words, row['context'], access.clock,
                     language=preferences['locale'], pending_intent=row.get('pending_intent'),
+                    prior_search=row.get('prior_search'),
                     reply_length=preferences['reply_length'])
             summary = {key: value for key, value in result.items() if key not in ('items', 'interpretation', 'semantic')}
             if pending_intent is not None:

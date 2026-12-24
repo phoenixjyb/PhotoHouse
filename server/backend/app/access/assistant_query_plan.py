@@ -40,6 +40,26 @@ _ZH_DIGITS = '〇一二三四五六七八九'
 _ZH_MONTH_NAME = r'十一|十二|十|[一二三四五六七八九]'
 _ZH_MONTH_VALUE = r'\d{1,2}|' + _ZH_MONTH_NAME
 _ZH_RELATIVE_MONTH = r'1[0-2]|0?[1-9]|' + _ZH_MONTH_NAME
+_DISTANCE_ZH = r'1[0-2]|[1-9]|[两兩]|' + _ZH_MONTH_NAME
+_DISTANCE_WORDS = 'one two three four five six seven eight nine ten eleven twelve'.split()
+_DISTANCES = {**_ZH_MONTHS, '两': 2, '兩': 2,
+              **{word: n for n, word in enumerate(_DISTANCE_WORDS, 1)}}
+
+
+def _distance_en(unit):
+    plural = '|'.join(_DISTANCE_WORDS[1:])
+    return rf'(?a:(?:one|1)\s+{unit}|(?:{plural}|1[0-2]|[2-9])\s+{unit}s)'
+
+
+def _distance_count(value):
+    number = value.split()[0].casefold()
+    return int(number) if number.isdecimal() else _DISTANCES[number]
+
+
+_COUNTED_AGO = re.compile(
+    rf'(?a:\b)(?:(?P<months>{_distance_en("month")})|(?P<days>{_distance_en("day")}))\s+ago(?a:\b)'
+    rf'|(?<![0-9零〇一二两兩三四五六七八九十百千万])(?P<count>{_DISTANCE_ZH})\s*'
+    r'(?:(?P<month_zh>[个個]\s*月)|天)\s*前', re.I)
 _ZH_EXACT_DAY = (
     r'(?:(?:(?P<year>(?:19|20)\d{2})[ \t]*年|(?P<relative_year>去年|今年))\s*)?'
     rf'(?P<month>{_ZH_MONTH_VALUE})[ \t]*月(?:份)?\s*'
@@ -188,7 +208,7 @@ def query_mode(words):
     value = re.sub(r'(?:呢|嗎|吗)$', '', value).strip()
     if _KEEP_PEOPLE_DIRECTIVE.fullmatch(value):
         return 'refine'
-    if _DATE_ONLY_WORD.fullmatch(value) or _BARE_MEDIA.fullmatch(value):
+    if _DATE_ONLY_WORD.fullmatch(value) or _COUNTED_AGO.fullmatch(value) or _BARE_MEDIA.fullmatch(value):
         return 'refine'
     if _DATE_ONLY_SHAPE.fullmatch(value):
         return 'refine'
@@ -214,6 +234,11 @@ def _month_bounds(year, month):
     return date(year, month, 1), date(year, month, monthrange(year, month)[1])
 
 
+def _shift_month(anchor, months):
+    years, month = divmod(anchor.month - 1 + months, 12)
+    return _month_bounds(anchor.year + years, month + 1)
+
+
 def _date_range(start, end):
     return {'from': start.isoformat(), 'to': end.isoformat()}
 
@@ -227,7 +252,7 @@ def _chinese_day(value):
     return _ZH_DIGITS.index(value)
 
 
-def _extract_dates(text, today, *, month_year=None):
+def _extract_dates(text, today, *, month_year=None, counted_ago=True):
     """Return (ranges, residue, error); every date-like span is consumed whole."""
     # Yearless months and days inherit context. Explicit/relative dates keep
     # their calendar meaning. Zero marks an active date without one clear year.
@@ -466,6 +491,20 @@ def _extract_dates(text, today, *, month_year=None):
         if not month_year:
             return [], text, 'conflicting_dates'
         add(match, *_month_bounds(month_year, month))
+
+    if counted_ago:
+        for match in _COUNTED_AGO.finditer(text):
+            if overlaps(match):
+                continue
+            count = _distance_count(match['count'] or match['months'] or match['days'])
+            try:
+                if match['months'] or match['month_zh']:
+                    add(match, *_shift_month(today, -count))
+                else:
+                    day = today - timedelta(days=count)
+                    add(match, day, day)
+            except (ValueError, OverflowError):
+                return [], text, 'invalid_date'
 
     relatives = (
         (r'(?<![a-z0-9_])today(?![a-z0-9_])|今天', lambda: (today, today)),
