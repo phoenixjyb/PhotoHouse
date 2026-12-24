@@ -44378,6 +44378,32 @@
       "authorization_changed": false,
       "schema_changed": false,
       "notes": "Offer a time-limited screen wake request during a visible transfer and keep upload controls reachable by keyboard behind the story tray. No change to server authority or upload storage."
+    },
+    {
+      "feature": "search-eligibility-ancestors-20261224",
+      "source_commit": "ab83f74f5bc471ec80b5ffac23d4d256b9c9c631",
+      "base_commit": "55779e6210cc1f4a3d1014011c45513ee42da5e1",
+      "files": [
+        {
+          "path": "server/backend/app/access/semantic_eligibility.py",
+          "before_sha256": "185b66c8aed84a7e04be2c570119ba65fa47cc0ec2d1b8bed39776c0fc4b6d93",
+          "sha256": "d8417f0904d0177b0e57d5354ff84ea555ccbea94731f9bef5775754b5cf741f"
+        },
+        {
+          "path": "server/tests/security/test_semantic_cached_sql_grammar.py",
+          "before_sha256": "9d673f899eae9ff50b1b3a3670c57eef8a2e40931332f21b6a462a4317620cc0",
+          "sha256": "6a0f234c1bae348805f9d5f3e75806ab7ebcf50b50f015d1ce8c7bdc75f6884d"
+        },
+        {
+          "path": "server/tests/security/test_semantic_eligibility.py",
+          "before_sha256": "3e289e6739ddeea889e1a4fe0f328a2956251a6958fedb925f5d34ac83baf483",
+          "sha256": "6537fa02fe3b708afade650545a779b1b31d77c385e0ff1f4d6f315df5ca2316"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Ignore unrelated directory entry changes above private Search roots while checking path identity, owner, mode and reparse status. Preserve full protected directory and file checks. Exercise warm result parity, directory replacement and metadata changes."
     }
   ]
 }
