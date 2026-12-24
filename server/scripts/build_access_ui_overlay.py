@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ASSETS = tuple(sorted((
     'backend/app/ui/access/index.html',
     'backend/app/ui/access/app.js',
+    'backend/app/ui/access/fast-sha256.min.js',
     'backend/app/ui/access/assistant-private-workspace.js',
     'backend/app/ui/access/voice-session-control.js',
     'backend/app/ui/access/voice-turn-timing.js',

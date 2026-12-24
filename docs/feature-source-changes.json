@@ -43337,6 +43337,198 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Refuse legacy downgrades of open scope questions. Retain the reader-only rollback revision df4fde2f as a merge parent with its own verified source ledger. Exercise stored questions beyond the answer deadline."
+    },
+    {
+      "feature": "family-contributor-invitations-and-resumable-web-uploads-20261224",
+      "source_commit": "3ee64d8dfefbc8eee508bcf892b940ff4cdc4b33",
+      "base_commit": "adfdb5cf056f71d89ce8ed6884b4451a3a5bc27e",
+      "files": [
+        {
+          "path": "THIRD_PARTY_NOTICES.md",
+          "before_sha256": "88258484e2ac34389b0b28c85bc87d7fffc855a89fc7a29d95394857830386c9",
+          "sha256": "70135f5e4c8ded6b19b60aac0bab8b6b2e4c7dda5d2a0ff0fef972cab867c88c"
+        },
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": null,
+          "sha256": "76534f34fefdb5285ecbee6d3df770583216b5dc7aec3c1f316f9d1f2583f1f1"
+        },
+        {
+          "path": "docs/FEATURES.md",
+          "before_sha256": "5b3db27bdac02faefee7d8eb53aad54903c018c6b97b52ed6dfbae5f10b27117",
+          "sha256": "d8b3e251e4ac43066f3370b259a05d8afb49b61c9f90d960291ce3cd96fe57ff"
+        },
+        {
+          "path": "server/backend/app/access/captions.py",
+          "before_sha256": "1744e5de0f0c4e12d8cdd1de1585a484f2c902d7a1f6d95fbf9d0a23ecff142d",
+          "sha256": "d36848ac1c63e57015704b9e051a4c045ac485cbaabfea83c6245023a6e1d5a1"
+        },
+        {
+          "path": "server/backend/app/access/credentials.py",
+          "before_sha256": "daee4f9549bc258b1b98319da2b411210f288a1896b61833ad867ad544933a50",
+          "sha256": "25f8669dfdfca8b1af1b84def8d6270a0e482bbbe31714302a52136ae0d2e1a9"
+        },
+        {
+          "path": "server/backend/app/access/service.py",
+          "before_sha256": "c9994bed9501fd9d45e1354267f89c519795ed6da22374be78df43be9588497b",
+          "sha256": "698b2d2d87465c5814c20fff9222cc687d61eae960f0867be1e4b9abc21fa215"
+        },
+        {
+          "path": "server/backend/app/access/transport.py",
+          "before_sha256": "b9634e890d723f9ab62040ebc93c065cb0391fcfbd40f936c0326549b8529cb4",
+          "sha256": "55da27eab0759f9c0d18c3b2227a08e9eb83e0747778e39e80b795cf04a930e1"
+        },
+        {
+          "path": "server/backend/app/routers/ui.py",
+          "before_sha256": "fbbcee2fb94fbc7d7fd4f1ac7f8c706635118110d5485bfbe4fb111fe3c265a7",
+          "sha256": "18b484724f4bf346159da6113f26db19e38e52efb0f5cced38e48d4e0646315f"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "ace162e48a240dae0a88a595db67b46726a19aa63659236f3baa9dd209bd3072",
+          "sha256": "501e830d5ecaefb68439f8467b41210333770157aa25f6303c242e4cdb6fcfb4"
+        },
+        {
+          "path": "server/backend/app/ui/access/fast-sha256.min.js",
+          "before_sha256": null,
+          "sha256": "ba93f4e2e21d8908a1306d49c0d90056f43d2b1f5eb45ec0a1d0371ea849a050"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "793eff25c6790c0266c9c7c29cb19b420a0c75bae75ef87e17c3fae0683d9e75",
+          "sha256": "c500cd50c4aaf15a63447044e9d6c5922769ee7c999535d086a359b8cf094fab"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "afd64786c02a322c9f345315169c2ea68839ea52e9522fdbc6c9706108770386",
+          "sha256": "7f95cc65b6779fa237465a65bcbb2c9d7865e22175e4dcdab692b6584e489e43"
+        },
+        {
+          "path": "server/docs/contracts/protected-native-v2/CONTRACT.md",
+          "before_sha256": "7b31723b96acc3647c8702387d9bd0eeed9e14504fe4a820b0bbadff2767a1de",
+          "sha256": "389b9287dfb9a8ff3da3fa98ba851ac0e6558bdf4ba9792bfd516e48dcee3aa4"
+        },
+        {
+          "path": "server/docs/contracts/protected-native-v2/VALIDATION.md",
+          "before_sha256": "6d72490065470e4cbd6c6d28e9f9aef13554cf002e28f962cc91ecfd3aa7d995",
+          "sha256": "45aede3f39814ea2dc3966a6c7317cd5c2e24a9d27762d3c078efc896ee73089"
+        },
+        {
+          "path": "server/docs/security/route_capabilities.json",
+          "before_sha256": "48fefb27a33f594cc494e7fbc946995d12a10ac318706c5f39c857ab4cb0adf6",
+          "sha256": "38df99e240f28efd7c99c35dab405f7ed2aebde3f5341ee9e2ba03d53315fdd3"
+        },
+        {
+          "path": "server/scripts/access_ui_overlay.py",
+          "before_sha256": "ba0d708d611139bb5b535966f10d18ee04fa6e7d8b38d7e4da685a5aec8e51c7",
+          "sha256": "27d0517cb5524ec42393f327d67f4a47c0ea3d7d469959c1396eef77c84e5dbc"
+        },
+        {
+          "path": "server/scripts/build_access_ui_overlay.py",
+          "before_sha256": "de1fa9bd16d467259c8c943b7320d6ea44c2c109c8c4d685a46f70c72a9db385",
+          "sha256": "6a8c0b63d25c7fc95a8f0e1734980f7cca77785a5e30db674fb2146a897a3047"
+        },
+        {
+          "path": "server/scripts/build_staging_package.py",
+          "before_sha256": "117f7209dd64121a57f395a7adb5c98271e3bb201817f447f45e6ea1c560d255",
+          "sha256": "79a3d81f83301add6535ba1bbb16ff2be7084dc62af824b8889042d2e7625167"
+        },
+        {
+          "path": "server/tests/security/test_access_foundation.py",
+          "before_sha256": "a08c7d2816b78233bf2307a1bcc29281949996bbe484eb13ea7ba4f2a40e4e35",
+          "sha256": "a772c23ac8e8665fd99d49b3d00fef4503ef7ba0343b676b2bd9bf412b5e3547"
+        },
+        {
+          "path": "server/tests/security/test_access_transport.py",
+          "before_sha256": "42af224f2b2d1f34da28c6a6fa48a225f0130fb56704e4b5072a3b95c18d0c94",
+          "sha256": "1fe7fbfaaf7867e56dda82ba0f4270922ad84850f40e11beb4b68f8102191ede"
+        },
+        {
+          "path": "server/tests/security/test_access_ui_overlay.py",
+          "before_sha256": "3d106d6031a5139c6ef7329ce0f51299e7329656a7c7e42e1bd5b1f891de7fa1",
+          "sha256": "efac9b6a2d6312053684c2575b5220a01ee1171ac0bfb6792ff4ffaff6afe664"
+        },
+        {
+          "path": "server/tests/security/test_closed_application.py",
+          "before_sha256": "975923bf70e2b8ac7890cee5951faa964182e6fa23af51b843b9c5b04375aae6",
+          "sha256": "700288f0caea2dc8534ad275aaed85f8129e1dd1acacaafa9ffb953744e922f5"
+        },
+        {
+          "path": "server/tests/security/test_memory_stories.py",
+          "before_sha256": "4bea0dfa2bf3769400bf1ff56a1096b24e681432bfd974f3f3fe692287870dc2",
+          "sha256": "5308af6f58008f49b91f3810bca26f074a3a7f29945269b1e42d33ff43909026"
+        },
+        {
+          "path": "server/tests/security/test_resumable_upload.py",
+          "before_sha256": "47a6d6e6ec27a25a965021114f4a3a887c239ddff04459c6bd23f07c12e3a3d2",
+          "sha256": "0d206644df11dccbb73de99dbe7140fc32a3ca0d0f24283fff4acd4b1c547436"
+        },
+        {
+          "path": "server/tests/security/test_staging_package.py",
+          "before_sha256": "73b838f286d04b8bf0c6b8a1c96ef75ccdc6e60e5a9c09221810959105f686a1",
+          "sha256": "99eb5bf3052495876b369f7390a58be0b41883b05e5ccf8bcd68c9bf3506d428"
+        },
+        {
+          "path": "server/tests/security/test_upload_resume_browser.cjs",
+          "before_sha256": null,
+          "sha256": "4f8cf868b6900ceb7195a08c62f3acd1f7e10cebd819e1171252abdbdceab6f9"
+        },
+        {
+          "path": "server/tests/security/test_web_browser.cjs",
+          "before_sha256": "bb5eb6b60befc90db45e1146ce0d6e5d66968f90933af41e5d66d695dd60fd38",
+          "sha256": "834f71d91e16847a8fdef069fd65d454475002bc2ff5549403b4d1c5be49ab85"
+        },
+        {
+          "path": "third_party/licenses/fast-sha256-UNLICENSE.txt",
+          "before_sha256": null,
+          "sha256": "88d9b4eb60579c191ec391ca04c16130572d7eedc4a86daa58bf28c6e14c9bcd"
+        },
+        {
+          "path": "tools/check.py",
+          "before_sha256": "e55b73b0ba78ecf5fca3f796f340f7303928f3bcfa144d58982ac3732cbcba7c",
+          "sha256": "42f58fa9ae8361fb9e3ff19432a3628eff46d39fa33817e6c36e1b3d2306c1ae"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": true,
+      "schema_changed": false,
+      "notes": "Allow owners to bind single-use invitations to viewer or contributor access. Resume MP4 and MOV Web uploads through the existing 16 GiB session API with a bundled incremental hasher. Keep uploaded media pending owner review."
+    },
+    {
+      "feature": "family-upload-review-gallery-focus-and-regression-coverage-20261224",
+      "source_commit": "89b3078a9003b00de7acbf3ca4293333e6cd3658",
+      "base_commit": "3ee64d8dfefbc8eee508bcf892b940ff4cdc4b33",
+      "files": [
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "501e830d5ecaefb68439f8467b41210333770157aa25f6303c242e4cdb6fcfb4",
+          "sha256": "514527cce3f107766d4770666ed947249e765048de9918ee664544f6fd775d4e"
+        },
+        {
+          "path": "server/tests/security/test_upload_review_browser.cjs",
+          "before_sha256": "4ec75ac7356671d92845631d16a9090be01aeb2cd6c32cf74bd25e15445a280a",
+          "sha256": "f76c661db4da8113af276b1bf87ca2e28539d6ebffad6ab5fd2335cb9800ef18"
+        },
+        {
+          "path": "server/tests/security/test_video_upload_review_browser.cjs",
+          "before_sha256": "463fe7bafcb2735b854ada908c3c7484cbc7853e95939a5d96f73de9c7fc0489",
+          "sha256": "e8f2c378d35c5e2253219addcb06f29b48c1057b9005e3e5450470ab4a3955b9"
+        },
+        {
+          "path": "tools/check.py",
+          "before_sha256": "42f58fa9ae8361fb9e3ff19432a3628eff46d39fa33817e6c36e1b3d2306c1ae",
+          "sha256": "870e9021b05f43d38b95e76f37557994c9de8eaa28e7561e4fa31ec44304979a"
+        },
+        {
+          "path": "tools/tests/test_check.py",
+          "before_sha256": "253ab783a44bcd86145617d58e442fe80b7431802da2c06493f5275675521823",
+          "sha256": "602b6966bbd73f8df6427d65193aef0986ab8255b7799086c20fd05e071dc79d"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Focus the approved card inside owner selection wrappers. Exercise the bilingual approval, invitation and transfer paths through the generated local Web checks."
     }
   ]
 }

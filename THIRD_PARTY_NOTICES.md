@@ -1,8 +1,9 @@
 # Third-party notices
 
 First-party PhotoHouse code uses Apache-2.0. Dependencies retain their upstream
-licenses. This inventory covers the supported API development profile; optional
-inference installations and release APKs need their own inventory.
+licenses. This inventory covers the supported API development profile and locally
+served Web dependencies. Optional inference installations and release APKs need
+their own inventory.
 
 ## Python API and development profile
 
@@ -60,6 +61,24 @@ OkHttp 4.12.0 also bundles Public Suffix List data with an MPL-2.0 notice. The
 exact notice and complete license are retained in `third_party/licenses/android/`.
 Applicable binary distributions must retain those notices. Release variants,
 packaged APK notices and dependency verification remain separate checks.
+
+## Locally served Web dependency
+
+The upload page loads fast-sha256 1.3.0 from the same origin at
+`/ui/fast-sha256.min.js`. The asset is the unmodified `package/sha256.min.js`
+from the npm registry archive
+`https://registry.npmjs.org/fast-sha256/-/fast-sha256-1.3.0.tgz`
+([upstream source](https://github.com/dchest/fast-sha256-js)). It is released
+into the public domain under the Unlicense. Its exact upstream license is
+retained in [third_party/licenses/fast-sha256-UNLICENSE.txt](third_party/licenses/fast-sha256-UNLICENSE.txt).
+
+The archive integrity is
+`sha512-n11RGP/lrWEFI/bWdygLxhI+pVeo1ZYIVwvvPkW7azl/rOy+F3HYRZ2K5zeE9mmkhQppyv9sQFx0JM9UabnpPQ==`.
+The served asset SHA-256 is
+`ba93f4e2e21d8908a1306d49c0d90056f43d2b1f5eb45ec0a1d0371ea849a050`.
+The retained license SHA-256 is
+`88d9b4eb60579c191ec391ca04c16130572d7eedc4a86daa58bf28c6e14c9bcd`.
+No CDN request or dependency installation is required at runtime.
 
 ## Optional Web browser test tools
 

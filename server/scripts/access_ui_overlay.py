@@ -17,6 +17,7 @@ import types
 ASSETS = tuple(sorted((
     'backend/app/ui/access/index.html',
     'backend/app/ui/access/app.js',
+    'backend/app/ui/access/fast-sha256.min.js',
     'backend/app/ui/access/assistant-private-workspace.js',
     'backend/app/ui/access/voice-session-control.js',
     'backend/app/ui/access/voice-turn-timing.js',
@@ -26,6 +27,8 @@ ASSETS = tuple(sorted((
     'backend/app/ui/access/memory-groups.js',
     'backend/app/ui/access/styles.css',
 )))
+# Retain exactly the preceding closed package set for already installed overlays.
+LEGACY_ASSETS = tuple(name for name in ASSETS if not name.endswith('/fast-sha256.min.js'))
 MANIFEST_NAME = 'manifest.json'
 MAX_ASSET_BYTES = 1_000_000
 MAX_TOTAL_BYTES = 2_000_000
@@ -90,19 +93,6 @@ def verify_overlay(overlay_dir, *, expected_source_commit, expected_manifest_sha
         if not stat.S_ISDIR(_direct_stat(root).st_mode) or root.resolve(strict=True) != root:
             _fail()
         manifest_path = root / MANIFEST_NAME
-        expected_dirs = (root, root / 'backend', root / 'backend/app',
-                         root / 'backend/app/ui', root / 'backend/app/ui/access')
-        expected_paths = {root / name for name in ASSETS} | {manifest_path, *expected_dirs[1:]}
-        for directory in expected_dirs:
-            if not stat.S_ISDIR(_direct_stat(directory).st_mode):
-                _fail()
-            expected = {path for path in expected_paths if path.parent == directory}
-            for entry in directory.iterdir():
-                if entry not in expected:
-                    _fail()
-                expected.remove(entry)
-            if expected:
-                _fail()
         manifest_raw = _bounded_file(manifest_path, 16_384)
         manifest_sha = hashlib.sha256(manifest_raw).hexdigest()
         if manifest_sha != expected_manifest_sha256:
@@ -113,15 +103,34 @@ def verify_overlay(overlay_dir, *, expected_source_commit, expected_manifest_sha
                 or manifest['artifact_kind'] != 'photohouse_access_ui_overlay_source_only'
                 or type(manifest['format_version']) is not int or manifest['format_version'] != 2
                 or manifest['source_commit'] != expected_source_commit
-                or type(manifest['files']) is not dict or set(manifest['files']) != set(ASSETS)):
+                or type(manifest['files']) is not dict
+                or set(manifest['files']) not in (set(ASSETS), set(LEGACY_ASSETS))):
             _fail()
+
+        selected_assets = ASSETS if set(manifest['files']) == set(ASSETS) else LEGACY_ASSETS
+        expected_dirs = (root, root / 'backend', root / 'backend/app',
+                         root / 'backend/app/ui', root / 'backend/app/ui/access')
+        expected_paths = {root / name for name in selected_assets} | {manifest_path, *expected_dirs[1:]}
+        for directory in expected_dirs:
+            if not stat.S_ISDIR(_direct_stat(directory).st_mode):
+                _fail()
+            expected = {path for path in expected_paths if path.parent == directory}
+            for entry in directory.iterdir():
+                if entry not in expected:
+                    _fail()
+                expected.remove(entry)
+            if expected:
+                _fail()
 
         file_hashes = []
         total = 0
-        for name in ASSETS:
+        for name in selected_assets:
             path = root / name
             data = _bounded_file(path, MAX_ASSET_BYTES)
             total += len(data)
+            if (selected_assets == LEGACY_ASSETS and name.endswith('/index.html')
+                    and b'fast-sha256' in data.lower()):
+                _fail()
             digest = hashlib.sha256(data).hexdigest()
             declared = manifest['files'][name]
             if (type(declared) is not str or re.fullmatch(r'[0-9a-f]{64}', declared) is None

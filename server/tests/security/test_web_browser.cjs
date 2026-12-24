@@ -358,7 +358,20 @@ let browser;
     await joined.locator('#auth-submit').click();await joined.locator('.asset').first().waitFor();
     assert.equal(await joined.locator('#owner-panel').isVisible(),false);assert.equal(await joined.locator('.asset').count(),2);
     await owner.evaluate(()=>Object.defineProperty(navigator,'share',{configurable:true,value:undefined}));
+    const roleOf=page=>page.evaluate(async()=> (await (await fetch('/auth/session')).json()).memberships[0].role);
+    assert.equal(await roleOf(joined),'viewer');
+    assert.equal(await owner.locator('#invite-viewer').isChecked(),true);
     await owner.locator('#invite-phone').fill('+12025550104');
+    await owner.locator('#invite-contributor').check();
+    const roles=owner.locator('#invite-roles');
+    assert.ok(await roles.evaluate(el=>el.scrollWidth<=el.clientWidth&&[...el.querySelectorAll('label')].every(
+      item=>item.getBoundingClientRect().height>=44)));
+    await owner.evaluate(()=>{document.documentElement.style.fontSize='100%';});
+    const invitationForm=owner.locator('#invite-form');
+    await invitationForm.evaluate(el=>el.scrollIntoView({block:'start'}));
+    await invitationForm.screenshot({path:path.join(artifacts,'contributor-phone.png'),
+      mask:[owner.locator('#invite-phone')],maskColor:'#e9ece9'});
+    await owner.evaluate(()=>{document.documentElement.style.fontSize='150%';});
     const laterInvitation=owner.waitForResponse(response=>response.request().method()==='POST'&&
       new URL(response.url()).pathname.endsWith('/invitations'));
     await owner.locator('#invite-form button[type=submit]').click();
@@ -367,6 +380,33 @@ let browser;
     assert.equal(await owner.locator('#copy-invite-link').isVisible(),true);
     assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
     checkpoint('Malformed and signed-in invitation fragments are scrubbed without prefill; explicit phone-bound signup succeeds');
+    await owner.locator('#invite-result-role').filter({hasText:/Contributor|协作者/}).waitFor();
+    await owner.waitForFunction(()=>{
+      const title=document.getElementById('invite-result-role');
+      const rect=title.getBoundingClientRect();
+      return document.activeElement===title&&rect.top>=document.getElementById('memory-navigation').getBoundingClientRect().bottom&&
+        rect.bottom<=innerHeight;
+    });
+    await owner.locator('#invitation-result').screenshot({path:path.join(artifacts,'contributor-result.png'),
+      mask:[owner.locator('#created-code')],maskColor:'#e9ece9'});
+    await owner.locator('#copy-invite-link').click();
+    const contributorLink=await owner.evaluate(()=>navigator.clipboard.readText());
+    assert.notEqual(contributorLink,link);
+    await owner.locator('#invite-phone').fill('+12025550105');
+    assert.ok(await owner.locator('#invite-viewer').isChecked());
+    assert.ok(await owner.locator('#invitation-result').isHidden());
+    const writerContext=await context(browser),writer=await writerContext.newPage();
+    await writer.goto(contributorLink);
+    await writer.locator('#code').waitFor({state:'visible'});
+    await writer.locator('#phone').fill('+12025550104');await writer.locator('#password').fill(PASSWORD);
+    await writer.locator('#name').fill('Synthetic contributor');
+    await writer.locator('#auth-submit').click();await writer.locator('.asset').first().waitFor();
+    assert.equal(await roleOf(writer),'contributor');
+    assert.equal(await writer.locator('#owner-panel').isVisible(),false);
+    assert.equal(await writer.locator('#my-uploads-open').isVisible(),true);
+    assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
+    await writerContext.close();
+    checkpoint('The owner can invite a contributor without granting owner controls or upgrading ordinary invitations');
     await ownerContext.close();await joinedContext.close();return;
   }
   if(process.env.PH_BROWSER_ORAL_HISTORY==='1'){
@@ -1175,7 +1215,7 @@ let browser;
   checkpoint('Owner revocation requires fresh review and stops the member next read');
   await owner.locator('#owner-panel summary').click();
   await owner.locator('#invite-phone').fill('+12025550104');await owner.locator('#invite-form button[type=submit]').click();
-  await owner.waitForFunction(previous=>document.getElementById('created-code').value!==previous,code);
+  await owner.waitForFunction(previous=>{const current=document.getElementById('created-code').value;return current&&current!==previous;},code);
   const cancelled=await owner.locator('#created-code').inputValue();
   const returningOwner=await owner.context().newPage();
   await returningOwner.setViewportSize({width:390,height:844});

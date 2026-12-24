@@ -14,8 +14,8 @@ from test_network_guard import install_no_external_sockets
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'backend/app'))
 from access.bootstrap import bootstrap_owner
-from access.credentials import (DUMMY_HASH, hash_password, invitation_digest, phone_login,
-                                session_digest, verify_password)
+from access.credentials import (DUMMY_HASH, hash_password, invitation_digest, invitation_digests,
+                                phone_login, session_digest, verify_password)
 from access.schema import apply_schema
 from access.service import AccessDenied, AccessService, Conflict
 
@@ -132,6 +132,67 @@ class AccessFoundationTests(unittest.TestCase):
         self.deny(lambda: self.service.register(NEW, PASSWORD, old, 'Synthetic Member'))
         self.assertNotEqual(invitation_digest(old), invitation_digest(replacement))
 
+    def test_contributor_codes_expire_cancel_and_replace_viewer_codes(self):
+        def issue(role, **options):
+            return self.service.invite(self.owner_token, 'family-a', NEW, role=role, **options)
+
+        expired = issue('contributor', lifetime=1)
+        self.now += 1
+        self.deny(lambda: self.service.register(NEW, PASSWORD, expired, 'Synthetic Member'))
+
+        cancelled = issue('contributor')
+        self.service.cancel_invitation(self.owner_token, 'family-a', cancelled.upper())
+        self.deny(lambda: self.service.register(NEW, PASSWORD, cancelled, 'Synthetic Member'))
+
+        pending = issue('contributor')
+        self.service.cancel_pending_invitations(self.owner_token, 'family-a', NEW)
+        self.deny(lambda: self.service.register(NEW, PASSWORD, pending, 'Synthetic Member'))
+
+        earlier_viewer = issue('viewer')
+        earlier_contributor = issue('contributor')
+        self.deny(lambda: self.service.register(NEW, PASSWORD, earlier_viewer, 'Synthetic Member'))
+        viewer, contributor = invitation_digests(earlier_contributor)
+        self.assertIsNone(self.db.execute('SELECT digest FROM access_invitations WHERE digest=?',
+                                          (viewer,)).fetchone())  # An old server only queries this key.
+        stored = self.db.execute('SELECT digest FROM access_invitations WHERE digest=?', (contributor,)).fetchone()
+        self.assertEqual(stored, (contributor,))
+        self.assertNotIn(earlier_contributor.replace('-', ''), contributor)
+        latest = issue('viewer')
+        self.deny(lambda: self.service.register(NEW, PASSWORD, earlier_contributor, 'Synthetic Member'))
+        token = self.service.register(NEW, PASSWORD, latest, 'Synthetic Member')
+        self.assertEqual(self.service.profile(token)['memberships'][0]['role'], 'viewer')
+        self.deny(lambda: self.service.require(token, 'family-a', 'story.write'))
+
+    def test_colliding_invitation_keys_cannot_be_issued_or_redeemed(self):
+        code = self.service.invite(self.owner_token, 'family-a', NEW, role='contributor')
+        viewer, contributor = invitation_digests(code)
+        with patch('access.service.invitation_code', return_value=code), self.assertRaises(Conflict):
+            self.service.invite(self.owner_token, 'family-a', NEW)
+        self.assertEqual(self.db.execute('SELECT cancelled FROM access_invitations WHERE digest=?',
+                                         (contributor,)).fetchone()[0], 0)
+
+        # An inconsistent database with both keys must refuse even an otherwise matching row.
+        self.update('''INSERT INTO access_invitations
+            (digest,library_id,target_phone,target_account,inviter_account,inviter_revision,target_revision,expires_at,cancelled)
+            SELECT ?,library_id,?,NULL,inviter_account,inviter_revision,0,expires_at,1
+            FROM access_invitations WHERE digest=?''', (viewer, '+12025550109', contributor))
+        self.deny(lambda: self.service.register(NEW, PASSWORD, code, 'Synthetic Member'))
+        self.assertIsNone(self.db.execute('SELECT id FROM access_accounts WHERE phone_login=?', (NEW,)).fetchone())
+
+    def test_registration_refuses_invite_role_change_during_password_hashing(self):
+        code = self.service.invite(self.owner_token, 'family-a', NEW)
+        viewer, contributor = invitation_digests(code)
+
+        def replace_role(password):
+            self.update('UPDATE access_invitations SET digest=? WHERE digest=?', (contributor, viewer))
+            return hash_password(password)
+
+        with patch('access.service.hash_password', side_effect=replace_role):
+            self.deny(lambda: self.service.register(NEW, PASSWORD, code, 'Synthetic Member'))
+        self.assertIsNone(self.db.execute('SELECT id FROM access_accounts WHERE phone_login=?', (NEW,)).fetchone())
+        self.assertEqual(self.db.execute('SELECT consumed FROM access_invitations WHERE digest=?',
+                                         (contributor,)).fetchone()[0], 0)
+
     def test_inviter_revocation_expiry_or_library_closure_invalidates_code(self):
         code = self.service.invite(self.owner_token, 'family-a', NEW)
         for sql, undo in [
@@ -153,6 +214,26 @@ class AccessFoundationTests(unittest.TestCase):
         self.assertEqual(self.service.list_asset_ids(self.member_token, 'family-b')['asset_ids'], [201])
         self.deny(lambda: self.service.accept_invitation(self.member_token, code))
         self.assertEqual(self.service.profile(self.service.login(MEMBER, PASSWORD))['account_id'], self.member_id)
+
+    def test_contributor_acceptance_preserves_other_library_and_account_permissions(self):
+        before = self.service.profile(self.member_token)['memberships'][0]
+        code = self.service.invite(self.other_token, 'family-b', MEMBER, role='contributor')
+        self.deny(lambda: self.service.register(MEMBER, 'Other synthetic passphrase!', code, 'Synthetic Member'))
+        self.deny(lambda: self.service.accept_invitation(self.owner_token, code))
+        self.service.accept_invitation(self.member_token, code)
+        profile = self.service.profile(self.member_token)
+        self.assertEqual(profile['memberships'], [before, {'library_id': 'family-b', 'status': 'approved',
+            'role': 'contributor', 'revision': 1, 'expires_at': None, 'originals': 0, 'available': True}])
+        self.assertEqual(self.service.require(self.member_token, 'family-b', 'story.write'), 1)
+        for capability in ('media.original.read', 'library.members.manage', 'library.people.manage',
+                           'library.albums.manage'):
+            self.deny(lambda: self.service.require(self.member_token, 'family-b', capability))
+        self.deny(lambda: self.service.require(self.member_token, 'family-a', 'story.write'))
+        self.deny(lambda: self.service.accept_invitation(self.member_token, code))
+        self.assertEqual(self.service.profile(self.service.login(MEMBER, PASSWORD))['account_id'], self.member_id)
+        with self.assertRaises(Conflict):
+            self.service.invite(self.other_token, 'family-b', MEMBER, role='viewer')
+        self.assertEqual(self.service.profile(self.member_token), profile)
 
     def test_revoked_member_needs_a_new_owner_decision(self):
         self.decision('revoked')
@@ -244,7 +325,7 @@ class AccessFoundationTests(unittest.TestCase):
                                         (invitation_digest(code),)).fetchone()[0], 0)
 
     def test_concurrent_redemption_exactly_one_account_and_membership(self):
-        code = self.service.invite(self.owner_token, 'family-a', NEW)
+        code = self.service.invite(self.owner_token, 'family-a', NEW, role='contributor')
         with tempfile.TemporaryDirectory(prefix='photohouse-synthetic-access-') as directory:
             path = Path(directory) / 'synthetic.sqlite'
             target = sqlite3.connect(path)
@@ -269,8 +350,11 @@ class AccessFoundationTests(unittest.TestCase):
             conn = sqlite3.connect(path)
             try:
                 self.assertEqual(conn.execute('SELECT COUNT(*) FROM access_accounts WHERE phone_login=?', (NEW,)).fetchone()[0], 1)
-                self.assertEqual(conn.execute('SELECT COUNT(*) FROM access_memberships WHERE account_id IN '
-                                              '(SELECT id FROM access_accounts WHERE phone_login=?)', (NEW,)).fetchone()[0], 1)
+                self.assertEqual(conn.execute('SELECT role,originals FROM access_memberships WHERE account_id IN '
+                                              '(SELECT id FROM access_accounts WHERE phone_login=?)', (NEW,)).fetchall(),
+                                 [('contributor', 0)])
+                self.assertEqual(conn.execute('SELECT consumed FROM access_invitations WHERE digest=?',
+                                              (invitation_digests(code)[1],)).fetchone(), (1,))
             finally:
                 conn.close()  # Close before TemporaryDirectory cleanup, including on Windows.
 

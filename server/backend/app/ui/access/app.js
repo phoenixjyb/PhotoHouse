@@ -49,8 +49,8 @@
   const assistantRecoveryKey='photohouse.assistant.turn-recovery.v1',assistantRecoveryMaxChars=512;
   const assistantStoryResumeKey='photohouse.assistant.story-selection.v1',assistantStoryResumeMaxChars=4096;
   const words = {
-    en: {manageMembers:'Review library members',revokeHelp:'Revoking access stops future requests to this library. Files already downloaded cannot be recalled.',revoke:'Revoke access',confirmRevoke:'Confirm revocation',cancel:'Cancel',confirmFor:'Revoke library access for',revoked:'Access revoked.',conflict:'Membership changed. Review the refreshed list before trying again.',owner:'Owner',viewer:'Viewer',contributor:'Contributor',approved:'Approved',requested:'Requested',rejected:'Rejected',unavailableMember:'Currently unavailable',memberRevoked:'Revoked',tagline:'A place for our memories',eyebrow:'YOUR FAMILY, TOGETHER',welcome:'The moments we keep close.',intro:'A private home for family photos. Sign in, or join with the invitation your library owner sent you.',signIn:'Sign in',join:'Join with an invitation',phone:'Phone number',phoneHelp:'Include the country code. Your phone number is your sign-in name.',password:'Password',passwordHelp:'Choose a passphrase of 8–128 characters.',invitation:'Invitation code',inviteHelp:'Use the code sent for this phone number. An accepted invitation opens that library.',help:'Need an invitation or help signing in? Contact your library owner.',yourLibrary:'YOUR FAMILY LIBRARY',gallery:'Little moments. Lasting memories.',signOut:'Sign out',libraryLabel:'Library',refresh:'Refresh',previous:'Previous',next:'Next',anotherInvite:'Have an invitation to another library?',accept:'Accept invitation',inviteSomeone:'Invite someone to this library',ownerHelp:'Create a code for their phone number, then send it privately. They join as a viewer. Original downloads are not included.',createInvite:'Create invitation',sendCode:'Send this code privately. It expires in 24 hours.',cancelInvite:'Cancel this invitation',close:'Close',download:'Download original',captionNote:'Generated descriptions may be inaccurate. Original downloads require separate permission.',footer:'PhotoHouse · Shared by invitation',checking:'Checking your session…',loading:'Loading your library…',denied:'Access could not be confirmed. Check your details or contact your library owner.',unavailable:'PhotoHouse is unavailable. Please try again later.',limited:'Too many attempts. Please wait before trying again.',changed:'Your access changed. Refresh or contact your library owner.',noLibrary:'No library is currently available. Ask your owner for an invitation.',noPhotos:'No photos are available in this library yet.',signedOut:'You are signed out.',logoutFailed:'Sign out could not be completed. Your photos are hidden; try Sign out again.',accepted:'Invitation accepted.',cancelled:'Invitation cancelled.',noCaptions:'No description is available yet.',edited:'Family description',generated:'Generated description',moreCaptions:'Only the first 20 descriptions are shown.',truncated:'Description shortened.',photo:'Photo',video:'Video',other:'Media',previewMissing:'Preview unavailable',working:'Please wait…',invalidPhone:'Include an explicit country code, for example +86.',invalidPassword:'Choose a passphrase of 8–128 characters.',page:'Page',of:'of',photos:'items'},
-    zh: {manageMembers:'查看相册库成员',revokeHelp:'撤销权限后，对方的新请求将无法访问此相册库。已下载的文件无法收回。',revoke:'撤销访问权限',confirmRevoke:'确认撤销',cancel:'取消',confirmFor:'撤销以下成员的相册库访问权限：',revoked:'已撤销访问权限。',conflict:'成员信息已更新，请查看刷新后的列表再操作。',owner:'主人',viewer:'浏览者',contributor:'协作者',approved:'已批准',requested:'待批准',rejected:'已拒绝',unavailableMember:'当前不可访问',memberRevoked:'已撤销',tagline:'珍藏一家人的时光',eyebrow:'属于我们一家人的回忆',welcome:'把美好时光，留在身边。',intro:'一个私密的家庭相册。登录，或使用相册主人发给你的邀请码加入。',signIn:'登录',join:'使用邀请码加入',phone:'手机号码',phoneHelp:'请包含国家区号。手机号码用作登录名。',password:'密码',passwordHelp:'请设置 8–128 个字符的密码或短语。',invitation:'邀请码',inviteHelp:'请使用为此手机号码生成的邀请码。验证成功后即可访问对应相册。',help:'需要邀请码或登录帮助？请联系相册主人。',yourLibrary:'我们的家庭相册',gallery:'小小瞬间，长长回忆。',signOut:'退出登录',libraryLabel:'相册库',refresh:'刷新',previous:'上一页',next:'下一页',anotherInvite:'收到另一个相册库的邀请码？',accept:'接受邀请',inviteSomeone:'邀请家人加入这个相册库',ownerHelp:'为对方的手机号码生成邀请码，再私下发送。对方将以浏览者身份加入，不包含原文件下载权限。',createInvite:'生成邀请码',sendCode:'请私下发送此邀请码，有效期为 24 小时。',cancelInvite:'取消此邀请',close:'关闭',download:'下载原文件',captionNote:'自动生成的描述可能不准确。下载原文件需要单独授权。',footer:'PhotoHouse · 受邀共享的家庭相册',checking:'正在检查登录状态…',loading:'正在加载相册…',denied:'暂时无法确认访问权限。请检查信息或联系相册主人。',unavailable:'PhotoHouse 暂时不可用，请稍后重试。',limited:'尝试次数过多，请稍后再试。',changed:'访问权限已发生变化，请刷新或联系相册主人。',noLibrary:'目前没有可访问的相册库，请向相册主人索取邀请。',noPhotos:'这个相册库暂时没有可浏览的照片。',signedOut:'已退出登录。',logoutFailed:'暂时未能完成退出。照片已隐藏，请再次点击退出登录。',accepted:'已接受邀请。',cancelled:'已取消邀请。',noCaptions:'暂时没有描述。',edited:'家人描述',generated:'自动生成的描述',moreCaptions:'仅显示前 20 条描述。',truncated:'描述已缩短。',photo:'照片',video:'视频',other:'媒体',previewMissing:'预览暂不可用',working:'请稍候…',invalidPhone:'请包含国家区号，例如 +86。',invalidPassword:'请设置 8–128 个字符的密码或短语。',page:'第',of:'/',photos:'项'}
+    en: {manageMembers:'Review library members',revokeHelp:'Revoking access stops future requests to this library. Files already downloaded cannot be recalled.',revoke:'Revoke access',confirmRevoke:'Confirm revocation',cancel:'Cancel',confirmFor:'Revoke library access for',revoked:'Access revoked.',conflict:'Membership changed. Review the refreshed list before trying again.',owner:'Owner',viewer:'Viewer',contributor:'Contributor',approved:'Approved',requested:'Requested',rejected:'Rejected',unavailableMember:'Currently unavailable',memberRevoked:'Revoked',tagline:'A place for our memories',eyebrow:'YOUR FAMILY, TOGETHER',welcome:'The moments we keep close.',intro:'A private home for family photos. Sign in, or join with the invitation your library owner sent you.',signIn:'Sign in',join:'Join with an invitation',phone:'Phone number',phoneHelp:'Include the country code. Your phone number is your sign-in name.',password:'Password',passwordHelp:'Choose a passphrase of 8–128 characters.',invitation:'Invitation code',inviteHelp:'Use the code sent for this phone number. An accepted invitation opens that library.',help:'Need an invitation or help signing in? Contact your library owner.',yourLibrary:'YOUR FAMILY LIBRARY',gallery:'Little moments. Lasting memories.',signOut:'Sign out',libraryLabel:'Library',refresh:'Refresh',previous:'Previous',next:'Next',anotherInvite:'Have an invitation to another library?',accept:'Accept invitation',inviteSomeone:'Invite someone to this library',ownerHelp:'Neither role includes original downloads or owner controls.',createInvite:'Create invitation',sendCode:'Share the link or code privately. It works for the invited phone number for 24 hours.',cancelInvite:'Cancel this invitation',close:'Close',download:'Download original',captionNote:'Generated descriptions may be inaccurate. Original downloads require separate permission.',footer:'PhotoHouse · Shared by invitation',checking:'Checking your session…',loading:'Loading your library…',denied:'Access could not be confirmed. Check your details or contact your library owner.',unavailable:'PhotoHouse is unavailable. Please try again later.',limited:'Too many attempts. Please wait before trying again.',changed:'Your access changed. Refresh or contact your library owner.',noLibrary:'No library is currently available. Ask your owner for an invitation.',noPhotos:'No photos are available in this library yet.',signedOut:'You are signed out.',logoutFailed:'Sign out could not be completed. Your photos are hidden; try Sign out again.',accepted:'Invitation accepted.',cancelled:'Invitation cancelled.',noCaptions:'No description is available yet.',edited:'Family description',generated:'Generated description',moreCaptions:'Only the first 20 descriptions are shown.',truncated:'Description shortened.',photo:'Photo',video:'Video',other:'Media',previewMissing:'Preview unavailable',working:'Please wait…',invalidPhone:'Include an explicit country code, for example +86.',invalidPassword:'Choose a passphrase of 8–128 characters.',page:'Page',of:'of',photos:'items'},
+    zh: {manageMembers:'查看相册库成员',revokeHelp:'撤销权限后，对方的新请求将无法访问此相册库。已下载的文件无法收回。',revoke:'撤销访问权限',confirmRevoke:'确认撤销',cancel:'取消',confirmFor:'撤销以下成员的相册库访问权限：',revoked:'已撤销访问权限。',conflict:'成员信息已更新，请查看刷新后的列表再操作。',owner:'主人',viewer:'浏览者',contributor:'协作者',approved:'已批准',requested:'待批准',rejected:'已拒绝',unavailableMember:'当前不可访问',memberRevoked:'已撤销',tagline:'珍藏一家人的时光',eyebrow:'属于我们一家人的回忆',welcome:'把美好时光，留在身边。',intro:'一个私密的家庭相册。登录，或使用相册主人发给你的邀请码加入。',signIn:'登录',join:'使用邀请码加入',phone:'手机号码',phoneHelp:'请包含国家区号。手机号码用作登录名。',password:'密码',passwordHelp:'请设置 8–128 个字符的密码或短语。',invitation:'邀请码',inviteHelp:'请使用为此手机号码生成的邀请码。验证成功后即可访问对应相册。',help:'需要邀请码或登录帮助？请联系相册主人。',yourLibrary:'我们的家庭相册',gallery:'小小瞬间，长长回忆。',signOut:'退出登录',libraryLabel:'相册库',refresh:'刷新',previous:'上一页',next:'下一页',anotherInvite:'收到另一个相册库的邀请码？',accept:'接受邀请',inviteSomeone:'邀请家人加入这个相册库',ownerHelp:'两种身份都不包含原文件下载或相册库管理权限。',createInvite:'生成邀请码',sendCode:'请私下分享链接或邀请码，仅限受邀手机号在 24 小时内使用。',cancelInvite:'取消此邀请',close:'关闭',download:'下载原文件',captionNote:'自动生成的描述可能不准确。下载原文件需要单独授权。',footer:'PhotoHouse · 受邀共享的家庭相册',checking:'正在检查登录状态…',loading:'正在加载相册…',denied:'暂时无法确认访问权限。请检查信息或联系相册主人。',unavailable:'PhotoHouse 暂时不可用，请稍后重试。',limited:'尝试次数过多，请稍后再试。',changed:'访问权限已发生变化，请刷新或联系相册主人。',noLibrary:'目前没有可访问的相册库，请向相册主人索取邀请。',noPhotos:'这个相册库暂时没有可浏览的照片。',signedOut:'已退出登录。',logoutFailed:'暂时未能完成退出。照片已隐藏，请再次点击退出登录。',accepted:'已接受邀请。',cancelled:'已取消邀请。',noCaptions:'暂时没有描述。',edited:'家人描述',generated:'自动生成的描述',moreCaptions:'仅显示前 20 条描述。',truncated:'描述已缩短。',photo:'照片',video:'视频',other:'媒体',previewMissing:'预览暂不可用',working:'请稍候…',invalidPhone:'请包含国家区号，例如 +86。',invalidPassword:'请设置 8–128 个字符的密码或短语。',page:'第',of:'/',photos:'项'}
   };
   Object.assign(words.en,{photoStackHelp:'Suggested groups from this page only. Every photo stays in the gallery.',photoStackLibraryHelp:'Library-wide photo stacks. These display choices are saved only for you.',photoStackPrivate:'Saved display choice · only you can see it',photoStackReset:'Reset saved choices',photoStackSaving:'Saving your display choice…',photoStackSaved:'Your display choice was saved.',photoStackConflict:'The saved choices changed. The gallery has been refreshed.',photoStackUnavailable:'Stack suggestions are unavailable. Showing all photos.',photoStackFallback:'This server does not provide stack suggestions. Showing all photos.',photoStackShowAll:'Show all photos',photoStackStack:'Stack similar photos',photoStackCount:'{count} photos',photoStackNearCapture:'Close capture time · similar appearance',photoStackSameUpload:'Same upload batch · similar appearance',photoStackExpand:'Show photos',photoStackCollapse:'Hide photos',photoStackChooseCover:'Choose cover',photoStackShowSeparately:'Show separately'});
   Object.assign(words.zh,{photoStackHelp:'这是本页照片的建议分组；原照片都会保留。',photoStackLibraryHelp:'全相册分组。此显示方式只保存在你的个人设置中。',photoStackPrivate:'只保存我的显示方式',photoStackReset:'重置已保存的显示方式',photoStackSaving:'正在保存显示方式…',photoStackSaved:'已保存你的显示方式。',photoStackConflict:'已保存的显示方式发生变化，相册已刷新。',photoStackUnavailable:'暂时无法提供分组建议，已显示全部照片。',photoStackFallback:'此服务器暂不支持分组建议，已显示全部照片。',photoStackShowAll:'显示全部照片',photoStackStack:'堆叠相似照片',photoStackCount:'{count} 张照片',photoStackNearCapture:'拍摄时间接近 · 画面相似',photoStackSameUpload:'同批上传 · 画面相似',photoStackExpand:'展开照片',photoStackCollapse:'收起照片',photoStackChooseCover:'设为封面',photoStackShowSeparately:'单独显示'});
@@ -125,27 +125,35 @@
   Object.assign(words.zh, {familyStories:'家人的故事',storyEyebrow:'照片背后的故事',storyPrivacy:'与此相册库的成员共享，不会自动发布到电视。',addStory:'写下这段回忆',storyTitle:'标题（可选）',storyByline:'署名（显示名称）',storyLanguage:'故事的语言',otherLanguage:'其他 / 未指定',storyText:'这一刻，有什么值得记住？',storyLimit:'不限制字数。文本最多 64 KiB，超出时明确提示，不会截断。',saveStory:'保存故事',savedStory:'故事已保存。',storyEmpty:'每个瞬间都有故事，准备好时，写下你的回忆。',storyLoading:'正在加载家人的故事…',storyError:'暂时无法加载故事，请重新打开此照片重试。',editStory:'编辑',history:'历史版本',familyMember:'家人',you:'你',revision:'版本',moreStories:'更多故事',unsavedStory:'放弃尚未保存的故事？',storyConflict:'故事已被其他人修改。你的草稿仍在，请先对比最新版本。',compareLatest:'对比最新版本',keepDraft:'将我的草稿作为下一版本',confirmDraft:'确认用你的草稿更新此最新版本？两个版本都会保存在历史记录中。',storySaveError:'尚未确认保存成功。草稿仍在，请先重试同一次保存，再修改内容。',storyInvalid:'未保存。请检查语言、标题和署名长度，以及 64 KiB 文本限制。',deleteStory:'移除故事',confirmDelete:'从相册和搜索中移除此故事？作者和主人仍可查看历史记录，此操作并非永久删除。',removedStory:'故事已移除。',historyTitle:'故事的历史版本',restoreDraft:'将此版本用作草稿',searchMemories:'寻找一段回忆',searchIn:'搜索范围',allDescriptions:'故事与 AI 描述',aiDescriptions:'AI 描述',aiAndLegacy:'AI 描述与早期编辑的描述',search:'搜索',clearSearch:'显示全部',matchedFamily:'来自家人的故事',matchedAI:'来自 AI 描述',matchedLegacy:'来自早期编辑的描述',noMatches:'没有找到匹配的回忆，请换个词试试。',draftRecovered:'已在此标签页恢复未保存的草稿。',writtenBy:'作者',unverifiedByline:'作者自行填写的显示名称'});
   Object.assign(words.en,{storyDeleteError:'Removal not confirmed. Retry Remove story to confirm the same request.',storyCurrent:'Your earlier save was confirmed. A newer version is now shown.'});
   Object.assign(words.zh,{storyDeleteError:'尚未确认移除成功。请再次点击“移除故事”，确认同一次请求。',storyCurrent:'已确认此前的保存。当前显示的是更新的版本。'});
-  Object.assign(words.en,{myUploads:'My uploads',myUploadsHelp:'Photos and videos you sent from your phone. Only you can see this history. Refresh to check for an update.',myUploadsEmpty:'No uploads yet. Send photos or videos from the PhotoHouse phone app.',myUploadsUnavailable:'Upload history is unavailable. Please refresh later.',receiptAwaiting:'Received · awaiting owner review',receiptAvailable:'Added to a library',receiptUnavailable:'Currently unavailable',receiptOpen:'Open',receiptHelp:'Approval makes the upload available in its library. Previews and descriptions may take longer.',annotationTitle:'Family notes',annotationScope:'Where should this note appear?',annotationFolder:'This upload · all items',annotationItem:'This item only',annotationScopeHelp:'Choose all items in this upload or only the item shown here.',annotationOriginalHelp:'Your original text or recording stays visible with any transcript or polished suggestion.',annotationTextLabel:'Write a note',annotationLanguage:'Language',annotationConsent:'I agree to local processing for a transcript and suggestions',annotationSave:'Save note',annotationSaving:'Saving…',annotationSaved:'Note saved.',annotationSaveUncertain:'Save could not be confirmed. Your note is kept; retry to confirm the same save.',annotationUnavailable:'Notes are unavailable for this upload.',annotationOriginal:'Original note',annotationTranscript:'Transcript',annotationPolished:'Polished suggestion',annotationEmpty:'No notes yet.',annotationAudio:'Add a WAV recording (up to 2 MiB)',annotationAudioSave:'Save recording',annotationAudioError:'Recording could not be saved. Please check it and retry.',annotationAudioTooLarge:'Choose a WAV file no larger than 2 MiB.',annotationAudioSuccess:'Recording saved.',annotationConsentRequired:'Agree to local processing to save a recording.',annotationConsentShort:'Local processing consent',annotationNoRecordings:'No recording selected.',annotationLanguageEn:'English',annotationLanguageZh:'Chinese',annotationLanguageMixed:'Mixed',annotationLanguageUnknown:'Unknown',annotationTextTooLarge:'Keep the note within 16 KiB of text.'});
-  Object.assign(words.zh,{myUploads:'我的上传',myUploadsHelp:'从手机上传的照片和视频。只有你能查看此记录，点击刷新查看最新状态。',myUploadsEmpty:'暂无上传记录。可以从 PhotoHouse 手机应用上传照片或视频。',myUploadsUnavailable:'暂时无法查看上传记录，请稍后刷新。',receiptAwaiting:'已收到 · 等待主人审核',receiptAvailable:'已加入相册库',receiptUnavailable:'当前不可用',receiptOpen:'打开',receiptHelp:'审核通过后可在相册库查看，预览和描述可能需要更长时间。',annotationTitle:'家庭留言',annotationScope:'这条留言显示在哪里？',annotationFolder:'此上传中的所有项目',annotationItem:'仅此项目',annotationScopeHelp:'选择应用于此次上传的所有项目，或仅应用于当前项目。',annotationOriginalHelp:'原始文字或录音会保留，并与转录文本或润色建议一同显示。',annotationTextLabel:'写一条留言',annotationLanguage:'语言',annotationConsent:'我同意在本地处理，以生成转录和建议',annotationSave:'保存留言',annotationSaving:'正在保存…',annotationSaved:'留言已保存。',annotationSaveUncertain:'暂时无法确认保存结果。留言已保留；重试将确认同一次保存。',annotationUnavailable:'暂时无法查看此上传的留言。',annotationOriginal:'原始留言',annotationTranscript:'转录文本',annotationPolished:'润色建议',annotationEmpty:'暂无留言。',annotationAudio:'添加 WAV 录音（最大 2 MiB）',annotationAudioSave:'保存录音',annotationAudioError:'录音未能保存，请检查后重试。',annotationAudioTooLarge:'请选择不超过 2 MiB 的 WAV 文件。',annotationAudioSuccess:'录音已保存。',annotationConsentRequired:'保存录音前请同意本地处理。',annotationConsentShort:'同意本地处理',annotationNoRecordings:'未选择录音。',annotationLanguageEn:'英语',annotationLanguageZh:'中文',annotationLanguageMixed:'中英混合',annotationLanguageUnknown:'未知',annotationTextTooLarge:'留言文字请勿超过 16 KiB。'});
+  Object.assign(words.en,{myUploads:'My uploads',myUploadsUnavailable:'Upload history is unavailable. Please refresh later.',receiptAwaiting:'Received · awaiting owner review',receiptAvailable:'Added to a library',receiptUnavailable:'Currently unavailable',receiptOpen:'Open',receiptHelp:'Approval makes the upload available in its library. Previews and descriptions may take longer.',annotationTitle:'Family notes',annotationScope:'Where should this note appear?',annotationFolder:'This upload · all items',annotationItem:'This item only',annotationScopeHelp:'Choose all items in this upload or only the item shown here.',annotationOriginalHelp:'Your original text or recording stays visible with any transcript or polished suggestion.',annotationTextLabel:'Write a note',annotationLanguage:'Language',annotationConsent:'I agree to local processing for a transcript and suggestions',annotationSave:'Save note',annotationSaving:'Saving…',annotationSaved:'Note saved.',annotationSaveUncertain:'Save could not be confirmed. Your note is kept; retry to confirm the same save.',annotationUnavailable:'Notes are unavailable for this upload.',annotationOriginal:'Original note',annotationTranscript:'Transcript',annotationPolished:'Polished suggestion',annotationEmpty:'No notes yet.',annotationAudio:'Add a WAV recording (up to 2 MiB)',annotationAudioSave:'Save recording',annotationAudioError:'Recording could not be saved. Please check it and retry.',annotationAudioTooLarge:'Choose a WAV file no larger than 2 MiB.',annotationAudioSuccess:'Recording saved.',annotationConsentRequired:'Agree to local processing to save a recording.',annotationConsentShort:'Local processing consent',annotationNoRecordings:'No recording selected.',annotationLanguageEn:'English',annotationLanguageZh:'Chinese',annotationLanguageMixed:'Mixed',annotationLanguageUnknown:'Unknown',annotationTextTooLarge:'Keep the note within 16 KiB of text.'});
+  Object.assign(words.zh,{myUploads:'我的上传',myUploadsUnavailable:'暂时无法查看上传记录，请稍后刷新。',receiptAwaiting:'已收到 · 等待主人审核',receiptAvailable:'已加入相册库',receiptUnavailable:'当前不可用',receiptOpen:'打开',receiptHelp:'审核通过后可在相册库查看，预览和描述可能需要更长时间。',annotationTitle:'家庭留言',annotationScope:'这条留言显示在哪里？',annotationFolder:'此上传中的所有项目',annotationItem:'仅此项目',annotationScopeHelp:'选择应用于此次上传的所有项目，或仅应用于当前项目。',annotationOriginalHelp:'原始文字或录音会保留，并与转录文本或润色建议一同显示。',annotationTextLabel:'写一条留言',annotationLanguage:'语言',annotationConsent:'我同意在本地处理，以生成转录和建议',annotationSave:'保存留言',annotationSaving:'正在保存…',annotationSaved:'留言已保存。',annotationSaveUncertain:'暂时无法确认保存结果。留言已保留；重试将确认同一次保存。',annotationUnavailable:'暂时无法查看此上传的留言。',annotationOriginal:'原始留言',annotationTranscript:'转录文本',annotationPolished:'润色建议',annotationEmpty:'暂无留言。',annotationAudio:'添加 WAV 录音（最大 2 MiB）',annotationAudioSave:'保存录音',annotationAudioError:'录音未能保存，请检查后重试。',annotationAudioTooLarge:'请选择不超过 2 MiB 的 WAV 文件。',annotationAudioSuccess:'录音已保存。',annotationConsentRequired:'保存录音前请同意本地处理。',annotationConsentShort:'同意本地处理',annotationNoRecordings:'未选择录音。',annotationLanguageEn:'英语',annotationLanguageZh:'中文',annotationLanguageMixed:'中英混合',annotationLanguageUnknown:'未知',annotationTextTooLarge:'留言文字请勿超过 16 KiB。'});
   Object.assign(words.en,{annotationListTitle:'Saved notes',annotationAddTitle:'Add a note'});
   Object.assign(words.zh,{annotationListTitle:'已保存的留言',annotationAddTitle:'添加留言'});
   Object.assign(words.en,{tagReviewTitle:'Review suggested tags',tagReviewHelp:'Review suggestions for uploads already added to this library. The original and polished words stay visible; accepted tags can be found in memory search.',tagReviewEmpty:'No tags are waiting for review in this library.',tagReviewAccept:'Accept tag',tagReviewReject:'Reject tag',tagReviewSuggested:'Suggested tag',tagReviewSaved:'Tag decision saved.',tagReviewConflict:'This suggestion changed. Review the refreshed list.',tagReviewUncertain:'The decision could not be confirmed. Refresh before trying again.',tagReviewUnavailable:'Suggested tags could not load. Try Refresh.'});
   Object.assign(words.zh,{tagReviewTitle:'审核建议标签',tagReviewHelp:'审核已加入此相册库的上传内容所生成的标签建议。原文和润色文字仍可查看；接受的标签可在回忆搜索中找到。',tagReviewEmpty:'此相册库没有待审核的标签。',tagReviewAccept:'接受标签',tagReviewReject:'拒绝标签',tagReviewSuggested:'建议标签',tagReviewSaved:'标签审核结果已保存。',tagReviewConflict:'此建议已更新，请查看刷新的列表。',tagReviewUncertain:'暂时无法确认审核结果，请先刷新再重试。',tagReviewUnavailable:'暂时无法加载建议标签，请点击刷新。'});
   const myUploadsState={page:1,total:0,load:0,busy:false,preparationController:null,preparationLoad:0};
-  const webUploadState={plan:null,operation:null,status:null};
-  // Web Crypto hashes the complete file before the server opens a transfer.
-  const WEB_UPLOAD_PHOTO_LIMIT=25*1024*1024, WEB_UPLOAD_VIDEO_LIMIT=128*1024*1024;
+  const webUploadState={plan:null,operation:null,status:null,progress:null,skipped:null,recovery:null};
+  const WEB_UPLOAD_PHOTO_LIMIT=25*1024*1024, WEB_UPLOAD_VIDEO_LIMIT=16*1024**3;
   const WEB_UPLOAD_FILE_COUNT=100, WEB_UPLOAD_CHUNK=4*1024*1024;
   Object.assign(words.en,{
     myUploadsHelp:'Only you can see your upload history. Refresh to check for an update.',
     myUploadsEmpty:'No uploads yet. Send photos or videos here or from the PhotoHouse phone app.',
-    webUploadLabel:'Choose photos or videos',webUploadFolderLabel:'Or choose a folder',
-    webUploadHelp:'Send up to 100 files. JPEG and PNG photos can be up to 25 MiB each. MP4 and MOV videos can be up to 128 MiB each. Files stay private until a library owner approves them.',
+    webUploadLabel:'Choose photos or videos',webUploadFolderLabel:'Choose a folder',
+    webUploadHelp:'Up to 100 files. JPEG or PNG up to 25 MiB each. MP4 or MOV up to 16 GiB each. An owner reviews uploads before sharing.',
+    webUploadGuide:'Keep this page open. After a lock or interruption, choose the same files here in the same browser.',
+    webUploadPending:'My uploads · Resume',
+    webUploadRecovery:'Unfinished upload found. Choose the same files and tap Send for review. We’ll check what’s already arrived.',
+    webUploadTemporary:'This browser can’t remember your progress after you leave. Keep this tab open to resume.',
     webUploadSend:'Send for review',webUploadResume:'Resume upload',webUploadPause:'Pause upload',webUploadCancel:'Stop batch',
     webUploadSelected:'Selected {count} to send. Skipped {skipped} unsupported or oversized files.',
+    webUploadReady:'Ready to send · {count} selected',
+    webUploadFormat:'Unsupported format or name ({count}). For HEIC photos, choose a JPEG copy.',
+    webUploadSize:'Over the size limit ({count}). Choose a smaller copy.',
     webUploadCountLimit:'This selection contains more than 100 eligible files. Choose fewer files or a smaller folder.',
-    webUploadChecking:'Checking file {number} of {total}…',
+    webUploadChecking:'Checking file {number} of {total} · {percent}%',
     webUploadWorking:'Uploading file {number} of {total} · {percent}%',
+    webUploadFinishing:'Verifying file {number} of {total} on the server…',
+    webUploadRetry:'PhotoHouse is busy. Trying again in {seconds} seconds…',
     webUploadInterrupted:'Upload interrupted. Resume in this tab or stop the batch.',
     webUploadPaused:'Upload paused. Resume in this tab or stop the batch.',
     webUploadDone:'{received} received for review. {rejected} rejected by the server.',
@@ -155,13 +163,22 @@
   Object.assign(words.zh,{
     myUploadsHelp:'只有你能查看自己的上传记录，点击刷新查看最新状态。',
     myUploadsEmpty:'暂无上传记录。可在此处或通过 PhotoHouse 手机应用发送照片和视频。',
-    webUploadLabel:'选择照片或视频',webUploadFolderLabel:'或选择文件夹',
-    webUploadHelp:'最多发送 100 个文件。JPEG 和 PNG 照片每张不超过 25 MiB，MP4 和 MOV 视频每个不超过 128 MiB。相册库主人审核通过前，文件将保持私密。',
+    webUploadLabel:'选择照片或视频',webUploadFolderLabel:'选择文件夹',
+    webUploadHelp:'每次最多 100 个文件。JPEG、PNG 照片每张最多 25 MiB，MP4、MOV 视频每个最多 16 GiB。相册主人审核后，家人才能看到。',
+    webUploadGuide:'上传时请保持页面打开。锁屏或中断后，用同一浏览器重新选择相同文件即可续传。',
+    webUploadPending:'我的上传 · 待续传',
+    webUploadRecovery:'上次上传尚未完成。请重新选择相同的文件，轻点「提交审核」，系统会核对进度并续传。',
+    webUploadTemporary:'当前浏览器无法在离开页面后保留进度。若要续传，请保持本页面打开。',
     webUploadSend:'提交审核',webUploadResume:'继续上传',webUploadPause:'暂停上传',webUploadCancel:'停止本批上传',
-    webUploadSelected:'已选 {count} 个可上传的文件。已跳过 {skipped} 个格式不支持或过大的文件。',
-    webUploadCountLimit:'选中的可上传文件超过 100 个。请减少所选文件，或选择较小的文件夹。',
-    webUploadChecking:'正在检查第 {number} / {total} 个文件…',
-    webUploadWorking:'正在上传第 {number} / {total} 个文件 · {percent}%',
+    webUploadSelected:'已选择 {count} 个文件。已跳过 {skipped} 个不支持或过大的文件。',
+    webUploadReady:'已选择 {count} 个文件，可以提交了',
+    webUploadFormat:'有 {count} 个文件的格式或名称不受支持。HEIC 照片请改选 JPEG 副本。',
+    webUploadSize:'有 {count} 个文件超过大小限制。请选择较小的副本。',
+    webUploadCountLimit:'本次选择超过 100 个可上传的文件，请减少文件数量或选择更小的文件夹。',
+    webUploadChecking:'正在检查第 {number} 个文件，共 {total} 个 · {percent}%',
+    webUploadWorking:'正在上传第 {number} 个文件，共 {total} 个 · {percent}%',
+    webUploadFinishing:'服务器正在核对第 {number} 个文件，共 {total} 个…',
+    webUploadRetry:'相册正忙，{seconds} 秒后自动重试…',
     webUploadInterrupted:'上传中断。请在当前标签页继续上传，或停止本批上传。',
     webUploadPaused:'上传已暂停。请在当前标签页继续上传，或停止本批上传。',
     webUploadDone:'已收到 {received} 个待审核文件。服务器拒绝了 {rejected} 个。',
@@ -311,28 +328,52 @@
     myUploadsState.load++;myUploadsState.page=1;myUploadsState.total=0;myUploadsState.busy=false;
     cancelUploadPreparation();$('my-uploads-panel').open=false;$('my-uploads-list').replaceChildren();$('my-uploads-status').textContent='';$('my-uploads-pages').hidden=true;$('my-uploads-refresh').disabled=false;annotationState.pending.clear();
   }
+  function uploadSize(bytes){
+    if(bytes<1024)return bytes+' B';
+    const unit=bytes>=1024**3?3:bytes>=1024**2?2:1;
+    return (bytes/1024**unit).toFixed(1)+' '+['B','KiB','MiB','GiB'][unit];
+  }
   function renderWebUpload(){
-    const {plan,operation,status:message}=webUploadState;
+    const {plan,operation,status:message,progress,skipped,recovery}=webUploadState;
     const file=$('web-upload-file'),folder=$('web-upload-folder');
     $('web-upload-upload').hidden=!window.crypto?.subtle;
     $('web-upload-folder-field').hidden=!('webkitdirectory' in folder);
     file.disabled=folder.disabled=Boolean(operation||plan?.batch);
     const send=$('web-upload-send');
+    send.hidden=Boolean(operation);
     send.disabled=!plan||Boolean(operation);
     send.textContent=t(plan?.batch?'webUploadResume':'webUploadSend');
     $('web-upload-pause').hidden=!operation||operation.cancel;
     $('web-upload-pause').disabled=Boolean(operation?.controller.signal.aborted);
     $('web-upload-cancel').hidden=!plan?.batch||Boolean(operation);
+    const selected=plan?.files[plan.index]?.file;
+    $('web-upload-details').hidden=!selected;
+    $('web-upload-name').textContent=selected?selected.name:'';
+    $('web-upload-size').textContent=selected?uploadSize(selected.size):'';
+    $('my-uploads-open').textContent=t(recovery==='webUploadRecovery'?'webUploadPending':'myUploads');
+    $('web-upload-guide').hidden=Boolean(recovery);
+    const meter=$('web-upload-progress');
+    meter.hidden=progress===null;
+    if(progress!==null)meter.value=progress;
+    const hint=$('web-upload-recovery');
+    hint.hidden=!recovery;
+    hint.textContent=recovery?t(recovery):'';
+    const issues=$('web-upload-skipped');
+    issues.hidden=!skipped;
+    issues.textContent=skipped?[
+      skipped.format?t('webUploadFormat').replace('{count}',skipped.format):'',
+      skipped.size?t('webUploadSize').replace('{count}',skipped.size):'',
+    ].filter(Boolean).join(' '):'';
     $('web-upload-status').textContent=message?t(message.key).replace(/\{([a-z]+)\}/g,(_,key)=>String(message.values[key])):'';
   }
   function webUploadStatus(key,values={}){
     webUploadState.status=key?{key,values}:null;
+    if(Number.isInteger(values.percent))webUploadState.progress=values.percent;
     renderWebUpload();
   }
   function clearWebUpload(){
     webUploadState.operation?.controller.abort();
-    webUploadState.operation=null;
-    webUploadState.plan=null;
+    Object.assign(webUploadState,{operation:null,plan:null,progress:null,skipped:null,recovery:null});
     $('web-upload-file').value='';
     $('web-upload-folder').value='';
     webUploadStatus(null);
@@ -341,16 +382,18 @@
     if(webUploadState.operation||webUploadState.plan?.batch)return;
     $(input.id==='web-upload-file'?'web-upload-folder':'web-upload-file').value='';
     webUploadState.plan=null;
+    webUploadState.skipped=null;
     const files=[];
-    let skipped=0;
+    let size=0,format=0;
     for(const file of input.files){
       const kind=/\.(?:mp4|mov)$/i.test(file.name)?'video':/\.(?:jpe?g|png)$/i.test(file.name)?'image':null;
       const limit=kind==='video'?WEB_UPLOAD_VIDEO_LIMIT:WEB_UPLOAD_PHOTO_LIMIT;
-      if(!kind||file.size<1||file.size>limit||
+      if(!kind||!Number.isSafeInteger(file.size)||file.size<1||
           Array.from(file.name).length>200||/[\x00-\x1f/\\]/.test(file.name)){
-        skipped++;
+        format++;
         continue;
       }
+      if(file.size>limit){size++;continue;}
       if(files.length===WEB_UPLOAD_FILE_COUNT){
         input.value='';
         webUploadStatus('webUploadCountLimit');
@@ -358,13 +401,122 @@
       }
       files.push({file,kind});
     }
-    if(files.length)webUploadState.plan={files,batch:null,index:0,current:null,receipts:new Set(),rejected:0};
-    webUploadStatus('webUploadSelected',{count:files.length,skipped});
+    if(files.length)webUploadState.plan={files,batch:null,index:0,current:null,receipts:new Set(),rejected:0,pointers:[]};
+    const skipped=size+format;
+    if(skipped)webUploadState.skipped={size,format};
+    webUploadStatus(skipped?'webUploadSelected':files.length?'webUploadReady':null,{count:files.length,skipped});
   }
   function webUploadRequestId(){return crypto.randomUUID().replaceAll('-','');}
-  async function webUploadDigest(blob){
-    const digest=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());
-    return Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
+  function webUploadHex(bytes){
+    return Array.from(bytes,byte=>byte.toString(16).padStart(2,'0')).join('');
+  }
+  async function webUploadDigest(bytes){
+    return webUploadHex(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)));
+  }
+  async function readUploadSlice(file,start,length,check){
+    check();
+    const end=Math.min(start+length,file.size);
+    const bytes=new Uint8Array(await file.slice(start,end).arrayBuffer());
+    check();
+    if(bytes.length!==end-start)throw new Error('Incomplete file read');
+    return bytes;
+  }
+  async function checkUploadFile(file,check,progress){
+    // The existing API pins the entire content before accepting the first PUT.
+    // Yield between bounded reads, including when Safari has to fetch an iCloud file.
+    if(file.size<=WEB_UPLOAD_CHUNK){
+      return webUploadDigest(await readUploadSlice(file,0,file.size,check));
+    }
+    await loadPanelScript('upload-hash');
+    check();
+    const hash=new window.sha256.Hash();
+    let lastYield=performance.now();
+    try{
+      for(let start=0;start<file.size;){
+        const bytes=await readUploadSlice(file,start,1024*1024,check);
+        hash.update(bytes);
+        start+=bytes.length;
+        progress(start);
+        // A cached slice can resolve immediately. Give touch events and Pause
+        // a turn even when successive reads do not yield to the browser.
+        if(performance.now()-lastYield>=40){
+          await new Promise(resolve=>setTimeout(resolve,0));
+          check();
+          lastYield=performance.now();
+        }
+      }
+      return webUploadHex(hash.digest());
+    }finally{hash.clean();}
+  }
+
+  // Preserve only opaque idempotency pointers. A picker grant, name, file digest,
+  // content, account, library and credentials must never be saved to Web Storage.
+  // The server authenticates every request and is the only authority for offsets.
+  const UPLOAD_POINTERS='photohouse.upload.v1',UPLOAD_TTL=7*86400000;
+  const uploadFingerprint=fields=>webUploadDigest(new TextEncoder().encode(JSON.stringify(fields)));
+  function uploadScope(){
+    const membership=state.profile.memberships.find(item=>item.library_id===state.library&&item.available);
+    return uploadFingerprint([UPLOAD_POINTERS,location.origin,state.profile.account_id,state.library,membership?.revision]);
+  }
+  function readUploadPointers(){
+    const raw=localStorage.getItem(UPLOAD_POINTERS);
+    if(!raw||raw.length>65536)return [];
+    let data;
+    try{data=JSON.parse(raw);}catch{return [];}
+    if(!Array.isArray(data))return [];
+    const now=Date.now();
+    return data.filter(row=>row&&['scope','key'].every(k=>typeof row[k]==='string'&&/^[0-9a-f]{64}$/.test(row[k]))&&
+      ['batch','requestId'].every(k=>typeof row[k]==='string'&&/^[0-9a-f]{32}$/.test(row[k]))&&
+      Number.isSafeInteger(row.until)&&row.until>now&&row.until<=now+UPLOAD_TTL)
+      .map(({scope,key,batch,requestId,until})=>({scope,key,batch,requestId,until}));
+  }
+  function writeUploadPointers(rows){
+    if(rows.length)localStorage.setItem(UPLOAD_POINTERS,JSON.stringify(rows.slice(-WEB_UPLOAD_FILE_COUNT)));
+    else localStorage.removeItem(UPLOAD_POINTERS);
+  }
+  async function webUploadHint(){
+    const epoch=state.generation;
+    if(!state.profile||!state.library||!window.crypto?.subtle)return;
+    let hint=null;
+    try{
+      const rows=readUploadPointers();
+      if(rows.length){
+        const scope=await uploadScope();
+        if(rows.some(row=>row.scope===scope))hint='webUploadRecovery';
+      }else localStorage.removeItem(UPLOAD_POINTERS);
+    }catch{hint='webUploadTemporary';}
+    if(stale(epoch)||webUploadState.plan?.batch)return;
+    webUploadState.recovery=hint;
+    renderWebUpload();
+  }
+  async function pinWebUpload(plan,attempt,file,kind,check){
+    const scope=await uploadScope();
+    const key=await uploadFingerprint([scope,file.name,kind,file.size,attempt.digest]);
+    check();
+    try{
+      const rows=readUploadPointers();
+      const prior=rows.find(row=>row.scope===scope&&row.key===key);
+      if(prior){attempt.requestId=prior.requestId;attempt.batch=prior.batch;}
+      const row={scope,key,batch:attempt.batch,requestId:attempt.requestId,until:Date.now()+UPLOAD_TTL};
+      plan.pointers.push(row);
+      writeUploadPointers([...rows.filter(item=>item.key!==key),row]);
+      webUploadState.recovery=null;
+    }catch{webUploadState.recovery='webUploadTemporary';}
+  }
+  function forgetWebUploads(pointers){
+    try{
+      const rows=readUploadPointers().filter(item=>!pointers.some(p=>
+        p.key===item.key&&p.scope===item.scope&&p.requestId===item.requestId&&p.batch===item.batch));
+      writeUploadPointers(rows);
+    }catch{ /* Transfers and cancellation remain usable without persistent storage. */ }
+  }
+  function waitForUploadRetry(seconds,signal){
+    webUploadStatus('webUploadRetry',{seconds});
+    return new Promise((resolve,reject)=>{
+      const cancel=()=>{clearTimeout(timer);reject(new DOMException('Upload paused','AbortError'));};
+      const timer=setTimeout(()=>{signal.removeEventListener('abort',cancel);resolve();},seconds*1000);
+      signal.addEventListener('abort',cancel,{once:true});
+    });
   }
   function readWebUploadReceipt(data,attempt,file){
     if(!preparationKeys(data,'upload_id,bytes,offset,chunk_bytes,state,asset_id')||
@@ -392,10 +544,20 @@
       state.profile?.account_id===account&&webUploadState.operation===operation;
     const check=()=>{if(!current()||controller.signal.aborted)throw new DOMException('Upload paused','AbortError');};
     const transfer=async(path,options,attempt,file)=>{
-      check();
-      const data=await request(path,{...options,epoch,signal:controller.signal});
-      check();
-      return readWebUploadReceipt(data,attempt,file);
+      for(let retry=0;;retry++){
+        check();
+        try{
+          const data=await request(path,{...options,epoch,signal:controller.signal});
+          check();
+          return readWebUploadReceipt(data,attempt,file);
+        }catch(error){
+          check();
+          // The server refuses a busy slot before a write. Other failures
+          // require an explicit resume that first reconciles the server offset.
+          if(error.status!==429||retry>=2)throw error;
+          await waitForUploadRetry(2**(retry+1),controller.signal);
+        }
+      }
     };
     const cancelFile=async(attempt,file)=>{
       const path='/upload-sessions/'+attempt.id;
@@ -410,10 +572,12 @@
         return true;
       }
     };
-    const progress=offset=>webUploadStatus('webUploadWorking',{
-      number:plan.index+1,total:plan.files.length,
-      percent:Math.floor(100*offset/plan.files[plan.index].file.size),
-    });
+    const progress=(key,offset)=>{
+      const percent=Math.floor(100*offset/plan.files[plan.index].file.size);
+      const previous=webUploadState.status;
+      if(previous?.key===key&&previous.values.percent===percent&&previous.values.number===plan.index+1)return;
+      webUploadStatus(key,{number:plan.index+1,total:plan.files.length,percent});
+    };
     renderWebUpload();
     try{
       if(cancel){
@@ -422,30 +586,43 @@
         for(;plan.index<plan.files.length;plan.index++,plan.current=null){
           check();
           const {file,kind}=plan.files[plan.index];
-          const attempt=plan.current??={requestId:webUploadRequestId(),id:null,digest:null,rejected:false};
+          const attempt=plan.current??={requestId:webUploadRequestId(),batch:plan.batch,id:null,digest:null,rejected:false};
           if(!attempt.rejected){
             if(!attempt.digest){
-              webUploadStatus('webUploadChecking',{number:plan.index+1,total:plan.files.length});
-              attempt.digest=await webUploadDigest(file);
+              const report=offset=>progress('webUploadChecking',offset);
+              report(0);
+              const digest=await checkUploadFile(file,check,report);
+              check();
+              attempt.digest=digest;
             }
-            progress(0);
-            // Unassigned receipts continue through the existing manual owner review.
-            const body={request_id:attempt.requestId,batch:plan.batch,filename:file.name,
+            if(!attempt.pinned){
+              await pinWebUpload(plan,attempt,file,kind,check);
+              check();
+              attempt.pinned=true;
+            }
+            // Reposting this exact identity returns the server's committed
+            // offset or its original completion receipt, including after reload.
+            // Keep uploads unassigned until the existing owner review.
+            const body={request_id:attempt.requestId,batch:attempt.batch,filename:file.name,
               bytes:file.size,sha256:attempt.digest,kind};
             let result=await transfer('/upload-sessions',{method:'POST',body},attempt,file);
             const path='/upload-sessions/'+attempt.id;
-            if(result.state!=='uploading'&&result.state!=='complete')throw new Error('Upload unavailable');
+            if(result.state==='cancelled'){
+              forgetWebUploads(plan.pointers.filter(row=>row.requestId===attempt.requestId));
+              plan.current=null;
+              throw new Error('Transfer cancelled');
+            }
             while(result.state==='uploading'&&result.offset<file.size){
-              progress(result.offset);
-              const offset=result.offset,part=file.slice(offset,offset+WEB_UPLOAD_CHUNK);
+              progress('webUploadWorking',result.offset);
+              const offset=result.offset,part=await readUploadSlice(file,offset,WEB_UPLOAD_CHUNK,check);
               const digest=await webUploadDigest(part);
               result=await transfer(path,{method:'PUT',rawBody:part,extraHeaders:{
                 'Content-Type':'application/octet-stream','Upload-Offset':String(offset),'X-Chunk-SHA256':digest,
               }},attempt,file);
-              if(result.state!=='uploading'||result.offset!==offset+part.size)throw new Error('Invalid upload offset');
+              if(result.state!=='uploading'||result.offset!==offset+part.length)throw new Error('Invalid upload offset');
             }
             if(result.state!=='complete'){
-              progress(file.size);
+              progress('webUploadFinishing',file.size);
               try{
                 const completed=await transfer(path+'/complete',{method:'POST',body:{}},attempt,file);
                 if(completed.state!=='complete')throw new Error('Invalid completion receipt');
@@ -455,14 +632,18 @@
               }
             }
           }
-          if(attempt.rejected&&!(await cancelFile(attempt,file)))plan.rejected++;
-          else plan.receipts.add(attempt.assetId);
+          if(attempt.rejected&&!(await cancelFile(attempt,file))){
+            plan.rejected++;
+            forgetWebUploads(plan.pointers.filter(row=>row.requestId===attempt.requestId));
+          }else plan.receipts.add(attempt.assetId);
         }
       }
       check();
+      forgetWebUploads(plan.pointers);
       clearWebUpload();
       webUploadStatus(cancel?'webUploadStopped':'webUploadDone',{received:plan.receipts.size,rejected:plan.rejected});
       myUploadsState.page=1;
+      void webUploadHint();
       void loadMyUploads();
     }catch(error){
       if(!current())return;
@@ -702,7 +883,7 @@
       for(const item of data.items){
         const card=document.createElement('article');card.className='receipt-card';card.dataset.asset=item.asset_id;
         const title=document.createElement('h3');title.textContent=`${t(item.kind==='image'?'photo':'video')} ${item.asset_id}`;
-        const meta=document.createElement('p');meta.className='fine';meta.textContent=`${new Date(item.created_at*1000).toLocaleString(state.language==='zh'?'zh-CN':'en')} · ${(item.bytes/1024).toFixed(1)} KiB`;
+        const meta=document.createElement('p');meta.className='fine';meta.textContent=`${new Date(item.created_at*1000).toLocaleString(state.language==='zh'?'zh-CN':'en')} · ${uploadSize(item.bytes)}`;
         const label=document.createElement('p');label.className='receipt-state';label.textContent=t(item.state==='available'?'receiptAvailable':item.state==='awaiting_review'?'receiptAwaiting':'receiptUnavailable');card.append(title,meta,label);
         const preparation=document.createElement('details');preparation.className='upload-preparation';preparation.dataset.asset=item.asset_id;const summary=document.createElement('summary');const summaryTitle=document.createElement('span');summaryTitle.textContent=t('preparationTitle');const compact=document.createElement('span');compact.className='preparation-compact';compact.textContent=t('preparationUnknown');summary.append(summaryTitle,compact);const body=document.createElement('div');body.className='preparation-body';preparation.append(summary,body);card.append(preparation);
         if(item.state==='available'&&availableLibraries(state.profile).some(m=>m.library_id===item.library_id)){
@@ -876,10 +1057,16 @@
   Object.assign(words.en,{copyInviteLink:'Copy registration link',inviteLinkCopied:'Registration link copied. It expires in 24 hours and works only for the invited phone number.',inviteLinkCopyFailed:'Could not copy the registration link. You can still send the invitation code privately.'});
   Object.assign(words.zh,{copyInviteLink:'复制注册链接',inviteLinkCopied:'注册链接已复制。有效期为 24 小时，且仅适用于受邀的手机号码。',inviteLinkCopyFailed:'无法复制注册链接。你仍可以私下发送邀请码。'});
   Object.assign(words.en,{
+    inviteRole:'Choose their access',inviteViewerHelp:'Browse this library and send uploads for review.',
+    inviteContributorHelp:'Browse, send uploads for review, and create and edit their own stories.',
+    inviteResultRole:'{role} invitation · {phone}',
     shareInviteLink:'Share invitation', inviteShareTitle:'PhotoHouse library invitation',
     inviteShareFailed:'The share menu is unavailable. You can copy the registration link.',
   });
   Object.assign(words.zh,{
+    inviteRole:'选择加入身份',inviteViewerHelp:'浏览这个相册库，上传照片和视频供主人审核。',
+    inviteContributorHelp:'浏览相册、提交照片和视频供审核，还能创建和编辑自己的故事。',
+    inviteResultRole:'{role}邀请 · {phone}',
     shareInviteLink:'分享邀请', inviteShareTitle:'PhotoHouse 相册库邀请',
     inviteShareFailed:'暂时无法打开分享菜单。你可以复制注册链接。',
   });
@@ -889,6 +1076,7 @@
     document.documentElement.lang = state.language === 'zh' ? 'zh-CN' : 'en';
     document.querySelectorAll('[data-i18n]').forEach(node => {node.textContent=t(node.dataset.i18n);});
     renderWebUpload();
+    renderInviteRole();
     $('assistant-text').placeholder=t('assistantComposerPlaceholder');
     $('assistant-strip-back').setAttribute('aria-label',t('assistantStripBack'));
     $('assistant-strip-forward').setAttribute('aria-label',t('assistantStripForward'));
@@ -961,6 +1149,7 @@
     closeViewer(); $('grid').replaceChildren(); $('pagination').hidden=true; $('empty').hidden=true;
     $('created-code').value=''; $('invitation-result').hidden=true; state.invite=null;
     $('accept-code').value=''; $('invite-phone').value='';
+    $('invite-viewer').checked=true;renderInviteRole();
     state.memberGeneration++;$('member-list').replaceChildren();$('member-pages').hidden=true;
     $('member-policy-status').textContent='';
     peopleState.load++;$('people-list').replaceChildren();$('people-pages').hidden=true;$('people-status').textContent='';
@@ -5333,6 +5522,7 @@
         }else discardLocaleAssistantResume(localeIntent,{clearDraft:true});
       }
       $('my-uploads-open').hidden=!available.length;$('my-uploads-panel').hidden=!available.length;
+      if(available.length)void webUploadHint();
       if(cancelPhone)cancelPhone.hidden=!isOwner||!pendingInviteCancel;
       restored=true;
       if(state.library&&(recovery||$('assistant-panel').open)){
@@ -5423,18 +5613,38 @@
     } catch(error) {if(error.name!=='AbortError'&&!stale(epoch))status('logoutFailed');}
     finally {state.busy=false;}
   }
+  function renderInviteRole(){
+    const invite=state.invite;
+    $('invite-result-role').textContent=invite?t('inviteResultRole')
+      .replace('{role}',t(invite.role)).replace('{phone}','••••\u00a0'+invite.phone.slice(-4)):'';
+  }
   async function invite(event) {
     event.preventDefault();if(state.busy||state.locked)return;
     const phone=phoneForRequest($('invite-phone').value);
     if(!phone){status('invalidPhone');return;}
     state.busy=true;const epoch=state.generation;
-    const library=state.library;
+    const library=state.library,role=$('invite-contributor').checked?'contributor':'viewer';
+    const form=$('invite-form');
+    $('invitation-result').hidden=true;$('created-code').value='';state.invite=null;renderInviteRole();
+    const controls=[$('invite-roles'),$('invite-phone'),form.querySelector('button[type=submit]')];
+    for(const control of controls)control.disabled=true;
     try {
-      const result=await request(`/libraries/${encodeURIComponent(library)}/invitations`,{method:'POST',body:{phone},epoch});
-      state.invite={code:result.code,library,phone};$('created-code').value=result.code;$('invitation-result').hidden=false;status('');
+      // Retain the default request shape for viewers. An older server must
+      // explicitly refuse an unknown role, never issue a different invitation.
+      const result=await request(`/libraries/${encodeURIComponent(library)}/invitations`,{
+        method:'POST',body:role==='viewer'?{phone}:{phone,role},epoch,
+      });
+      if(stale(epoch)||library!==state.library)return;
+      state.invite={code:result.code,library,phone,role};renderInviteRole();
+      $('created-code').value=result.code;$('invitation-result').hidden=false;status('');
       const share=$('share-invite-link');
       if(share)share.hidden=typeof navigator.share!=='function'||!registrationLink(state.invite);
-    } catch(error){await failure(error,epoch);}finally{state.busy=false;}
+      // Keep the invitation and its sharing actions in view after the phone
+      // keyboard closes, including with enlarged text and sticky navigation.
+      $('invite-result-role').focus({preventScroll:true});
+      $('invitation-result').scrollIntoView({block:'start'});
+    } catch(error){await failure(error,epoch);}
+    finally{for(const control of controls)control.disabled=false;state.busy=false;}
   }
   function registrationLink(invite) {
     if(!invite||invite.library!==state.library||typeof invite.code!=='string'||
@@ -5477,7 +5687,8 @@
       await request(`/libraries/${encodeURIComponent(library)}/invitations/cancel`,{method:'POST',body:byPhone?{phone}:{code:invite.code},epoch});
       if(stale(epoch)||state.library!==library)return;
       if(state.invite===invite&&(!byPhone||invite?.phone===phone)){
-        $('created-code').value='';$('invitation-result').hidden=true;state.invite=null;
+        $('invite-viewer').checked=true;
+        $('created-code').value='';$('invitation-result').hidden=true;state.invite=null;renderInviteRole();
       }
       status(byPhone?'pendingInviteCancelled':'cancelled');
     } catch(error){await failure(error,epoch);}finally{state.busy=false;}
@@ -5562,9 +5773,14 @@
       // look like data loss. Return to an unfiltered first page immediately.
       storyState.search=null;$('search-text').value='';state.page=1;
       if(await loadGallery()&&library===state.library&&!state.locked){
+        const galleryEpoch=state.generation;
         await loadUploads('uploadApproved');
-        const card=[...$('grid').children].find(node=>node.dataset.assetId===String(item.id));
-        if(card){card.scrollIntoView({block:'center'});card.focus({preventScroll:true});}
+        if(stale(galleryEpoch)||library!==state.library||state.locked)return;
+        // Owners see selection wrappers around cards. Reveal the actual button
+        // so the lazy thumbnail loads and keyboard users can open it directly.
+        const card=[...$('grid').querySelectorAll('.asset[data-asset-id]')].find(node=>node.dataset.assetId===String(item.id));
+        const open=card?.querySelector('.asset-open');
+        if(open){open.scrollIntoView({block:'center'});open.focus({preventScroll:true});}
       }
     }catch(error){
       if(stale(epoch))return;
@@ -6993,7 +7209,7 @@
   $('member-previous').addEventListener('click',()=>{if(state.memberPage>1){state.memberPage--;void loadMembers();}});
   $('member-next').addEventListener('click',()=>{if(state.memberPage*25<state.memberTotal){state.memberPage++;void loadMembers();}});
   $('my-uploads-open').addEventListener('click',()=>{if(state.locked||state.busy)return;$('my-uploads-panel').open=true;$('my-uploads-panel').scrollIntoView({block:'start'});});
-  $('my-uploads-panel').addEventListener('toggle',()=>{if($('my-uploads-panel').open)void loadMyUploads();else clearMyUploads();});
+  $('my-uploads-panel').addEventListener('toggle',()=>{if($('my-uploads-panel').open){void webUploadHint();void loadMyUploads();}else clearMyUploads();});
   $('web-upload-file').addEventListener('change',event=>selectWebMedia(event.target));
   $('web-upload-folder').addEventListener('change',event=>selectWebMedia(event.target));
   $('web-upload-upload').addEventListener('submit',event=>{event.preventDefault();void runWebUpload();});
@@ -7395,6 +7611,13 @@
   $('transfer-review-cancel').addEventListener('click',()=>{if(!transferState.busy)$('transfer-review').close();});
   $('transfer-review').addEventListener('close',()=>{transferState.load++;transferState.review=null;});
   $('transfer-review').addEventListener('cancel',event=>{event.preventDefault();if(!transferState.busy)$('transfer-review').close();});
+  $('invite-phone').addEventListener('input',()=>{
+    // A previous recipient's contributor choice must not carry to a new number.
+    if(state.invite&&phoneForRequest($('invite-phone').value)!==state.invite.phone){
+      $('invite-viewer').checked=true;
+      $('created-code').value='';$('invitation-result').hidden=true;state.invite=null;renderInviteRole();
+    }
+  });
   $('invite-form').addEventListener('submit',event=>{void invite(event);});
   $('copy-invite-link').addEventListener('click',()=>{void copyInviteLink();});
   $('share-invite-link')?.addEventListener('click',()=>{void shareInviteLink();});

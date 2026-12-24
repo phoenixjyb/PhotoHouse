@@ -61,11 +61,14 @@ follows. Current installed-client and voice acceptance remain separate.
   playback to the prepared version used for that result. Operators supply the
   reviewed intervals through the [staging launcher](OPERATIONS.md#reviewed-video-moments).
   The feature is off in the standard runtime.
-- Owners can copy a phone-bound registration link from Family settings, or
-  open their device's share menu in a browser that supports Web Share.
-  Registration still requires the invited phone number and an explicit submit.
-  Enter the same number and choose **Cancel unused links for this number** to
-  withdraw a pending invitation after leaving the page or signing back in.
+- Owners can [invite relatives and collect uploads](FAMILY_CONTRIBUTIONS.md)
+  with a private, phone-bound link. **Viewer** is the default. **Contributor**
+  adds permission to create and edit their own stories. Owners can cancel
+  unused links by phone number.
+- In **My uploads**, send up to 100 files for review. The Web picker accepts
+  JPEG/PNG photos up to 25 MiB and MP4/MOV videos up to 16 GiB each. After an
+  interruption, reopen the same account and library in the same browser and
+  choose the unchanged file again to resume from confirmed progress.
 - Android can remember a user-selected upload folder in encrypted local
   storage. Opening it again checks the current account, library and Android
   read permission before the usual review and explicit upload. The folder

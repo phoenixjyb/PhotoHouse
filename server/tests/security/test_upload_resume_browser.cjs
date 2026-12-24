@@ -1,0 +1,277 @@
+/* Touch-size Web UI -> real ASGI sessions and generated media, without a listener.
+ * --large adds a 129 MiB transfer. --webkit uses a preinstalled WebKit build.
+ * --boundary hashes all 16 GiB of a generated, memory-bounded virtual file and
+ * tests the final range against a simulated near-complete server receipt. */
+'use strict';
+const assert=require('node:assert/strict');
+const {createHash}=require('node:crypto');
+const {spawn}=require('node:child_process');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {createInterface}=require('node:readline');
+const webkit=process.argv.includes('--webkit');
+const engine=require(process.env.PLAYWRIGHT_MODULE||'playwright')[webkit?'webkit':'chromium'];
+const root=path.resolve(__dirname,'../..'),origin='https://photohouse.test';
+const temp=fs.mkdtempSync(path.join(os.tmpdir(),'photohouse-resume-'));
+const artifacts=process.env.PH_BROWSER_ARTIFACTS;
+if(artifacts)fs.mkdirSync(artifacts,{recursive:true});
+const bridge=spawn(process.env.PH_BROWSER_PYTHON||path.join(root,'.venv/bin/python'),
+  [path.join(__dirname,'upload_preparation_browser_bridge.py')],{cwd:root,stdio:['pipe','pipe','inherit']});
+const pending=new Map();
+let next=0,stopped=false;
+const ready=new Promise((resolve,reject)=>pending.set(0,{resolve,reject}));
+createInterface({input:bridge.stdout}).on('line',line=>{
+  const msg=JSON.parse(line),id=msg.ready?0:msg.id;
+  pending.get(id).resolve(msg);pending.delete(id);
+});
+bridge.on('exit',()=>{
+  stopped=true;
+  for(const item of pending.values())item.reject(new Error('Bridge exited'));
+});
+function rpc(body){
+  return new Promise((resolve,reject)=>{
+    if(stopped)throw new Error('Bridge unavailable');
+    const id=++next;
+    pending.set(id,{resolve,reject});
+    bridge.stdin.write(JSON.stringify({...body,id})+'\n');
+  });
+}
+
+const MiB=1024*1024,chunk=4*MiB,limit=16*1024*MiB;
+const errors=[],outside=[],creates=[],puts=[],completions=[];
+let busy=false,dropPut=false,dropComplete=false,boundary=null;
+const expectStatus=(page,pattern)=>page.locator('#web-upload-status').filter({hasText:pattern}).waitFor();
+// Isolated WebKit interception can drop Set-Cookie even on a successful
+// test login. Model that context's cookie jar in the pipe, never a real token.
+const testSessions=new WeakMap();
+async function intercept(route){
+  const req=route.request(),url=new URL(req.url()),method=req.method(),pathname=url.pathname;
+  if(url.origin!==origin){outside.push(url.origin);return route.abort();}
+  const headers=await req.allHeaders();
+  delete headers['content-length'];
+  headers['sec-fetch-site']||='same-origin';
+  const context=req.frame().page().context();
+  if(webkit&&!headers.cookie&&testSessions.has(context))headers.cookie=testSessions.get(context);
+  const raw=req.postDataBuffer()||Buffer.alloc(0);
+  const failure=status=>route.fulfill({status,contentType:'application/json',body:'{}'});
+  if(boundary&&pathname.startsWith('/upload-sessions')){
+    const item={upload_id:'b'.repeat(32),offset:limit-chunk,chunk_bytes:chunk,bytes:limit,state:'uploading',asset_id:null};
+    if(pathname==='/upload-sessions')boundary.body=req.postDataJSON();
+    else if(method==='PUT'){
+      boundary.offset=headers['upload-offset'];boundary.length=raw.length;item.offset=limit;
+    }else if(pathname.endsWith('/complete'))Object.assign(item,{offset:limit,state:'complete',asset_id:'99999'});
+    return route.fulfill({status:200,json:item});
+  }
+  if(busy&&method==='PUT'){busy=false;return failure(429);}
+  const response=await rpc({method,path:pathname+url.search,headers,body:raw.toString('base64')});
+  if(webkit&&response.headers['set-cookie']){
+    const cookie=response.headers['set-cookie'];
+    const prefix=/^(__Host-ph_session=[A-Za-z0-9_-]{43});/.exec(cookie);
+    if(pathname==='/auth/login'&&response.status===200){
+      assert.ok(prefix&&/; HttpOnly/i.test(cookie)&&/; Secure/i.test(cookie)&&
+        /; SameSite=strict/i.test(cookie)&&/; Path=\//i.test(cookie));
+      testSessions.set(context,prefix[1]);
+    }else if(/Max-Age=0/i.test(cookie))testSessions.delete(context);
+  }
+  const output={...response.headers};
+  delete output['content-length'];delete output['content-encoding'];
+  const body=Buffer.from(response.body,'base64');
+  if(pathname.startsWith('/upload-sessions')&&response.status<300){
+    const result=JSON.parse(body.toString());
+    if(pathname==='/upload-sessions')creates.push({body:req.postDataJSON(),result});
+    if(method==='PUT'){
+      puts.push([Number(headers['upload-offset']),raw.length]);
+      if(dropPut){dropPut=false;return failure(503);}
+    }
+    if(pathname.endsWith('/complete')){
+      completions.push(result.asset_id);
+      if(dropComplete){dropComplete=false;return failure(503);}
+    }
+  }
+  return route.fulfill({status:response.status,headers:output,body});
+}
+async function uploadPage(context,login=false){
+  const page=await context.newPage();
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.goto(origin+'/ui');
+  if(login){
+    await page.locator('#phone').fill('+12025550102');
+    await page.locator('#password').fill('Synthetic family passphrase!');
+    await page.locator('#auth-submit').click();
+  }
+  await page.locator('#my-uploads-open').click({timeout:9000}).catch(async error=>{
+    console.error('Gallery unavailable',errors,await page.locator('#status').textContent());
+    throw error;
+  });
+  await page.locator('#web-upload-upload').waitFor();
+  return page;
+}
+async function choose(page,file){
+  await page.locator('#web-upload-file').setInputFiles(file);
+  await page.locator('#web-upload-send:enabled').waitFor();
+}
+async function send(page){await page.locator('#web-upload-send').click();}
+async function screenshot(page,name){
+  const form=page.locator('#web-upload-upload');
+  await form.evaluate(el=>{
+    el.scrollIntoView({block:'start'});
+    window.scrollBy(0,-document.querySelector('.memory-navigation').getBoundingClientRect().bottom-12);
+  });
+  assert.ok(await form.evaluate(el=>el.scrollWidth<=el.clientWidth&&document.documentElement.scrollWidth<=innerWidth));
+  if(artifacts)await page.screenshot({path:path.join(artifacts,name+'.png')});
+}
+async function virtualFile(page,size){
+  await page.evaluate(size=>{
+    // A stable virtual File avoids allocating or writing a multi-GiB fixture.
+    const picker=document.getElementById('web-upload-file');
+    const part=new Uint8Array(1024*1024);
+    const file={name:'boundary.mov',size,slice(start,end){
+      if(!Number.isSafeInteger(end)||end>size||end-start>4*part.length)throw new Error('Unbounded slice');
+      return {async arrayBuffer(){
+        if(end-start===part.length){window.checkedBytes+=part.length;return part.buffer;}
+        return new ArrayBuffer(end-start);
+      }};
+    }};
+    window.checkedBytes=0;
+    Object.defineProperty(picker,'files',{value:[file],configurable:true});
+    picker.dispatchEvent(new Event('change'));
+  },size);
+}
+async function runBoundary(page){
+  await virtualFile(page,limit+1);
+  assert.ok(await page.locator('#web-upload-send').isDisabled());
+  await page.locator('#web-upload-skipped').filter({hasText:/超过|size limit/}).waitFor();
+  await virtualFile(page,limit);
+  assert.ok(await page.locator('#web-upload-send').isEnabled());
+  if(!process.argv.includes('--boundary'))return;
+  boundary={};
+  const expected=createHash('sha256'),zeros=Buffer.alloc(chunk);
+  for(let i=0;i<limit;i+=chunk)expected.update(zeros);
+  const start=Date.now();
+  await send(page);
+  await page.locator('#web-upload-status').filter({hasText:/已收到 1|1 received/}).waitFor({timeout:360000});
+  assert.equal(await page.evaluate(()=>window.checkedBytes),limit);
+  assert.equal(boundary.body.bytes,limit);
+  assert.equal(boundary.body.sha256,expected.digest('hex'));
+  assert.equal(boundary.offset,String(limit-chunk));
+  assert.equal(boundary.length,chunk);
+  console.log('PASS 16 GiB incremental digest and simulated final range in',Date.now()-start,'ms');
+}
+(async()=>{
+  let browser;
+  try{
+    const seed=await ready;
+    browser=await engine.launch({headless:true,executablePath:process.env.PH_BROWSER_EXECUTABLE||undefined,
+      args:webkit?[]:['--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND']});
+    const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,
+      deviceScaleFactor:1,serviceWorkers:'block'});
+    await context.route('**/*',route=>intercept(route).catch(error=>{errors.push(error.message);return route.abort().catch(()=>{});}));
+    await context.addInitScript(()=>{
+      const read=Blob.prototype.arrayBuffer;
+      window.maxRead=0;
+      Blob.prototype.arrayBuffer=function(){
+        window.maxRead=Math.max(window.maxRead,this.size);
+        if(this.size>4*1024*1024)throw new Error('Whole-file buffer');
+        return read.call(this);
+      };
+    });
+    let page=await uploadPage(context,true);
+    const movie=path.join(temp,'Family-review.MOV');
+    const video=fs.readFileSync(path.join(__dirname,'fixtures','home-video.mp4'));
+    video.write('qt  ',8);
+    const pad=(process.argv.includes('--large')?129:8)*MiB,box=Buffer.alloc(8);
+    box.writeUInt32BE(pad);box.write('free',4);
+    fs.writeFileSync(movie,Buffer.concat([video,box]));
+    fs.truncateSync(movie,video.length+pad);
+    const digest=createHash('sha256');
+    for await(const bytes of fs.createReadStream(movie))digest.update(bytes);
+    const expected=digest.digest('hex');
+    await choose(page,movie);
+    await screenshot(page,'selected-zh');
+    assert.equal(creates.length,0);
+    busy=dropPut=true;
+    await send(page);
+    await expectStatus(page,/相册正忙|PhotoHouse is busy/);
+    await expectStatus(page,/上传中断|Upload interrupted/);
+    assert.equal(creates[0].body.sha256,expected);assert.equal(creates[0].body.kind,'video');
+    assert.deepEqual(puts,[[0,chunk]]);
+    const saved=await page.evaluate(()=>localStorage.getItem('photohouse.upload.v1'));
+    assert.equal(JSON.parse(saved).length,1);
+    for(const secret of [seed.account_id,expected,'Family-review','family-a',creates[0].result.upload_id])assert(!saved.includes(secret));
+    await page.close();
+    page=await uploadPage(context);
+    await page.locator('#web-upload-recovery').filter({hasText:/上次上传|Unfinished/}).waitFor();
+    await screenshot(page,'recovery-zh');
+    assert.match(await page.locator('#my-uploads-open').innerText(),/待续传|Resume/);
+    await choose(page,movie);
+    assert.equal(creates.length,1,'reselecting the file must not send anything');
+    dropComplete=true;
+    await send(page);
+    await page.locator('#web-upload-status').filter({hasText:/上传中断|Upload interrupted/}).waitFor({timeout:120000});
+    assert.deepEqual(creates[0].body,creates[1].body);
+    assert.equal(creates[1].result.offset,chunk);
+    assert.equal(creates[1].result.upload_id,creates[0].result.upload_id);
+    assert.equal(completions.length,1);
+    let position=0;
+    for(const [offset,length] of puts){assert.equal(offset,position);assert.ok(length<=chunk);position+=length;}
+    assert.equal(position,video.length+pad);
+    const sent=puts.length;
+    await page.close();
+    page=await uploadPage(context);
+    await choose(page,movie);await send(page);
+    await expectStatus(page,/已收到 1|1 received/);
+    assert.deepEqual(creates[0].body,creates[2].body);
+    assert.equal(creates[2].result.asset_id,completions[0]);
+    assert.equal(puts.length,sent);assert.equal(completions.length,1);
+    assert.equal(await page.evaluate(()=>localStorage.getItem('photohouse.upload.v1')),null);
+    assert.ok(await page.evaluate(()=>window.maxRead<=4*1024*1024));
+    console.log('PASS',engine.name(),position,'bytes,',sent,'PUTs, 429, reopen twice, one pending review receipt');
+    await runBoundary(page);
+    // A new recipient must see no other account's pending transfer. Changing
+    // one byte under the same filename cannot borrow the old request or offset.
+    boundary=null;
+    await page.evaluate(value=>localStorage.setItem('photohouse.upload.v1',value),saved);
+    await page.close();
+    page=await uploadPage(context);
+    await page.locator('#web-upload-recovery').filter({hasText:/上次上传|Unfinished/}).waitFor();
+    const handle=fs.openSync(movie,'r+');
+    try{fs.writeSync(handle,Buffer.from([1]),0,1,position-1);}finally{fs.closeSync(handle);}
+    dropPut=true;
+    await choose(page,movie);await send(page);
+    await expectStatus(page,/上传中断|Upload interrupted/);
+    assert.notEqual(creates.at(-1).body.request_id,creates[0].body.request_id);
+    assert.equal(creates.at(-1).result.offset,0);
+    await page.locator('#web-upload-cancel').click();
+    await expectStatus(page,/已停止|Batch stopped/);
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('photohouse.upload.v1')).length),1);
+    await page.locator('#logout').click();
+    await page.locator('#phone').fill('+12025550100');
+    await page.locator('#password').fill('Synthetic family passphrase!');
+    await page.locator('#auth-submit').click();
+    await page.locator('#my-uploads-open').click();
+    await page.locator('#my-uploads-list .receipt-card').first().waitFor();
+    assert.ok(await page.locator('#web-upload-recovery').isHidden());
+    await page.evaluate(()=>{
+      const get=Storage.prototype.getItem;
+      Storage.prototype.getItem=function(key){
+        if(key==='photohouse.upload.v1')throw new DOMException('Denied','SecurityError');
+        return get.call(this,key);
+      };
+    });
+    await page.locator('#my-uploads-panel > summary').click();
+    await page.locator('#my-uploads-open').click();
+    await page.locator('#web-upload-recovery').filter({hasText:/无法在离开|can’t remember/}).waitFor();
+    const small={name:'Portrait.png',mimeType:'image/png',buffer:Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+Xaf0AAAAASUVORK5CYII=','base64')};
+    await choose(page,small);dropPut=true;await send(page);
+    await expectStatus(page,/上传中断|Upload interrupted/);
+    const requestKey=creates.at(-1).body.request_id;
+    await send(page);await expectStatus(page,/已收到 1|1 received/);
+    assert.equal(creates.at(-1).body.request_id,requestKey);
+    console.log('PASS changed content, stop, account isolation and in-tab recovery without storage');
+    assert.deepEqual(errors,[]);assert.deepEqual(outside,[]);
+  }finally{
+    await browser?.close();
+    bridge.stdin.end(JSON.stringify({command:'quit'})+'\n');
+    fs.rmSync(temp,{force:true,recursive:true});
+  }
+})().catch(error=>{console.error(error);process.exitCode=1;});

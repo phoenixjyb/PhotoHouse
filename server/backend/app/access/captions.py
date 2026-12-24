@@ -15,10 +15,8 @@ Deliberately narrow:
   path and the refresh path return an existing user edit rather than overwriting it
   (`backend/app/tasks.py`, `scripts/refresh_captions.py`). Without that flag a later worker run
   could silently replace what a member wrote.
-* **Any approved member**, matching the owner's upload decision. The alternative — contributor or
-  owner, which is what `story.write` requires — is currently **unreachable**: an invitation
-  creates a viewer and no route changes a role, so a contributor-gated write could never be used
-  at all.
+* **Any approved member**, matching the owner's upload decision. Caption access also applies to
+  viewers who can upload photos and fill in missing captions.
 * **Attributed through the audit row**, not a new column. The `captions` table has no author
   field, and adding one would cost a migration for something the audit already records.
 
