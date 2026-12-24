@@ -442,9 +442,14 @@ def _extract_dates(text, today, *, month_year=None):
     for match in chinese_month.finditer(text):
         if overlaps(match):
             continue
-        # 同一月份 refers to the selected month. Its suffix isn't January.
-        if match.group(1) == '一' and match.group(0).endswith('月份') and match.start() and text[match.start() - 1] == '同':
-            continue
+        # Leave the whole relative expression for the dialogue planner, even
+        # when an extra clause prevents it from resolving the direction.
+        # Search openings like 查一下 have already been masked, so 查一下一月
+        # still names January.
+        if match.group(1) == '一':
+            prefix = text[:match.start()].rstrip()
+            if prefix.endswith(('上', '下')) or (prefix.endswith('同') and match.group(0).endswith('月份')):
+                continue
         if not month_year:
             return [], text, 'conflicting_dates'
         add(match, *_month_bounds(month_year, _ZH_MONTHS[match.group(1)]))

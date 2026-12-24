@@ -96,6 +96,15 @@ class AssistantQueryPlanTests(unittest.TestCase):
         conflicting = plan('find photos from last weekend and this month')
         self.assertEqual(conflicting.status, 'clarification', conflicting)
 
+    def test_directional_month_fragments_do_not_mean_january(self):
+        prior = {'date': {'from': '2024-09-01', 'to': '2024-09-30'}}
+        for words in ('下一月呢', '上一月份呢', '下一月，照片呢？', '下一月拍的照片'):
+            with self.subTest(words=words):
+                self.assert_clarifies(words, 'unsupported_condition', previous=prior, refine=True)
+        for words in ('查一下一月的照片', '帮我查一下 一月份的照片', '找一月照片'):
+            with self.subTest(words=words):
+                self.assert_ready(words, {'media': ['image'], 'date': {'from': '2032-01-01', 'to': '2032-01-31'}})
+
     def test_month_refinement_keeps_the_prior_year_but_explicit_dates_override(self):
         prior = {'media': ['video'], 'date': {'from': '2031-09-01', 'to': '2031-09-30'}}
         for words in ('改成十月份', '换成10月', 'only October'):
