@@ -43872,6 +43872,97 @@
       "authorization_changed": true,
       "schema_changed": false,
       "notes": "Revalidate up to 48 active personal upload receipts against current assignment and story write access in one read snapshot. Preserve selection order across pages, take the checked frames into the guided editor and require explicit save. Display a placeholder for unavailable video posters."
+    },
+    {
+      "feature": "family-web-upload-review-library-20261224",
+      "source_commit": "f708da7a5f3f7f83c98e6f26e8943cddf0605d80",
+      "base_commit": "9c96cbc9542d3ffdd542077631021d9a4092e13d",
+      "files": [
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": "ee70e6a0daaef63682fe5dab26aac2f50478215e748086646ce4406d1bdea5ef",
+          "sha256": "b72687e522234de104f8c60ae98f04d2055cad9c3ef528311d91c191b8f3bd36"
+        },
+        {
+          "path": "docs/WEB_DEVELOPMENT.md",
+          "before_sha256": "719b257c6f1947796ce94aa82a1cbfcf67f0e56fc5572469c252d9cc4b03ec31",
+          "sha256": "f5939bba9fd8ddb8fbae96714930a58c9ef5b23add3961664a9ed0c3b4cc9c5f"
+        },
+        {
+          "path": "server/backend/app/access/resumable.py",
+          "before_sha256": "2eb272a103cee93ea0d2368361a2cdbc954d91cd84e0a1b1ccaaf35be733537c",
+          "sha256": "8beab0cd0986a8e66ef31239b35966da88ee9c4e306eab94368612db55eadaee"
+        },
+        {
+          "path": "server/backend/app/access/upload.py",
+          "before_sha256": "f8b9c8a7fe137fc545b205941e93e46bb9c931430cec93d5077aa717b972a13c",
+          "sha256": "f02711231ef2dffc8eef013d49150846fc8da067b39fea172712e8c48d318772"
+        },
+        {
+          "path": "server/backend/app/access/upload_review.py",
+          "before_sha256": "1e088d4e58f5ed5ba2af91bb8c1a631f152be8b31e9fdc9940dfaca7809ed462",
+          "sha256": "90003d3b38a43cd90fe9cd0a5d4430f7a1e0fef4a33ceb8b7b88f55766f41a95"
+        },
+        {
+          "path": "server/backend/app/access/upload_transport.py",
+          "before_sha256": "56f216da0f9ab4e810ae0e763ed217c475238fe113889cf2f0a8f6f24f2f49bd",
+          "sha256": "558772d99a387146b49281656657ec50ec1bac51ecac27d4ab0c74194ad76beb"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "f658bb89dc8bc0ae86d1b82ab1eafd5d1adb8eeb0cb1eda694d800f7316b5c47",
+          "sha256": "5affe91e42a28d42f98410e5bc20cafa8d0776df3766810a7f17692a35f6e465"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "691c38b7b92258c391d4b358ceb8808b0465efd6ec409b8518b39dd9cee5d99c",
+          "sha256": "7b9db8659ae61bbd9740eedcb471133b860010c672b093eefbe85240a293fb47"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "2c23fee29373ffed53d17a174fcc636fd389d90c3aee447556518e6f196ceb5c",
+          "sha256": "5d2e53f461c8e2d12825e6e577e7012a95efea3232e5b67210e4bb3037bed3b6"
+        },
+        {
+          "path": "server/tests/security/test_resumable_upload.py",
+          "before_sha256": "0d206644df11dccbb73de99dbe7140fc32a3ca0d0f24283fff4acd4b1c547436",
+          "sha256": "ce12f2818983b405506687ea89d02239421be97e911ce32ab334be14714110af"
+        },
+        {
+          "path": "server/tests/security/test_upload_auto_approval.py",
+          "before_sha256": "a355adf4c1d2701cec411cdd381bf82313e69b2af5ae7e35d9b7ed08c94714cc",
+          "sha256": "fa68e16d678dee5fc934db9f1bd047fd2ec698742bb7c723c20b5a4d776c73c1"
+        },
+        {
+          "path": "server/tests/security/test_upload_history.py",
+          "before_sha256": "56acb7a23fb5dd6de50beb1bfedfa9d587e850bec1da0d099366719a5f717ed9",
+          "sha256": "e9a8ff79575da70aee3acd0cac2055d8c40aecb42fc17cdc5472ace2be91e4bd"
+        },
+        {
+          "path": "server/tests/security/test_upload_resume_browser.cjs",
+          "before_sha256": "4f8cf868b6900ceb7195a08c62f3acd1f7e10cebd819e1171252abdbdceab6f9",
+          "sha256": "7c4ecd55303d4337999568bbf684c1a347ca5e997f414535e2d9a150830419b6"
+        },
+        {
+          "path": "server/tests/security/test_upload_review.py",
+          "before_sha256": "f18009767f76a3ce19e279cac4208a45226f53e2bb9a9caee38c865e6d7c56cb",
+          "sha256": "6819f77c88cde18cb303fa6d921d5281b1c3137c0c0cd36e5ce1c699cf350fa8"
+        },
+        {
+          "path": "server/tests/security/test_video_upload_review_browser.cjs",
+          "before_sha256": "daf602b000959f70ad41d8eb035ede5949d264e287dc43bc03297b6dc6014193",
+          "sha256": "06b4a92b82ea2d4c109ed5c25e407d47285dfe7cc053f169e578095c673ae42a"
+        },
+        {
+          "path": "server/tests/security/upload_review_browser_bridge.py",
+          "before_sha256": "baa72cf467960060feb96f944872eba271e2bd07b99eab47b42aa8bd9c96460a",
+          "sha256": "479d345a49d22cd7ab39e96bb6d5740e1ebe7f9549c995cc007fab8d1e2b0b34"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": true,
+      "schema_changed": false,
+      "notes": "Request manual Web review for the selected library and return note eligibility on scoped history reads. Filter each owner inbox by destination before counting or paging. Preserve native auto approval policies and require explicit recovery of old unbound transfers."
     }
   ]
 }
