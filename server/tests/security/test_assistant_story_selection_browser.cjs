@@ -33,6 +33,19 @@ const freshReadPath=value=>/\/assistant\/workspace\/v1\/threads\/[0-9a-f-]+\/req
 const storyPreviewPath=value=>/\/story-workspace\/preview(?:\?|$)/.test(value);
 const memoryStoryPath=value=>/\/memory-stories(?:\?|$)/.test(value);
 let browser,context,page;
+async function checkStripTargets(width,withDate){
+  const expected=['assistant-filter-jump'];
+  if(withDate)expected.push('assistant-date-followup');
+  expected.push('assistant-strip-back','assistant-strip-forward');
+  // The date shortcut is conditional. Check exactly which targets are
+  // visible before measuring them, so a missing button cannot pass.
+  const tools=await page.locator('#assistant-strip-tools button:visible').evaluateAll(items=>items.map(el=>{
+    const r=el.getBoundingClientRect();
+    return {id:el.id,left:r.left,right:r.right,width:r.width,height:r.height};
+  }));
+  assert.deepEqual(tools.map(r=>r.id),expected);
+  assert(tools.every(r=>r.left>=0&&r.right<=width+1&&r.width>=44&&r.height>=44),JSON.stringify({width,tools}));
+}
 (async()=>{
   await ready;
   browser=await chromium.launch({headless:true,...(process.env.PH_BROWSER_EXECUTABLE?{executablePath:process.env.PH_BROWSER_EXECUTABLE}:{}),args:['--disable-background-networking','--disable-component-update','--no-first-run','--host-resolver-rules=MAP * ~NOTFOUND']});
@@ -630,6 +643,7 @@ let browser,context,page;
     await followup.waitFor({timeout:4000});
     assert.equal(await followup.innerText(),'看当天照片和视频');
     await followup.scrollIntoViewIfNeeded();
+    await checkStripTargets(1280,true);
     await page.screenshot({path:path.join(artifacts,'same-day-strip-desktop.png')});
     await followup.click();
     assert.equal(await textBox.inputValue(),'看看那天的照片和视频');
@@ -1021,11 +1035,7 @@ let browser,context,page;
       const x=await page.locator('#assistant-results').evaluate(el=>el.scrollLeft);
       assert(x>0);
       await jump.scrollIntoViewIfNeeded();
-      const tools=await page.locator('#assistant-strip-tools button').evaluateAll(items=>items.map(el=>{
-        const r=el.getBoundingClientRect();
-        return {left:r.left,right:r.right,width:r.width,height:r.height};
-      }));
-      assert(tools.every(r=>r.left>=0&&r.right<=width+1&&r.width>=44&&r.height>=44),JSON.stringify({width,tools}));
+      await checkStripTargets(width,false);
       await page.screenshot({path:path.join(artifacts,'applied-filters-'+width+'.png')});
       await jump.click();
       assert.equal(await page.evaluate(()=>document.activeElement.id),'assistant-search-summary-title');
