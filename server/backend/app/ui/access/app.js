@@ -370,6 +370,7 @@
     }
   }
   function clearMyUploads(){
+    uploadStory.beginPage();
     uploadStory.reset();
     if(annotationState.capture)void annotationState.capture.stop(false);
     $('my-uploads-list').querySelector('.annotation-dialog[open]')?.close();
@@ -1136,6 +1137,9 @@
     uploadStoryChanged:'Access or availability changed. Refresh My uploads and choose again.',
     uploadStoryBusy:'Finish your current edit or resolve the pending save first.',
     uploadStoryHint:'Pick up to {limit} approved items across pages. You can change the order in your story.',
+    uploadStoryPage:'Add to story in page order · {count}',
+    uploadStoryUndo:'Undo last page selection · {count}',
+    uploadStoryRoom:'This page has more items than will fit. Pick up to {count} more individually.',
   });
   Object.assign(words.zh,{
     uploadStoryPick:'选入故事',uploadStoryPicked:'已选 · 第 {order} 项',
@@ -1147,6 +1151,9 @@
     uploadStoryChanged:'权限或画面状态已变化，请刷新“我的上传”后重新选择。',
     uploadStoryBusy:'请先完成当前编辑，或确认上次保存的结果。',
     uploadStoryHint:'可以翻页选择，最多选 {limit} 项已通过审核的照片和视频。编写故事时还可以调整顺序。',
+    uploadStoryPage:'按本页顺序再选 {count} 项',
+    uploadStoryUndo:'撤销刚选的 {count} 项',
+    uploadStoryRoom:'本页画面较多，还可以逐项选择 {count} 项。',
   });
 
   function uploadThumbnail(id,kind){
@@ -1169,6 +1176,8 @@
   const uploadStory=(()=>{
     const chosen=new Map(),list=$('upload-story-list'),tray=$('upload-story-picks');
     const start=$('upload-story-start'),clear=$('upload-story-clear'),notice=$('upload-story-status');
+    const addPage=$('upload-story-page');
+    let pageItems=[],added=[];
     let limit=null,operation=null,feedback=null;
     function message(key=null){
       feedback=key;
@@ -1183,6 +1192,12 @@
     }
     function eligible(item){
       return item.state==='available'&&item.library_id===state.library&&author();
+    }
+    function beginPage(){
+      pageItems=[];added=[];addPage.hidden=true;
+    }
+    function unpicked(){
+      return pageItems.filter(item=>eligible(item)&&!chosen.has(item.asset_id));
     }
     function sync(){
       const enabled=limit>0&&author(),full=enabled&&chosen.size>=limit;
@@ -1207,8 +1222,15 @@
       $('upload-story-count').textContent=String(chosen.size);
       start.disabled=!!operation||!enabled||myUploadsState.busy;
       clear.disabled=!!operation;
-      $('upload-story-note').hidden=!full;
-      $('upload-story-note').textContent=full?t('uploadStoryFull'):'';
+      const remaining=limit-chosen.size,missing=unpicked().length;
+      const overflow=enabled&&missing>remaining;
+      addPage.hidden=!enabled||pageItems.length<2||(!added.length&&(!missing||overflow));
+      addPage.disabled=!!operation||myUploadsState.busy;
+      addPage.textContent=addPage.hidden?'':webUploadText(added.length?'uploadStoryUndo':'uploadStoryPage',
+        {count:added.length||missing});
+      $('upload-story-note').hidden=!(full||overflow);
+      $('upload-story-note').textContent=full?t('uploadStoryFull'):
+        overflow?webUploadText('uploadStoryRoom',{count:remaining}):'';
       if(enabled&&$('my-uploads-list').querySelector('.receipt-story-pick')&&
          $('my-uploads-status').textContent===t('receiptHelp')){
         $('my-uploads-status').textContent=t('uploadStoryHint').replace('{limit}',String(limit));
@@ -1216,18 +1238,21 @@
     }
     function reset(){
       operation?.abort();operation=null;
-      chosen.clear();list.replaceChildren();message();sync();
+      added=[];chosen.clear();list.replaceChildren();message();sync();
     }
-    function drop(id){
+    function removePick(id){
       const item=chosen.get(id);
       if(!item)return;
-      item.row.remove();chosen.delete(id);message();sync();
+      item.row.remove();chosen.delete(id);
+    }
+    function drop(id){
+      added=[];removePick(id);message();sync();
     }
     function focusChoice(id){
       const box=[...$('my-uploads-list').querySelectorAll('.receipt-story-pick')].find(input=>input.value===id&&!input.disabled);
       (box||$('my-uploads-refresh')).focus();
     }
-    function pick(id,kind){
+    function appendPick(id,kind){
       const row=document.createElement('li'),remove=document.createElement('button'),position=document.createElement('span');
       row.dataset.asset=id;
       remove.type='button';
@@ -1241,9 +1266,26 @@
       remove.append(uploadThumbnail(id,kind),position);
       row.append(remove);list.append(row);
       chosen.set(id,{kind,row,remove,position});
+    }
+    function showPicks(){
       message();sync();
       list.scrollLeft=list.scrollWidth;
     }
+    // Batch only the local selection. Preserve earlier taps, including ones
+    // from this page. The single story handoff still checks every source.
+    addPage.addEventListener('click',()=>{
+      if(addPage.hidden||operation||myUploadsState.busy||!author()||!limit||!$('my-uploads-panel').open)return;
+      if(added.length){
+        for(const id of added)removePick(id);
+        added=[];message();sync();
+        return;
+      }
+      const items=unpicked();
+      if(!items.length||items.length>limit-chosen.size)return;
+      added=items.map(item=>item.asset_id);
+      for(const item of items)appendPick(item.asset_id,item.kind);
+      showPicks();
+    });
     function offer(card,item,current){
       const id=item.asset_id;
       if(!eligible(item))return;
@@ -1254,12 +1296,13 @@
       input.addEventListener('change',()=>{
         if(!current()||!card.isConnected||!eligible(item)||!limit||operation){sync();return;}
         if(!input.checked)drop(id);
-        else if(!chosen.has(id)&&chosen.size<limit)pick(id,item.kind);
+        else if(!chosen.has(id)&&chosen.size<limit){added=[];appendPick(id,item.kind);showPicks();}
         else sync();
       });
       label.append(input,copy);card.append(label);
     }
     function invalidatePicks(){
+      beginPage();
       reset();cancelUploadPreparation();
       myUploadsState.load++;myUploadsState.busy=false;
       $('my-uploads-list').querySelector('.annotation-dialog[open]')?.close();
@@ -1270,6 +1313,7 @@
       $('my-uploads-refresh').focus();
     }
     function checkPage(items){
+      pageItems=items.filter(eligible);
       if(items.some(item=>chosen.has(item.asset_id)&&
         (!eligible(item)||chosen.get(item.asset_id).kind!==item.kind)))invalidatePicks();
     }
@@ -1310,7 +1354,7 @@
       reset();focusChoice(first);
     });
     start.addEventListener('click',()=>void open());
-    return {offer,reset,checkPage,sync,
+    return {offer,reset,beginPage,checkPage,sync,
       get active(){return chosen.size>0;},
       translate(){
         message(feedback);
@@ -1327,6 +1371,7 @@
 
   async function loadMyUploads(){
     if(state.locked||!state.profile||!$('my-uploads-panel').open)return;
+    uploadStory.beginPage();
     cancelUploadPreparation();const epoch=state.generation,account=state.profile.account_id,load=++myUploadsState.load,page=myUploadsState.page;
     const current=()=>!stale(epoch)&&account===state.profile?.account_id&&load===myUploadsState.load&&$('my-uploads-panel').open;
     myUploadsState.busy=true;uploadStory.sync();$('my-uploads-refresh').disabled=true;$('my-uploads-list').querySelector('.annotation-dialog[open]')?.close();$('my-uploads-list').replaceChildren();$('my-uploads-pages').hidden=true;$('my-uploads-status').textContent=t('loading');

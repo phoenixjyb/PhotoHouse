@@ -1667,6 +1667,9 @@ body:has(#assistant-form[data-voice-dock])::after{content:"";display:block;heigh
 #my-uploads-list .receipt-story-choice:has(:checked){background:#e1f0e6}
 #my-uploads-list .receipt-story-choice:has(:disabled){opacity:.6;cursor:default}
 #my-uploads-list input.receipt-story-pick{width:1.18rem;height:1.18rem;flex:none;margin:0;padding:0;accent-color:var(--accent)}
+#upload-story-page{display:block;min-height:46px;max-width:100%;margin:.55rem 0 1rem;
+  line-height:1.4;white-space:normal;overflow-wrap:anywhere;font-weight:600;color:var(--accent)}
+@media(max-width:480px){#upload-story-page{width:100%}}
 #upload-story-picks{position:sticky;z-index:5;bottom:max(.4rem,env(safe-area-inset-bottom));margin:1rem 0 0;
   border-radius:1rem;border:1px solid #bbd3c5;background:var(--surface);box-shadow:0 4px 24px #1c3e2d19;
   padding:.6rem .88rem;min-width:0;overflow-wrap:anywhere;max-height:44dvh;overflow-y:auto}

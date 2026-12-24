@@ -236,13 +236,20 @@ function waitForRead(page,path){
   await page.waitForFunction(()=>!document.querySelector('#my-uploads-panel').open&&document.querySelectorAll('.receipt-card').length===0);
   await page.locator('#my-uploads-open').click();await page.waitForFunction(()=>document.querySelectorAll('.receipt-card').length===10);
   assert.equal(await page.locator('input.receipt-story-pick').count(),0,'viewers cannot start a story from a receipt');
-  const {first}=await rpc({command:'enable-story-picks'});
+  const pagePick=page.locator('#upload-story-page');
+  assert.equal(await pagePick.isVisible(),false);
+  const {first,another}=await rpc({command:'enable-story-picks'});
   await page.clock.install();
   await page.reload();
   await page.locator('#my-uploads-open').click();
   const uploadPick=id=>page.locator(`#my-uploads-list [data-asset="${id}"] input.receipt-story-pick`);
   const picked=()=>page.locator('#upload-story-list li').evaluateAll(rows=>rows.map(row=>row.dataset.asset));
   const start=page.locator('#upload-story-start');
+  await pagePick.click();
+  assert.deepEqual(await picked(),[seed.asset_id,another],'skip all eight unapproved receipts');
+  assert.match(await pagePick.textContent(),/撤销刚选的 2 项/);
+  await pagePick.click();
+  assert.deepEqual(await picked(),[]);
   const pickBoth=async()=>{
     await uploadPick(seed.asset_id).check();
     await page.locator('#my-uploads-next').click();
@@ -325,6 +332,42 @@ function waitForRead(page,path){
   await page.locator('#my-uploads-refresh').click();
   await uploadPick(seed.asset_id).check();
   console.log('PASS cross-page story picks, retry, explicit opening, altered response order and real approval withdrawal');
+  await page.locator('#upload-story-clear').click();
+  const {order}=await rpc({command:'five-approved-pages'});
+  assert.equal(new Set(order).size,50);
+  await page.locator('#my-uploads-refresh').click();
+  for(let offset=0;offset<40;offset+=10){
+    await uploadPick(order[offset]).waitFor();
+    await pagePick.click();
+    assert.deepEqual(await picked(),order.slice(0,offset+10));
+    await page.locator('#my-uploads-next').click();
+  }
+  await uploadPick(order[40]).waitFor();
+  assert.ok(await pagePick.isHidden(),'never take an implicit partial page');
+  assert.match(await page.locator('#upload-story-note').textContent(),/8 项/);
+  for(const id of order.slice(40,48))await uploadPick(id).check();
+  assert.ok(await pagePick.isHidden(),'no page action when full');
+  assert.ok(await uploadPick(order[48]).isDisabled());
+  assert.deepEqual(await picked(),order.slice(0,48));
+  await start.click();
+  await page.locator('#story-workspace[data-guide-step="frames"]').waitFor();
+  // The editor paginates eight frames at a time, versus ten per upload page.
+  const frames=[];
+  for(let index=0;index<6;index++){
+    if(index)await page.locator('#story-selection-next').click();
+    const visible=await page.locator('#story-selection input:checked').evaluateAll(boxes=>boxes.map(box=>box.value));
+    assert.equal(visible.length,8);
+    frames.push(...visible);
+  }
+  assert.deepEqual(frames,order.slice(0,48),'full handoff keeps all five pages in order');
+  assert.ok(await page.locator('#story-selection-next').isDisabled());
+  const lastPicture=page.locator('#story-selection .story-frame-choice img').last();
+  await lastPicture.scrollIntoViewIfNeeded();
+  await lastPicture.evaluate(img=>img.decode());
+  await page.screenshot({path:path.join(artifacts,'last-eight-frames.png')});
+  await page.locator('#story-workspace-close').click();
+  await page.locator('#story-workspace').waitFor({state:'hidden'});
+  console.log('PASS page selection, explicit final eight and 48 ordered story frames');
   await rpc({command:'revoke'});await page.locator('#my-uploads-refresh').click();
   await page.locator('#upload-story-picks').waitFor({state:'hidden'});
   assert.deepEqual(await picked(),[]);

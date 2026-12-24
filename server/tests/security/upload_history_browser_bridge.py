@@ -14,6 +14,7 @@ import test_promotion as promotion_module
 from test_promotion import BATCH, PromotionTests
 from test_access_foundation import NOW
 from app.access.runtime import AccessRuntime, ExistingDatabase, RuntimeConfiguration
+from app.access.upload import UploadRuntime
 from app.access.original_deletions import OriginalDeletionJournal
 import app.access.promotion as promotion_runtime
 from app.photo_delivery import PhotoCache
@@ -91,12 +92,30 @@ try:
                 db.execute('UPDATE access_sessions SET revoked=1'); db.commit()
             print(json.dumps(dict(id=message['id'], ok=True)), flush=True); continue
         if message.get('command') == 'enable-story-picks':
-            # The newest receipt has already been approved. Make one on page
-            # two eligible as well, for the same synthetic contributor.
+            # Also approve one more on page one and one on page two.
+            fixture.promote(int(uploads[2]['asset_id']))
             fixture.promote(int(uploads[0]['asset_id']))
             fixture.mutate("UPDATE access_memberships SET role='contributor' WHERE account_id=? AND library_id='family-a'",
                            (fixture.member_id,))
-            print(json.dumps(dict(id=message['id'], first=uploads[0]['asset_id'])), flush=True)
+            print(json.dumps(dict(id=message['id'], first=uploads[0]['asset_id'],
+                                  another=uploads[2]['asset_id'])), flush=True)
+            continue
+        if message.get('command') == 'five-approved-pages':
+            # Use real uploads and one reviewed assignment. Their receipt order
+            # is newest first even though the journal clock is fixed.
+            runtime = UploadRuntime(fixture.access, fixture.incoming, (fixture.originals,))
+            ids = []
+            for sequence in range(50):
+                sample = Image.new('RGB', (120, 80), (40, 80 + 3 * sequence, 120))
+                buffer = io.BytesIO()
+                sample.save(buffer, format='JPEG', quality=96)
+                row = runtime.store(fixture.member_token, buffer.getvalue(), 'day.jpg', BATCH, 'family-a')
+                ids.append(int(row['asset_id']))
+                sample.save(derived / f'thumbnails/256/{ids[-1]}.jpg')
+            plan = fixture.planned('promote', library_id='family-a',
+                                   operator_account_id=fixture.owner_id, asset_ids=ids)
+            promotion_runtime.promote_and_assign(plan, review=fixture.review(plan), clock=lambda: NOW)
+            print(json.dumps(dict(id=message['id'], order=[str(i) for i in reversed(ids)])), flush=True)
             continue
         if message.get('command') == 'withdraw-story-pick':
             plan = fixture.planned('unassign', library_id='family-a',

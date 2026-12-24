@@ -83,7 +83,9 @@ stay in the inbox and review the next page.
 
 Owners and contributors can open **My uploads** and tap **Add to story** on
 their approved photos and videos in the current library. You can choose up to
-48 items across pages. They stay in the order you tap them. Use the selection
+48 items across pages. They stay in the order you tap them. **Add to story in
+page order** adds the other eligible items from top to bottom when they all
+fit. **Undo last page selection** keeps your earlier picks. Use the selection
 tray to remove individual items or clear the selection. Viewers cannot create
 stories this way. Items awaiting approval, unavailable items and items in
 another library are not eligible.
@@ -159,6 +161,8 @@ MP4、MOV 视频每个最多 **16 GiB**。长视频建议使用稳定的 Wi-Fi�
 
 相册主人和协作者可以打开**我的上传**，在当前相册库中为自己已通过审核的照片
 和视频轻点**选入故事**。可以翻页选择，最多选 48 项，顺序按轻点的先后保留。
+如果剩余名额足够，轻点**按本页顺序再选**，就能从上到下加入本页其余可选的照片和视频。
+轻点**撤销刚选的…项**，之前单独选的照片和视频会保留。
 在所选列表中可以取消单项或清空选择。浏览者不能通过这个入口创建故事，待审核、
 暂不可用或属于其他相册库的内容也不能选择。
 
