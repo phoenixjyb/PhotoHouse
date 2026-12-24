@@ -114,7 +114,7 @@ def _reparse(info) -> bool:
 
 
 def _ancestor_snapshot(directory: Path):
-    """Snapshot each lexical directory ancestor and refuse aliases."""
+    """Pin the protected directory and the identity of every directory above it."""
     current = directory.anchor
     observed = []
     try:
@@ -124,7 +124,13 @@ def _ancestor_snapshot(directory: Path):
             if (not stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode)
                     or _reparse(info)):
                 return None
-            observed.append((current, stable_stat_identity(info), info.st_mode))
+            identity = stable_stat_identity(info)
+            if current != os.fspath(directory) and info.st_ino:
+                # Adding a sibling in a shared ancestor changes directory size,
+                # mtime and POSIX ctime without changing our path. Keep full
+                # metadata for the protected directory and unknown file IDs.
+                identity = (info.st_dev, info.st_ino, getattr(info, "st_birthtime_ns", None))
+            observed.append((current, identity, info.st_mode, info.st_uid, info.st_gid))
         return tuple(observed)
     except (OSError, ValueError, TypeError):
         return None
