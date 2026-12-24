@@ -146,7 +146,7 @@ async function capture(form, name, target) {
       assert.ok((await file.getAttribute('accept')).split(',').includes(token));
     }
     await file.setInputFiles([payload('IMG_0245.HEIC', ''), payload('Still', 'image/heif')]);
-    const longName = 'Holiday-'.repeat(12) + '.PNG';
+    const longName = 'Holiday-'.repeat(12) + '3481.PNG';
     await file.setInputFiles([payload(longName, 'image/png'), payload('animated.gif', 'image/gif')]);
     assert.deepEqual(await names(), ['IMG_0245.HEIC', 'Still', longName]);
     assert.match(await summary.innerText(), /3 .*[ ·]228 B/);
@@ -180,15 +180,48 @@ async function capture(form, name, target) {
     assert.ok(await rows.nth(2).evaluate(row =>
       row.querySelector('button').getBoundingClientRect().top - row.getBoundingClientRect().top < 20));
     await capture(form, 'queue-phone-150-zh', queue);
+    const preview = page.locator('#picked-preview');
+    const openPick = index => rows.nth(index).locator('.upload-pick-preview');
+    const suffix = openPick(2).locator('.upload-split-name bdi');
+    assert.equal(await suffix.textContent(), '3481.PNG');
+    assert.ok(await suffix.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    assert.ok((await openPick(2).getAttribute('aria-label')).includes(longName));
+    await openPick(2).tap();
+    await preview.locator('canvas').waitFor({timeout: 5000});
+    assert.equal(await preview.locator('#picked-preview-name').innerText(), longName);
+    assert.ok(await preview.locator('#picked-preview-name').evaluate(el =>
+      el.scrollHeight <= el.clientHeight + 1 || el.tabIndex === 0));
+    assert.ok(await preview.locator('#picked-next').isDisabled());
+    // WebKit reports document-scroll offsets for a zoomed modal's client
+    // rect. Measure the rendered intersection for the dialog and its buttons.
+    assert.ok(await preview.evaluate(el => new Promise(resolve => {
+      const observer = new IntersectionObserver(entries => {
+        observer.disconnect();
+        resolve(el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1 &&
+          entries.length === 5 && entries.every(entry => entry.intersectionRatio >= .999));
+      });
+      observer.observe(el);
+      el.querySelectorAll('button').forEach(button => observer.observe(button));
+    })), 'the entire preview and its controls must fit at 150%');
+    if (artifacts) await page.screenshot({path: path.join(artifacts, 'preview-phone-150.png')});
+    await page.keyboard.press('Escape');
+    assert.ok(await preview.isHidden());
+    assert.ok(await openPick(2).evaluate(el => el === document.activeElement));
     await page.evaluate(() => {document.documentElement.style.zoom = '100%';});
     await page.setViewportSize({width: 1200, height: 900});
     await capture(form, 'queue-desktop-zh');
+    await openPick(2).focus();
+    await page.keyboard.press('Enter');
+    await preview.locator('canvas').waitFor();
+    if (artifacts) await page.screenshot({path: path.join(artifacts, 'preview-desktop.png')});
+    await preview.locator('#picked-close').click();
+    assert.ok(await openPick(2).evaluate(el => el === document.activeElement));
     await page.setViewportSize({width: 390, height: 844});
-    const remove = rows.nth(1).getByRole('button');
+    const remove = rows.nth(1).locator('.upload-pick-remove');
     await remove.focus();
     await page.keyboard.press('Enter');
     assert.deepEqual(await names(), ['IMG_0245.HEIC', longName]);
-    assert.equal(await rows.nth(1).getByRole('button').evaluate(el => el === document.activeElement), true);
+    assert.equal(await rows.nth(1).locator('.upload-pick-remove').evaluate(el => el === document.activeElement), true);
     await clear.click();
     assert.ok(await queue.isHidden());
     assert.ok(await send.isDisabled());
@@ -210,6 +243,24 @@ async function capture(form, name, target) {
     assert.ok(await queue.locator('ul').evaluate(list => list.scrollHeight > list.clientHeight));
     await clear.click();
     assert.equal(await skipped.count(), 0);
+    await file.setInputFiles([
+      {name: 'trouble.heic', mimeType: 'image/heic', buffer: Buffer.from('unreadable')},
+      payload('kept.png', 'image/png'),
+    ]);
+    await openPick(0).tap();
+    await preview.locator('#picked-preview-status').filter({hasText: /无法预览|can’t preview/}).waitFor();
+    assert.equal(await rows.count(), 2, 'a failed preview never rejects a submission');
+    await preview.locator('#picked-remove').tap();
+    await preview.locator('canvas').waitFor();
+    assert.deepEqual(await names(), ['kept.png']);
+    assert.ok(await preview.locator('#picked-previous').isDisabled());
+    assert.ok(await preview.locator('#picked-next').isDisabled());
+    await preview.locator('#picked-remove').tap();
+    assert.ok(await preview.isHidden());
+    assert.ok(await queue.isHidden());
+    assert.ok(await file.evaluate(el => el === document.activeElement));
+    assert.equal(await preview.locator('canvas,video').count(), 0);
+    assert.ok(!(await preview.textContent()).includes('kept.png'));
     assert.deepEqual(writes, [], 'adding and removing selections must make no upload requests');
 
     // Three native File objects have identical picker metadata. The first and
@@ -225,6 +276,36 @@ async function capture(form, name, target) {
       assert.equal(await file.inputValue(), '');
     }
     assert.deepEqual(await names(), Array(3).fill('IMG_0001.PNG'));
+    const pixel = () => preview.locator('canvas').evaluate(el =>
+      [...el.getContext('2d').getImageData(0, 0, 1, 1).data]);
+    // A cloud-backed file can finish decoding after the sender closes the
+    // preview. Hold one real decode at the last step and then dismiss it.
+    await page.evaluate(() => {
+      const decode = window.createImageBitmap;
+      window.createImageBitmap = async (...args) => {
+        window.createImageBitmap = decode;
+        const bitmap = await decode.apply(window, args);
+        window.heldBitmap = bitmap;
+        await new Promise(resolve => {window.finishDecode = resolve;});
+        return bitmap;
+      };
+    });
+    await openPick(1).tap();
+    await page.waitForFunction(() => !!window.finishDecode);
+    await preview.locator('#picked-close').tap();
+    await page.evaluate(() => window.finishDecode());
+    await page.waitForFunction(() => window.heldBitmap.width === 0);
+    assert.ok(await preview.isHidden());
+    assert.equal(await preview.locator('canvas').count(), 0);
+    assert.ok(!(await preview.textContent()).includes('IMG_0001.PNG'));
+    await openPick(0).tap();
+    const first = await pixel();
+    await preview.locator('#picked-next').tap();
+    assert.notDeepEqual(await pixel(), first, 'same filename shows distinct picked bytes');
+    await preview.locator('#picked-previous').tap();
+    assert.deepEqual(await pixel(), first);
+    await preview.locator('#picked-close').tap();
+    assert.equal(await rows.count(), 3);
     await page.evaluate(() => {
       const get = Storage.prototype.getItem;
       Storage.prototype.getItem = function(key) {
@@ -238,6 +319,7 @@ async function capture(form, name, target) {
     });
     await send.click();
     await interrupted;
+    assert.equal(await form.locator('.upload-pick-preview').count(), 0);
     const progress = queue.locator('#web-upload-batch-progress');
     assert.equal(await progress.evaluate(el => el.value), 1);
     assert.equal(await progress.evaluate(el => el.max), 3);

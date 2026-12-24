@@ -19,9 +19,12 @@
    library?** after signing in.
 3. The welcome screen shows your library and role. Tap **Add photos or videos**
    here or open **My uploads** to add files later. Pick several items,
-   then tap **Add photos or videos** again to add more. Check the filenames,
-   count and total size. Tap **Remove** beside a file or **Clear selection**
-   to start over. These controls only change your selection.
+   then tap **Add photos or videos** again to add more. Check the count and
+   total size. Tap **Preview** under a filename to view it on your device. Use **Previous**
+   and **Next** to compare similar shots, or play a video. **Remove** takes
+   one file out of the selection. **Clear selection** lets you start over.
+   Previewing sends nothing to PhotoHouse and keeps your originals intact.
+   If your browser can’t preview a supported file, you can still submit it for review.
 4. Check the library shown above the file picker. Tap **Send for review**
    and keep the page visible. The first progress bar
    counts finished files. The second shows the current file. **Checked on
@@ -129,8 +132,9 @@ is still being prepared, you can return to the story and try again later.
    如果只收到了邀请码，登录后可在**收到另一个相册库的邀请码？**中手动输入。
 3. 欢迎页会显示相册库名称和你的角色。轻点**添加照片或视频**，或稍后打开**我的上传**。
    可以一次多选，也可以分几次添加。
-   提交前核对文件名、数量和总大小。轻点文件旁的**移除**可取消单个选择，
-   也可以**清空所选文件**重新选择。手机里的原文件会保留。
+   提交前核对数量和总大小。轻点文件名下方的**预览**，用**上一项**和**下一项**
+   对比相似照片，也可以播放视频。轻点**移除**取消单个选择，或**清空所选文件**重新选择。
+   预览不会向相册上传文件，也不会改动手机里的原文件。只要相册支持该格式，即使浏览器无法预览也可提交审核。
 4. 核对选取按钮上方的相册库名称，轻点**提交审核**，让页面保持在前台。第一条进度条显示已处理的文件数，
    第二条显示当前文件的进度。长视频的**本机检查**可能需要几分钟。开始上传时，
    **相册已收到**会从服务器已确认的位置开始显示，续传时也一样。等页面显示
