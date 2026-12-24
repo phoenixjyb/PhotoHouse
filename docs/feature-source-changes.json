@@ -44019,6 +44019,42 @@
       "authorization_changed": false,
       "schema_changed": false,
       "notes": "Review a page one item at a time with explicit decisions and optional gallery navigation. Preserve the per-item plan on retry and authorize the owner separately when reading Family notes."
+    },
+    {
+      "feature": "family-upload-exceptions-20261224",
+      "source_commit": "0305a1e51b662cca4560bd2bc0c30d3d50279a0c",
+      "base_commit": "4aa168245252c464a6f0a7fcbc942855b4ffb9b5",
+      "files": [
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": "37dcc2b7e77ec3225c4e4296c2bbffd54a0121fc9dd16ad3cf47de86d70b61f2",
+          "sha256": "fda1b3bac6f30cb0d6de53468ff1c0e58f6258248f718b2426690f0629fd6744"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "d062f7eb389e468160280900369eb252d207e5e4bf48b9264c3d92f2d7ee7383",
+          "sha256": "e2862e95f25545210669432053bf1af28b0aaf364d6661f3ccb31480a3a9fadd"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "3ab2c9b0dabf11650388bf1773fc2facb704a090c33439799ce6064da57efff2",
+          "sha256": "70fd43062ed14794df5b632a9f987ada29fa00437bfd8c60419565b568ccba4f"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "429602c05870106cf57f0f84984f2a2550421a41f20c267d75347ebc7714703b",
+          "sha256": "e446e82ae8d362a444530a4d869f3a25a4cd12f3345fbf3f2ebe0628de36ac50"
+        },
+        {
+          "path": "server/tests/security/test_iphone_batch_browser.cjs",
+          "before_sha256": "80b1c02c6aed93851d2a200e7f3b87667a5ecfd939613d8876a2ee051cf03cf2",
+          "sha256": "470dc047c6363c08e7eaba82175ece0b44cc25c2d8ee622cc209f8fdeeae1a75"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Show skipped items with per-file advice and a separate rejection list for the current batch. Keep at most 100 skipped names in memory, discard them on account change and preserve earlier uploads."
     }
   ]
 }
