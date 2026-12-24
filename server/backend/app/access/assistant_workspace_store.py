@@ -334,7 +334,9 @@ def _result_summary(value, library_id):
         exclusion = pending['question'] == 'exclusion'
         invalid_pending = (value['version'] not in (2, 3) or
                            value['kind'] != 'clarification')
-        if description:
+        if pending['question'] == 'library_scope':
+            invalid_pending = invalid_pending or ctx is not None or value['version'] != pending['search_version']
+        elif description:
             invalid_pending = invalid_pending or (
                 value['version'] != 3 or ctx is None or
                 ctx.get('search_version') != 3 or

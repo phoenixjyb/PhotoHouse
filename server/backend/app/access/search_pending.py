@@ -12,7 +12,7 @@ import json
 import re
 
 from . import discovery as d
-from .assistant_query_plan import _QUOTE, _consumed_label, _extract_dates
+from .assistant_query_plan import _PERSONAL_MEDIA, _QUOTE, _consumed_label, _extract_dates
 from .search_refinement import plan_query as literal_plan
 
 
@@ -242,6 +242,17 @@ def make_exclusion_pending(query, binding, context, created_at):
 
 def validate_pending(value):
     """Validate private pending structure without applying its expiry."""
+    if type(value) is dict and value.get('question') == 'library_scope':
+        fields = {'version', 'question', 'search_version', 'query', 'binding', 'created_at'}
+        if (set(value) != fields or type(value['version']) is not int or value['version'] != 1
+                or type(value['search_version']) is not int or value['search_version'] not in (2, 3)
+                or type(value['created_at']) is not int or value['created_at'] < 0
+                or type(value['binding']) is not str or _BINDING.fullmatch(value['binding']) is None):
+            raise _invalid()
+        outside, _, valid = _quote_mask(_query(value['query']))
+        if not valid or len(list(_PERSONAL_MEDIA.finditer(outside))) != 1:
+            raise _invalid()
+        return dict(value)
     if type(value) is dict and value.get('question') == 'exclusion':
         fields = {'version', 'question', 'query', 'binding', 'context_digest', 'created_at'}
         if (set(value) != fields or type(value['version']) is not int or

@@ -937,6 +937,8 @@ def _workspace_search_turn(engine, token, library, words, previous, clock, *, la
             raise assistant_engine.AssistantChanged()
         previous = None
     if not isinstance(engine, SearchRuntime) or engine.search_version not in (2, 3):
+        if pending_intent is not None and pending_intent.get('question') == 'library_scope':
+            raise assistant_engine.AssistantChanged()
         return assistant_engine._turn(engine, token, library, words, previous, clock,
                                        language=language), None
     stamp = int(clock())
@@ -1025,6 +1027,22 @@ def _workspace_search_turn(engine, token, library, words, previous, clock, *, la
                 'effect': None, 'interpretation': interpretation}
 
     if pending_intent is not None and not new_search:
+        if pending_intent.get('question') == 'library_scope':
+            state = validate_pending(pending_intent)
+            if previous is not None or state['search_version'] != engine.search_version:
+                raise assistant_engine.AssistantChanged()
+            active = current_pending(state, stamp)
+            # Rollback may have inherited an outstanding scope question.
+            # Ask for a complete request. Never infer identity from a name
+            # alone or renew the original timestamp on a retry.
+            reply = ('请重新说完整的查找条件。如果想找某个人出镜的画面，请带上姓名。'
+                     if lang == 'zh' else
+                     'Please repeat the full search. Include a name if you want pictures of someone.')
+            summary = dict(version=engine.search_version, kind='clarification', reply=reply,
+                           context=None, filters=None, total=0, has_more=False, effect=None)
+            if active:
+                summary['pending_intent'] = state
+            return _turn_result(engine, token, library, summary, recovered=False), active
         if pending_intent.get('question') == 'exclusion':
             # Unlike date/description continuations, this pending question is
             # intentionally retained past TTL until the user starts a full
