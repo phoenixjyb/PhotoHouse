@@ -536,8 +536,18 @@
             <p id="web-upload-queue-more" class="fine" data-i18n="webUploadQueueMore" hidden>Scroll the list to review more files.</p>
           </section>
           <p id="web-upload-status" role="status"></p>
-          <p id="web-upload-skipped" class="fine" role="status" hidden></p>
-          <ul id="web-upload-heic-errors" class="fine" hidden></ul>
+          <details id="web-upload-exceptions" hidden>
+            <summary>
+              <strong id="web-upload-exceptions-title"></strong>
+              <span id="web-upload-skipped" role="status"></span>
+            </summary>
+            <ul id="web-upload-skipped-files" class="upload-issue-files" aria-labelledby="web-upload-exceptions-title"></ul>
+            <p id="web-upload-skipped-files-more" class="fine" data-i18n="webUploadQueueMore" hidden>Scroll the list to review more files.</p>
+            <p id="web-upload-unlisted" class="fine" hidden></p>
+            <button class="quiet" id="web-upload-dismiss" type="button" data-i18n="webUploadDismiss">Dismiss list</button>
+          </details>
+          <ul id="web-upload-rejections" class="upload-issue-files" aria-labelledby="web-upload-status" hidden></ul>
+          <p id="web-upload-rejections-more" class="fine" data-i18n="webUploadQueueMore" hidden>Scroll the list to review more files.</p>
           <div class="upload-actions">
             <button id="web-upload-send" class="primary" type="submit" disabled data-i18n="webUploadSend">Send for review</button>
             <button id="web-upload-pause" class="quiet" type="button" hidden data-i18n="webUploadPause">Pause upload</button>

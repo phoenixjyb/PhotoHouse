@@ -1578,9 +1578,18 @@ body:has(#assistant-form[data-voice-dock])::after{content:"";display:block;heigh
 #web-upload-progress,#web-upload-batch-progress{display:block;width:100%;margin-top:.5rem;height:.625rem;accent-color:var(--accent)}
 #web-upload-upload p:empty{display:none}
 #web-upload-status,#web-upload-recovery,#invite-result-role{color:var(--accent);font-size:.95rem;font-weight:600;margin:.8rem 0}
-#web-upload-upload #web-upload-skipped{color:#834116}
-#web-upload-upload #web-upload-heic-errors{color:#834116;padding-inline-start:1.15rem}
-#web-upload-heic-errors li+li{margin-top:.35rem}
+#web-upload-exceptions,#web-upload-rejections{background:#fff8ee;color:#67390e;
+  border:1px solid #eadac1;border-radius:.9rem;margin:.75rem 0;overflow-wrap:anywhere}
+#web-upload-exceptions summary{cursor:pointer;min-height:46px;padding:.7rem .9rem;line-height:1.45}
+#web-upload-skipped{display:block;margin-top:.2rem;font-size:.9rem}
+#web-upload-upload .upload-issue-files{list-style:none;padding:.15rem .9rem;font-size:.94rem;margin-block:.5rem}
+#web-upload-upload .upload-issue-files[tabindex]{max-height:15rem;overflow:auto;scroll-padding-block:.5rem}
+#web-upload-exceptions .upload-issue-files{margin:0}
+#web-upload-upload .upload-issue-files li{padding:.65rem 0;line-height:1.45}
+.upload-issue-files li+li{border-top:1px solid #eadac1}
+.upload-issue-files bdi{display:block;font-weight:600;overflow-wrap:anywhere}
+#web-upload-upload #web-upload-dismiss{margin:.5rem .9rem .9rem;max-width:calc(100% - 1.8rem)}
+#web-upload-exceptions .fine{margin:.5rem .9rem}
 #web-upload-upload button,#owner-panel button{min-height:2.875rem;margin:0;font-size:.95rem;font-weight:600;line-height:1.35}
 #invite-form>label,#created-code,#invite-phone,#accept-code,#invite-roles legend{font-size:1rem}
 #created-code,#invite-phone,#accept-code,#auth-form input{font-size:max(16px,1rem)}

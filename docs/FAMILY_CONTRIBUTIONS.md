@@ -38,6 +38,12 @@ bytes it receives. If you want to send the original HEIC, select the unchanged
 file in **Files**. If a file is unsupported, send a JPEG copy. For a Live Photo,
 send the MOV separately if you want to include motion.
 
+If some files are missing from the queue, open **Skipped files**. It lists
+the first 100 skipped names in this batch with a reason for each. If the
+batch filled up, choose the extras again in a new batch. **Dismiss list**
+leaves your selected files in place. Files that reached PhotoHouse but
+couldn't be read appear separately when the batch finishes.
+
 Each MP4 or MOV can be up to **16 GiB**.
 For long videos, use reliable Wi-Fi and keep the same copy in Files. Exporting
 a video again can change its bytes and start another transfer.
@@ -109,6 +115,10 @@ clears the temporary selection.
 每张最多 **25 MiB**。相册会保留收到的原文件。如需保留 HEIC 原图，可从“文件”
 选择未经转换的原文件。遇到不支持的格式时，可上传 JPEG 副本。实况照片的动态
 部分需作为 MOV 视频单独上传。
+
+如果发现少选了文件，展开**选择时跳过了…个文件**，可以查看本批前 100 个
+跳过的文件名和原因。若本批已满，请下一批重新选择余下文件。轻点**收起并清空此列表**
+不会影响已选文件。已发送但相册无法读取的文件会在本批结束时单独列出。
 
 MP4、MOV 视频每个最多 **16 GiB**。长视频建议使用稳定的 Wi-Fi，保留同一份
 视频以便续传。重新导出可能改变文件内容，需要从头上传。
