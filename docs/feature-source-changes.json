@@ -44481,6 +44481,152 @@
       "authorization_changed": false,
       "schema_changed": false,
       "notes": "Offer retry or skip for unreadable or paused files during the initial device check. Preserve receipt positions and resume existing upload sessions. Wrap the mobile Search selector and exercise Chinese and English recovery with touch and keyboard in Edge and WebKit."
+    },
+    {
+      "feature": "family-upload-centre-20261224",
+      "source_commit": "6784572997f9ae392e95512654842f7830c0d386",
+      "base_commit": "ebaf2be2f9dbb88ee08c81579ec330505402a397",
+      "files": [
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": "b8b1f3f0efec262077e9bcc82b40cb7ff682b09f09fdff0576566ec7e0b550e3",
+          "sha256": "2e121397987d58e5f9981200519f63fb576714f307ff413850adb57d549f5e7b"
+        },
+        {
+          "path": "docs/WEB_DELIVERY.md",
+          "before_sha256": "16a6d9c1349f235824a78c9fd5fb0c3210af67b13624363a4753be065b7c85c6",
+          "sha256": "753ac34acccf3541a4227ff13caaa82dafa0b8482b10fce1c7fcf0f062f034af"
+        },
+        {
+          "path": "docs/product-roadmap/data.js",
+          "before_sha256": "547aed326ccc1f28d485e509793c9b204819cbd2564450b334af62b7f06423aa",
+          "sha256": "d17e6d22e81378cfce42f5a4e807fa1babf1f47edc4cc6ad9b3ad1757a3c30a5"
+        },
+        {
+          "path": "docs/product-roadmap/roadmap.md",
+          "before_sha256": "9ead5e70b554dc22b6b98c4f6c6d1c4d1230dee3387102bfde01e36d5bc51877",
+          "sha256": "fea1a59f851c6b5c2e17ec7d012729e5b462f35ca2da9b429bbaa4916751f601"
+        },
+        {
+          "path": "server/backend/app/access/runtime.py",
+          "before_sha256": "dd2ab5f24e8cdde1ab5e249bd4d8c9624b6aca47a34cd57041756564fe088f8e",
+          "sha256": "b202d5ed8730b2d9bc610bd958b920ba4fe7e4e099c74e1878d7fd85337c74a6"
+        },
+        {
+          "path": "server/backend/app/access/upload.py",
+          "before_sha256": "f02711231ef2dffc8eef013d49150846fc8da067b39fea172712e8c48d318772",
+          "sha256": "1e448137bc207451ffe461deeaa2bb5c8b45f252351eca134200cafacaa1855c"
+        },
+        {
+          "path": "server/backend/app/access/upload_review.py",
+          "before_sha256": "c81393afeea9f95e928e02ae34fca430000624eb89e99bbf230b65d15e6adf27",
+          "sha256": "872cbf082fc44d998c1492dffd07b338873903c8856e33cb8f0fe816aff20f20"
+        },
+        {
+          "path": "server/backend/app/access/upload_transport.py",
+          "before_sha256": "558772d99a387146b49281656657ec50ec1bac51ecac27d4ab0c74194ad76beb",
+          "sha256": "c553e3fcb026b51e12ce45c483e59520ba6ddfd74171b73b923a7c2369cd4ad9"
+        },
+        {
+          "path": "server/backend/app/access/upload_video_preview.py",
+          "before_sha256": null,
+          "sha256": "2834df7e527d930cedf94d1bdba82022243f185a30293391ccba9c322336c425"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "bfd13b238e15bcc680a31daf192bacba8bc915f9de0090b6f2ed350aa1ccac94",
+          "sha256": "3e632a0d490a26d4e327a047cdd73e338057216fb3943e28ff34ea9c68d47c96"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "bcc417804a3f4eb8414ab5fd7602c826fb096ea3cb8ba1ea4e0f60718065a343",
+          "sha256": "f52b12735b4242964921f682d3048482c6066075bcaa1dc906d96d9794cb96f9"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "5a00b4c616bae41c27d39b1e504d8e951d935c2e521f40d4f5b9da580d9d8a63",
+          "sha256": "dc989cb134a63a6337b9ad014c40c0d13ee61b96d3d733a8d1ed07aa22d1ec29"
+        },
+        {
+          "path": "server/scripts/access_ui_overlay.py",
+          "before_sha256": "27d0517cb5524ec42393f327d67f4a47c0ea3d7d469959c1396eef77c84e5dbc",
+          "sha256": "3a64db6e7815dc1e82f6875df9f9a4bee575530e802f8c2a132a1e73a56d8be5"
+        },
+        {
+          "path": "server/scripts/build_access_ui_overlay.py",
+          "before_sha256": "6a8c0b63d25c7fc95a8f0e1734980f7cca77785a5e30db674fb2146a897a3047",
+          "sha256": "af788d0a6d20cf2861511be1478f838a2d9f4b7020959f04e94611e1abcce5d2"
+        },
+        {
+          "path": "server/scripts/build_staging_package.py",
+          "before_sha256": "79a3d81f83301add6535ba1bbb16ff2be7084dc62af824b8889042d2e7625167",
+          "sha256": "074029c96aa1e47482b85fe4c5d14754e601c667d8efc566732cac99432f4f9d"
+        },
+        {
+          "path": "server/scripts/staging_app.py",
+          "before_sha256": "b47d342df4482c6292abdf6a2453b0315c979d2839a5591d6356eb4032d216e7",
+          "sha256": "c204c2bfda9b36d6aaf225ceea9e37aadf47dcdd97600afa1aa062f3337d8ef2"
+        },
+        {
+          "path": "server/tests/security/test_access_ui_overlay.py",
+          "before_sha256": "efac9b6a2d6312053684c2575b5220a01ee1171ac0bfb6792ff4ffaff6afe664",
+          "sha256": "ade089bae82a1af34e474e44df68b2fba2719057f7a61afde0ab6f87288b5914"
+        },
+        {
+          "path": "server/tests/security/test_staging_config.py",
+          "before_sha256": "a03cc34f91866640131a1ff271084a7316628c1dbbb9d9eb8d543590b944cf45",
+          "sha256": "ea3b26c3c77c2d54443389c7534f24a0440adc1a728075a53fcfc837ddff6600"
+        },
+        {
+          "path": "server/tests/security/test_staging_package.py",
+          "before_sha256": "99eb5bf3052495876b369f7390a58be0b41883b05e5ccf8bcd68c9bf3506d428",
+          "sha256": "906961ae153201fba446e026743a9c5948ad83b48ed4cbfa61f61f5d9d073534"
+        },
+        {
+          "path": "server/tests/security/test_upload_history.py",
+          "before_sha256": "e9a8ff79575da70aee3acd0cac2055d8c40aecb42fc17cdc5472ace2be91e4bd",
+          "sha256": "3eb421fc5031466bc778fc8344f6f930fb46c4a7ea3dc1139e4f6bef0b1112b3"
+        },
+        {
+          "path": "server/tests/security/test_upload_history_browser.cjs",
+          "before_sha256": "add0b9db2d80a6c0cf4cfa378276e8f78839c684e009c3b786f8bad2c1afcab2",
+          "sha256": "7ea1bafb0444f95ec7240edf176745d364ce0df9076f700340170ccd4afb9c94"
+        },
+        {
+          "path": "server/tests/security/test_upload_preparation_browser.cjs",
+          "before_sha256": "15b30f4100ea35d95e2cfa16ceb27516b9f7945a55174cd097dd51fc13f66754",
+          "sha256": "1e938d1a04c296be5e634c8671f51ef55467ef43625825673f8f89cedd71b8e2"
+        },
+        {
+          "path": "server/tests/security/test_upload_resume_browser.cjs",
+          "before_sha256": "d37abb35d30a8b47cf0238a725fc9188fd219f192f98fc71a167d0d0ae430e13",
+          "sha256": "a7a9b342011179ff4ea4927e0130951c9a0f62affaca8cf9626f42787ad824c6"
+        },
+        {
+          "path": "server/tests/security/test_upload_review.py",
+          "before_sha256": "ff2559e73e24b53e81e853f3f3608c6669177bda8005eb7fedf29385f0e45fd7",
+          "sha256": "4ff5c47d258b0891029e5d045fb34af90267b7249a2514472dace9c1ddf8c75e"
+        },
+        {
+          "path": "server/tests/security/test_video_upload_review_browser.cjs",
+          "before_sha256": "4342d63a9ea7f38ff4dd1f5468bbe0c2f5b84dae67b386dd920581f07ffcdfbc",
+          "sha256": "ad4fa9b32c180184ab1c377bf689e6d41822e0d1dae39118ea4d8d5169fb843a"
+        },
+        {
+          "path": "server/tests/security/upload_review_browser_bridge.py",
+          "before_sha256": "96e189ad76de362defc20113faedc2cf31903fe303b75c0f6950f696c7a1ced4",
+          "sha256": "b82782c24e9476c85016264b9bc065ba83d87f3c738ccebf0e3248d6507fb350"
+        },
+        {
+          "path": "tools/test_product_roadmap_browser.cjs",
+          "before_sha256": "73d1e88ed46fc0987cacd2f7cfdfa13978f5ee160737f4b4e52e23c2a488c6b0",
+          "sha256": "66d55d2a0963d19a8ec169eb64ecee6641ee27d827d9fefef0a3e64fe9017e3f"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": true,
+      "schema_changed": false,
+      "notes": "Show contributors only their own server-confirmed progress and review counts in the selected library. Allow current owner operators to request a bounded silent clip of a pending video with a second authorization check before serving it. Keep approval separate. Include the configured decoder adapter, the 2 MiB static UI budget, browser and server tests, and English and Chinese guidance."
     }
   ]
 }
