@@ -121,6 +121,7 @@ print('packaged-adapters-and-fallback-pass')
             'backend/app/access/photo_stack_reference/__init__.py',
             'backend/app/access/photo_stack_reference/algorithm.py',
             'backend/app/access/upload_preparation.py',
+            'backend/app/access/upload_video_preview.py',
             'backend/app/access/assistant_journal.py',
             'backend/app/access/assistant_workspace_store.py',
             'backend/app/access/assistant_workspace_transport.py',

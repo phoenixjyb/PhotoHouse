@@ -82,7 +82,7 @@ function waitForRead(page,path){
     requests.push([request.method(),url.pathname,result.status]);
     if(request.method()==='POST'&&url.pathname==='/upload-annotations/text'&&holdNoteTextSave){holdNoteTextSave=false;await new Promise(resolve=>{releaseNoteTextSave=resolve;noteTextSaveHeld?.();});}
     if(request.method()==='POST'&&url.pathname==='/upload-annotations/audio'&&holdNoteAudioSave){holdNoteAudioSave=false;await new Promise(resolve=>{releaseNoteAudioSave=resolve;noteAudioSaveHeld?.();});}
-    if(url.pathname==='/uploads'&&request.method()==='GET'){
+    if(url.pathname==='/uploads'&&request.method()==='GET'&&!url.searchParams.has('centre_for')){
       if(historyUnavailable)return route.fulfill({status:503,contentType:'application/json',body:'{}'});
       if(holdHistory){holdHistory=false;await new Promise(resolve=>{releaseHistory=resolve;historyHeld?.();});}
     }

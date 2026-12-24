@@ -22,7 +22,7 @@ FIELDS = {'format_version', 'database', 'web_origin', 'original_roots', 'derived
 # Optional on purpose. A configuration written before member upload existed must keep loading,
 # and an operator who has not created an incoming area must not be forced to invent one: absent
 # means the upload route answers 503 and no deployment gains a write surface by accident.
-OPTIONAL_FIELDS = {'incoming_root', 'discovery_indexes', 'upload_review_enabled',
+OPTIONAL_FIELDS = {'incoming_root', 'discovery_indexes', 'upload_review_enabled', 'upload_review_video_ffmpeg',
                    'annotation_intake_enabled', 'assistant_enabled', 'memory_collaboration_enabled',
                    'memory_originals_enabled', 'memory_generation_enabled', 'memory_editorial_enabled',
                    'memory_editions_enabled', 'family_note_erasure_enabled', 'assistant_asr_url',
@@ -110,6 +110,7 @@ class StagingConfiguration:
     assistant_intent_timeout_seconds: float = 20
     semantic_configuration_path: Path | None = None
     assistant_semantic_search_enabled: bool = False
+    upload_review_video_ffmpeg: Path | None = None
 
     def with_model_deployment(self, deployment, *, platform, credential_values=None, rollback=False):
         """Project private provider settings explicitly without constructing the app."""
@@ -145,6 +146,12 @@ class StagingConfiguration:
                 raise InvalidConfiguration()
             media = (*self.original_roots, self.derived_root)
             files = (self.database, self.tls_certificate, self.tls_private_key)
+            if self.upload_review_video_ffmpeg is not None:
+                tool = self.upload_review_video_ffmpeg
+                if (not self.upload_review_enabled or not isinstance(tool, Path)
+                        or tool.name.lower() not in ('ffmpeg', 'ffmpeg.exe')):
+                    raise InvalidConfiguration()
+                files += (tool,)
             for path in (*media, *files):
                 if not isinstance(path, Path) or _path(str(path)) != path:
                     raise InvalidConfiguration()
@@ -403,6 +410,7 @@ class StagingConfiguration:
             incoming_root=self.incoming_root, discovery_indexes=self.discovery_indexes,
             photo_cache=PhotoCache(photo_cache) if photo_cache is not None else None,
             upload_review_enabled=self.upload_review_enabled,
+            upload_review_video_ffmpeg=self.upload_review_video_ffmpeg,
             annotation_intake_enabled=self.annotation_intake_enabled,
             assistant_enabled=self.assistant_enabled,
             memory_collaboration_enabled=self.memory_collaboration_enabled,
@@ -492,6 +500,8 @@ def parse_configuration(value):
             incoming_root=None if incoming is None else _path(incoming),
             discovery_indexes=tuple(_path(p) for p in indexes),
             upload_review_enabled=value.get('upload_review_enabled', False),
+            upload_review_video_ffmpeg=(_path(value['upload_review_video_ffmpeg'])
+                                        if 'upload_review_video_ffmpeg' in value else None),
             annotation_intake_enabled=value.get('annotation_intake_enabled', False),
             assistant_enabled=value.get('assistant_enabled', False),
             memory_collaboration_enabled=value.get('memory_collaboration_enabled', False),

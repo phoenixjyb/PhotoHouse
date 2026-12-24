@@ -98,9 +98,15 @@ async def own_uploads(request: Request):
     upload = runtime(request, allow_query=True)
     token, _mode = credentials_from_request(request, allow_query=True)
     pairs = list(request.query_params.multi_items())
-    if len(pairs) != len(dict(pairs)) or set(dict(pairs)) - {'page', 'notes_for'}:
-        raise TransportError(400, 'Invalid request')
     query = dict(pairs)
+    if len(pairs) != len(query):
+        raise TransportError(400, 'Invalid request')
+    if 'centre_for' in query:
+        if len(query) != 1:
+            raise TransportError(400, 'Invalid request')
+        return JSONResponse(await run_in_threadpool(upload.centre, token, query['centre_for']))
+    if query.keys() - {'page', 'notes_for'}:
+        raise TransportError(400, 'Invalid request')
     page = _integer(query.get('page', '1'), 100000)
     return JSONResponse(await run_in_threadpool(upload.history, token, page=page,
                                                 notes_for=query.get('notes_for')))

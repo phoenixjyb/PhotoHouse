@@ -31,7 +31,7 @@ ASSETS = tuple(sorted((
 )))
 MANIFEST_NAME = 'manifest.json'
 MAX_ASSET_BYTES = 1_000_000
-MAX_TOTAL_BYTES = 2_000_000
+MAX_TOTAL_BYTES = 2 * 1024**2
 
 
 def git(*args):

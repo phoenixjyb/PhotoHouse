@@ -6,7 +6,10 @@ or operator-command suites.
 """
 from contextlib import closing
 from datetime import datetime, timezone
+from hashlib import sha256
+import os
 from pathlib import Path
+import subprocess
 import sys
 import unittest
 import json
@@ -17,7 +20,7 @@ from fastapi.testclient import TestClient
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'backend'))
 import test_promotion as promotion_base
-from app.access.transport import csrf_token, COOKIE
+from app.access.transport import csrf_token, COOKIE, TransportError
 from app.access.media import MediaRuntime
 from app.photo_delivery import PhotoCache
 
@@ -63,6 +66,19 @@ class UploadReviewTests(unittest.TestCase):
 
     def _upload(self, data=None, filename='photo.png'):
         return self.fixture.upload(data or promotion_base.png(640, 480), filename=filename)
+
+    def _upload_video(self, data=None):
+        from app.access.resumable import Transfers
+        if data is None:
+            data = (ROOT / 'tests/security/fixtures/home-video.mp4').read_bytes()
+        transfers = Transfers(self.fixture.uploads)
+        digest = sha256(data).hexdigest()
+        row = transfers.create(self.fixture.member_token, dict(
+            request_id='1'*32, batch='2'*32, filename='synthetic.mp4',
+            bytes=len(data), sha256=digest, kind='video'))
+        transfers.append(self.fixture.member_token, row['upload_id'], 0, data, digest)
+        return data, transfers, row['upload_id'], transfers.complete(
+            self.fixture.member_token, row['upload_id'])
 
     def _rows(self, sql, args=()):
         return self.fixture.rows(sql, args)
@@ -142,14 +158,8 @@ class UploadReviewTests(unittest.TestCase):
         self.assertGreater(guard.calls, after_review)
 
     def test_video_review_approval_preserves_original_without_photo_preview(self):
-        import hashlib
-        from app.access.resumable import Transfers
-        data=(ROOT/'tests/security/fixtures/home-video.mp4').read_bytes()
-        transfers=Transfers(self.fixture.uploads)
-        row=transfers.create(self.fixture.member_token,dict(request_id='1'*32,batch='2'*32,
-            filename='synthetic.mp4',bytes=len(data),sha256=hashlib.sha256(data).hexdigest(),kind='video'))
-        transfers.append(self.fixture.member_token,row['upload_id'],0,data,hashlib.sha256(data).hexdigest())
-        receipt=transfers.complete(self.fixture.member_token,row['upload_id']);asset_id=receipt['asset_id']
+        data, transfers, upload_id, receipt = self._upload_video()
+        asset_id=receipt['asset_id']
         listing=self.client.get('/admin/uploads?library=family-a&page=1',headers=self._headers(self.fixture.owner_token))
         self.assertEqual(200,listing.status_code,listing.text)
         self.assertEqual('video',listing.json()['items'][0]['kind'])
@@ -160,7 +170,181 @@ class UploadReviewTests(unittest.TestCase):
         self.assertIn(asset_id,self.fixture.gallery(self.fixture.owner_token))
         stored=self._rows('SELECT path,mime FROM assets WHERE id=?',(asset_id,))[0]
         self.assertEqual('video/mp4',stored[1]);self.assertEqual(data,Path(stored[0]).read_bytes())
-        self.assertEqual(receipt,transfers.complete(self.fixture.member_token,row['upload_id']))
+        self.assertEqual(receipt,transfers.complete(self.fixture.member_token,upload_id))
+
+    def test_video_preview_requires_explicit_selector_and_current_owner_operator(self):
+        _, _, _, receipt = self._upload_video()
+        path = f"/admin/uploads/{receipt['asset_id']}/preview?library=family-a"
+        url = path + '&video=1'
+        owner = self._headers(self.fixture.owner_token)
+        unavailable = self.client.get(url, headers=owner)
+        self.assertEqual(unavailable.status_code, 503, unavailable.text)
+        self.assertEqual(unavailable.json(), {'detail': 'Video preview unavailable'})
+
+        with patch('app.access.upload_review.render_video_preview', return_value=b'derived') as render:
+            for rejected, headers, status in (
+                (path, owner, 404),
+                (path + '&video=0', owner, 400),
+                (url + '&video=1', owner, 400),
+                (url, {}, 401),
+                (url, self._headers(self.fixture.member_token), 401),
+                (url, self._headers(self.fixture.other_token), 401),
+                (url, {**owner, 'Cookie': f'{COOKIE}={self.fixture.owner_token}'}, 401),
+            ):
+                with self.subTest(status=status, url=rejected):
+                    response = self.client.get(rejected, headers=headers)
+                    self.assertEqual(response.status_code, status, response.text)
+            cookie = {'Cookie': f'{COOKIE}={self.fixture.owner_token}'}
+            self.assertEqual(self.client.get(url, headers=cookie).status_code, 403)
+            self.assertEqual(self.client.get(
+                url, headers={**cookie, 'Sec-Fetch-Site': 'cross-site'}).status_code, 403)
+            photo = self._upload()
+            self.assertEqual(self.client.get(
+                f"/admin/uploads/{photo['asset_id']}/preview?library=family-a&video=1",
+                headers=owner).status_code, 404)
+            render.assert_not_called()
+            for headers in (owner, {**cookie, 'Sec-Fetch-Site': 'same-origin'}):
+                response = self.client.get(url, headers=headers)
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(response.content, b'derived')
+                self.assertEqual(response.headers['content-type'], 'video/mp4')
+                self.assertEqual(response.headers['cache-control'], 'no-store')
+                self.assertEqual(response.headers['cross-origin-resource-policy'], 'same-origin')
+            self.assertEqual(render.call_count, 2)
+
+    def test_video_preview_rechecks_authority_and_source_after_decode(self):
+        data, _, _, receipt = self._upload_video()
+        asset_id = receipt['asset_id']
+        url = f'/admin/uploads/{asset_id}/preview?library=family-a&video=1'
+        headers = self._headers(self.fixture.owner_token)
+        member_args = (self.fixture.member_id, 'family-a')
+        operator_args = (self.fixture.owner_id,)
+        path = Path(self._rows('SELECT path FROM assets WHERE id=?', (asset_id,))[0][0])
+
+        def replace_pending_source():
+            sibling = path.with_name('substitution')
+            sibling.write_bytes(data)
+            sibling.replace(path)
+
+        for action, restore, status in (
+            (lambda: self.fixture.mutate('DELETE FROM access_operators WHERE account_id=?', operator_args),
+             lambda: self.fixture.mutate('INSERT INTO access_operators VALUES (?)', operator_args), 401),
+            (lambda: self.fixture.mutate(
+                "UPDATE access_memberships SET status='revoked' WHERE account_id=? AND library_id=?",
+                member_args), lambda: self.fixture.mutate(
+                "UPDATE access_memberships SET status='approved' WHERE account_id=? AND library_id=?",
+                member_args), 401),
+            (replace_pending_source, lambda: None, 409),
+        ):
+            def render(*_args):
+                action()
+                return b'private derivative'
+
+            with self.subTest(action=action), patch(
+                    'app.access.upload_review.render_video_preview', side_effect=render) as worker:
+                try:
+                    response = self.client.get(url, headers=headers)
+                    self.assertEqual(response.status_code, status, response.text)
+                    self.assertNotIn(b'private derivative', response.content)
+                    worker.assert_called_once()
+                finally:
+                    restore()
+
+        reviewed = self._review(asset_id)
+        self.assertEqual(reviewed.status_code, 200, reviewed.text)
+        approved = self._approve(asset_id, reviewed.json()['plan'])
+        self.assertEqual(approved.status_code, 200, approved.text)
+        with patch('app.access.upload_review.render_video_preview') as render:
+            self.assertEqual(self.client.get(url, headers=headers).status_code, 401)
+            render.assert_not_called()
+
+    def test_video_preview_refuses_a_redirected_decoder_before_opening_media(self):
+        from app.access import upload_video_preview
+
+        tool = ROOT / 'tools' / 'ffmpeg'
+        with (patch.object(Path, 'resolve', return_value=ROOT / 'incoming' / 'ffmpeg'),
+              patch.object(upload_video_preview.os, 'open') as opened,
+              patch.object(upload_video_preview.subprocess, 'Popen') as spawn):
+            with self.assertRaises(TransportError) as refusal:
+                upload_video_preview.render_video_preview(tool, ROOT / 'unused', ())
+            self.assertEqual(refusal.exception.status, 503)
+            opened.assert_not_called()
+            spawn.assert_not_called()
+
+    def test_video_preview_caps_worker_output_and_reaps_a_timed_out_worker(self):
+        from app.access import upload_video_preview
+
+        spawn = subprocess.Popen
+        executable = Path(sys.executable).resolve()
+        source = ROOT / 'tests/security/fixtures/home-video.mp4'
+        for code, expected in (
+            ("import time; time.sleep(30)", 503),
+            ("import sys; sys.stdout.buffer.write(b'x' * 65); sys.stdout.flush(); "
+             "import time; time.sleep(30)", 415),
+        ):
+            spawned = []
+
+            def mock_ffmpeg(command, **kwargs):
+                self.assertEqual(command[command.index('-protocol_whitelist') + 1], 'fd')
+                self.assertEqual(command[command.index('-i') + 1], 'fd:')
+                self.assertNotIn(str(source), command)
+                process = spawn([str(executable), '-I', '-c', code], **kwargs)
+                spawned.append(process)
+                return process
+
+            with (self.subTest(status=expected), source.open('rb') as opened,
+                  patch.object(upload_video_preview.subprocess, 'Popen', side_effect=mock_ffmpeg),
+                  patch.object(upload_video_preview, 'MAX_OUTPUT_BYTES', 64),
+                  patch.object(upload_video_preview, 'RENDER_SECONDS', 0.5)):
+                with self.assertRaises(TransportError) as refusal:
+                    upload_video_preview._transcode(executable, opened)
+                self.assertEqual(refusal.exception.status, expected)
+                self.assertEqual(len(spawned), 1)
+                self.assertIsNotNone(spawned[0].returncode)
+                self.assertTrue(spawned[0].stdout.closed)
+
+    @unittest.skipUnless(os.environ.get('PHOTOHOUSE_TEST_FFMPEG') and
+                         os.environ.get('PHOTOHOUSE_TEST_FFPROBE'), 'Explicit FFmpeg tools required')
+    def test_real_video_preview_is_silent_playable_and_keeps_trailing_moov_original(self):
+        from app.access.upload_video_preview import MAX_OUTPUT_BYTES
+
+        ffmpeg = Path(os.environ['PHOTOHOUSE_TEST_FFMPEG'])
+        ffprobe = Path(os.environ['PHOTOHOUSE_TEST_FFPROBE'])
+        self.assertTrue(ffmpeg.is_absolute() and ffprobe.is_absolute())
+        source = ROOT / 'tests/security/fixtures/home-video.mp4'
+        # Deliberately create a non-faststart video with source metadata and audio.
+        # Reuse the repository's generated streams instead of household media.
+        fixture = self.fixture.root / 'source.mp4'
+        subprocess.run(
+            [str(ffmpeg), '-nostdin', '-loglevel', 'error', '-stream_loop', '11',
+             '-i', str(source), '-map', '0', '-c', 'copy', '-metadata',
+             'title=private-synthetic-tag', str(fixture)], check=True, timeout=10)
+        data, _, _, receipt = self._upload_video(fixture.read_bytes())
+        self.assertGreater(data.find(b'moov'), data.find(b'mdat'))
+        asset = receipt['asset_id']
+        incoming = Path(self._rows('SELECT path FROM assets WHERE id=?', (asset,))[0][0])
+        runtime = self.UploadReviewRuntime(upload=self.fixture.uploads, video_preview_ffmpeg=ffmpeg)
+        with TestClient(self._app(runtime), base_url='https://photohouse.test') as client:
+            response = client.get(f'/admin/uploads/{asset}/preview?library=family-a&video=1',
+                                  headers=self._headers(self.fixture.owner_token))
+        self.assertEqual(response.status_code, 200, response.text[:300])
+        derivative = response.content
+        self.assertLessEqual(len(derivative), MAX_OUTPUT_BYTES)
+        self.assertNotIn(b'private-synthetic-tag', derivative)
+        self.assertNotEqual(sha256(data).digest(), sha256(derivative).digest())
+        info = subprocess.run(
+            [str(ffprobe), '-v', 'error', '-count_frames', '-protocol_whitelist', 'pipe',
+             '-show_entries', 'stream=codec_name,codec_type,width,height,duration,nb_read_frames',
+             '-of', 'json', 'pipe:0'], input=derivative, capture_output=True,
+            check=True, timeout=10)
+        probed = json.loads(info.stdout)
+        self.assertEqual(probed['streams'], [
+            {'codec_name': 'h264', 'codec_type': 'video', 'width': 320, 'height': 180,
+             'duration': '4.000000', 'nb_read_frames': '60'}])
+        self.assertEqual(incoming.read_bytes(), data)
+        self.assertEqual(list(self.fixture.originals.iterdir()), [])
+        self.assertEqual(self._rows(
+            'SELECT state FROM access_uploads WHERE asset_id=?', (asset,))[0][0], 'incoming')
 
     def test_gallery_orders_approved_null_date_upload_before_dated_assets_and_filters_scope(self):
         # Keep every captured date strictly before the synthetic upload receipt time.  The

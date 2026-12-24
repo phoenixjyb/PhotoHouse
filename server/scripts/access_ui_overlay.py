@@ -31,7 +31,8 @@ ASSETS = tuple(sorted((
 LEGACY_ASSETS = tuple(name for name in ASSETS if not name.endswith('/fast-sha256.min.js'))
 MANIFEST_NAME = 'manifest.json'
 MAX_ASSET_BYTES = 1_000_000
-MAX_TOTAL_BYTES = 2_000_000
+MAX_TOTAL_BYTES = 2 * 1024**2
+LEGACY_TOTAL_BYTES = 2_000_000
 
 
 class OverlayVerificationError(ValueError):
@@ -137,7 +138,7 @@ def verify_overlay(overlay_dir, *, expected_source_commit, expected_manifest_sha
                     or digest != declared):
                 _fail()
             file_hashes.append((name, digest))
-        if total > MAX_TOTAL_BYTES:
+        if total > (LEGACY_TOTAL_BYTES if selected_assets == LEGACY_ASSETS else MAX_TOTAL_BYTES):
             _fail()
         ui_dir = root / 'backend/app/ui/access'
         return VerifiedOverlay(expected_source_commit, manifest_sha,

@@ -40,7 +40,7 @@ async function assertFits(page,container,label){
     assert.ok(scrollWidth<=width+1,`${label}: ${scrollWidth}px of content fits within ${width}px`);
   }
 }
-async function screenshotLargeText(page,container,filename,label){
+async function screenshotLargeText(page,container,filename,label,check){
   const sizes=await container.evaluate(root=>[root,...root.querySelectorAll('*')]
     .map(node=>[node.style.fontSize,parseFloat(getComputedStyle(node).fontSize)]));
   await container.evaluate((root,sizes)=>{
@@ -51,6 +51,7 @@ async function screenshotLargeText(page,container,filename,label){
   try{
     await assertFits(page,container,label);
     await page.screenshot({path:path.join(artifacts,filename)});
+    if(check)await check();
   }finally{
     await container.evaluate((root,sizes)=>{
       [root,...root.querySelectorAll('*')].forEach((node,index)=>{
@@ -144,6 +145,15 @@ let browser,page,sessionCookie;
   await page.locator('#welcome-upload').click();
   await page.locator('#my-uploads-panel[open] #web-upload-upload').waitFor();
   await page.locator('#web-upload-destination').filter({hasText:/For review in .*Family/}).waitFor();
+  const centre=page.locator('#upload-centre');
+  const totals=async(unfinished,waiting,approved)=>{
+    await page.waitForFunction(expected=>{
+      const box=document.querySelector('#upload-centre-counts');
+      return !box.hidden&&[...box.querySelectorAll('dd')].map(n=>n.textContent).join(',')===expected;
+    },[unfinished,waiting,approved].join(','));
+  };
+  await totals(0,0,0);
+  await assertFits(page,centre,'New contributor upload centre');
   const picker=page.locator('#web-upload-file');
   await picker.setInputFiles({
     name:'IMG_1188.HEIC',mimeType:'image/heic',buffer:Buffer.from(fixture.heic,'base64')});
@@ -177,6 +187,8 @@ let browser,page,sessionCookie;
   await page.locator('#web-upload-upload').screenshot({path:path.join(artifacts,'phone-selection.png')});
   await page.locator('#web-upload-send').click();
   await page.locator('#web-upload-status').filter({hasText:'2 received for review'}).waitFor();
+  await totals(0,2,0);
+  await centre.screenshot({path:path.join(artifacts,'centre-review.png')});
   assert.equal(receipts.length,2);
   const [heic,video]=receipts,heicAsset=heic.asset_id;
   assert.match(heicAsset,/^[1-9][0-9]*$/);
@@ -228,6 +240,7 @@ let browser,page,sessionCookie;
   await page.locator('#logout').click();
   await page.locator('#auth').waitFor({state:'visible'});
   assert.ok(!await toggleNames.isChecked());
+  assert.deepEqual(await centre.locator('dd').allTextContents(),['','','']);
   assert.doesNotMatch(await page.locator('body').textContent(),/IMG_118[89]/);
   await signIn(ownerPhone,'#uploads-open');
   assert.equal(await page.locator('#invitation-welcome').isHidden(),true);
@@ -277,8 +290,63 @@ let browser,page,sessionCookie;
       'Status',await page.locator('#uploads-status').textContent(),'Page errors',errors);
     throw error;
   });
-  assert.match(await page.locator('#upload-review-preview').textContent(),/Video/);
-  await page.screenshot({path:path.join(artifacts,'video-review-desktop.png')});
+  const clipPath='/admin/uploads/'+video.asset_id+'/preview';
+  const reviewStage=reviewDialog.locator('#upload-review-preview');
+  const previewButton=reviewStage.getByRole('button',{name:'Preview video'});
+  const reviewPlayer=reviewStage.locator('video');
+  assert.equal(await reviewPlayer.count(),0);
+  assert.equal(requests.filter(([,path])=>path===clipPath).length,0,'no speculative decode in list or dialog');
+  assert.equal(posts,1);
+  await previewButton.focus();
+  await page.keyboard.press('Enter');
+  if(process.env.PHOTOHOUSE_TEST_FFMPEG){
+    await page.waitForFunction(()=>document.querySelector('#upload-review-preview video')?.videoWidth>0);
+    assert.ok(await reviewPlayer.evaluate(v=>v.paused&&v.muted&&v.controls&&v.playsInline&&
+      !v.autoplay&&v.src.startsWith('blob:')&&v.videoWidth<=640&&v.videoHeight<=640));
+    assert.equal(requests.filter(([,path,status])=>path===clipPath&&status===200).length,1);
+    await reviewPlayer.evaluate(v=>v.play());
+    await page.waitForFunction(()=>document.querySelector('#upload-review-preview video')?.currentTime>0);
+    await reviewPlayer.evaluate(v=>v.pause());
+    assert.ok(await reviewPlayer.evaluate(v=>Number.isFinite(v.duration)&&v.duration>0&&v.duration<=4.1));
+    await reviewStage.getByText(/^Silent preview · [0-9.]+ s$/).waitFor();
+    await page.screenshot({path:path.join(artifacts,'video-review-desktop.png')});
+    await page.setViewportSize({width:390,height:844});
+    await assertFits(page,reviewDialog,'Private video preview');
+    await page.screenshot({path:path.join(artifacts,'video-review-phone.png')});
+    await screenshotLargeText(page,reviewDialog,'video-review-large.png','Large private preview',async()=>{
+      await page.locator('#upload-review-cancel').focus();
+      // The macOS WebKit test browser uses Option-Tab to include buttons.
+      await page.keyboard.press(webkit&&process.platform==='darwin'?'Alt+Tab':'Tab');
+      await page.waitForFunction(()=>{
+        const approve=document.querySelector('#upload-review-approve');
+        const rect=approve.getBoundingClientRect(),dialog=approve.closest('dialog').getBoundingClientRect();
+        return document.activeElement===approve&&rect.top>=dialog.top&&rect.bottom<=dialog.bottom;
+      });
+      await page.screenshot({path:path.join(artifacts,'video-review-large-actions.png')});
+      await page.keyboard.press(webkit&&process.platform==='darwin'?'Alt+Shift+Tab':'Shift+Tab');
+      assert.equal(await page.evaluate(()=>document.activeElement.id),'upload-review-cancel');
+    });
+    const previewURL=await reviewPlayer.evaluate(v=>v.src);
+    await page.locator('#upload-review-close').tap();
+    await reviewDialog.waitFor({state:'hidden'});
+    assert.equal(await reviewPlayer.count(),0);
+    assert.equal(await page.evaluate(src=>new Promise(resolve=>{
+      const v=document.createElement('video');
+      v.onerror=()=>resolve(true);v.onloadeddata=()=>resolve(false);v.src=src;
+    }),previewURL),true,'leaving review revokes playback');
+    await card.locator('button.primary').click();
+    await previewButton.waitFor();
+    assert.equal(await reviewPlayer.count(),0);
+    await previewButton.tap();
+    await page.waitForFunction(()=>document.querySelector('#upload-review-preview video')?.videoWidth>0);
+    await page.setViewportSize({width:1280,height:900});
+  }else{
+    await reviewStage.getByText(/couldn’t be previewed/).waitFor();
+    assert.equal(await reviewPlayer.count(),0);
+    assert.equal(requests.filter(([,path,status])=>path===clipPath&&status===503).length,1);
+  }
+  assert.equal(posts,1,'preview never approves the pending upload');
+  assert.ok(!requests.some(([,url])=>url==='/assets/'+video.asset_id+'/media'));
   await page.locator('#upload-review-approve').click();
   await page.locator('#upload-review-dialog').waitFor({state:'hidden'});
   await page.waitForFunction(id=>document.activeElement?.matches(
@@ -292,6 +360,7 @@ let browser,page,sessionCookie;
   await signIn(contributorPhone,'#my-uploads-open');
   assert.equal(await page.locator('#owner-panel').isVisible(),false);
   await page.locator('#my-uploads-open').click();
+  await totals(0,0,2);
   for(const id of [heicAsset,video.asset_id]){
     await receipt(id).locator('.receipt-state').filter({hasText:'Added to a library'}).waitFor();
     await pick(id).waitFor();
@@ -502,7 +571,7 @@ let browser,page,sessionCookie;
   assert.equal(await page.locator('input.receipt-story-pick').count(),0);
   assert.equal(storyCalls('POST','/memory-stories').length,1);
   assert.deepEqual(errors,[]);assert.deepEqual(outside,[]);
-  console.log(JSON.stringify({engine:engine.name(),passed:['owner invitation and new contributor registration','mixed batch from two picker selections','mobile HEIC member upload and owner preview','HEIC gallery JPEG after approval','real resumable MP4 intake','private video review placeholder','no image decoder or autoplay','explicit owner approval','library-bound batch notes before and after approval','explicit read-only owner notes','only approved receipts can be picked','ordered keyboard and touch receipt picks launch the guided frame step','phone, desktop and 150% text fit','explicitly saved and reopened ordered HEIC and MP4 story with exact contributor words','approved video placeholder across guide steps','family viewer reads the shared story without edit rights or access to the author uploads'],artifacts}));
+  console.log(JSON.stringify({engine:engine.name(),passed:['owner invitation and new contributor registration','mixed batch from two picker selections','mobile HEIC member upload and owner preview','HEIC gallery JPEG after approval','real resumable MP4 intake','own centre counts before and after review',process.env.PHOTOHOUSE_TEST_FFMPEG?'private silent video played before approval, URL revoked on close':'safe unavailable preview without a tool','no image decoder or autoplay','explicit owner approval','library-bound batch notes before and after approval','explicit read-only owner notes','only approved receipts can be picked','ordered keyboard and touch receipt picks launch the guided frame step','phone, desktop and 150% text fit','explicitly saved and reopened ordered HEIC and MP4 story with exact contributor words','approved video placeholder across guide steps','family viewer reads the shared story without edit rights or access to the author uploads'],artifacts}));
   await context.close();
 })().catch(async e=>{
   console.error(e);

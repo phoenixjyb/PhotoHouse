@@ -3,6 +3,7 @@ import base64
 import hashlib
 import io
 import json
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -60,9 +61,11 @@ try:
     selected = OriginalDeletionJournal.initialize(journal, namespace)
     with closing(fixture.connection()) as db:
         selected.bind(db)
+    preview_tool = os.environ.get('PHOTOHOUSE_TEST_FFMPEG')
     client = TestClient(RuntimeConfiguration(fixture.path, 'https://photohouse.test',
         (fixture.originals,), fixture.root/'derived',
         incoming_root=fixture.incoming, upload_review_enabled=True,
+        upload_review_video_ffmpeg=Path(preview_tool) if preview_tool else None,
         annotation_intake_enabled=True,
         original_deletion_journal_path=journal, original_deletion_namespace=namespace,
         # Resource admission is tested separately; this tiny synthetic image uses the real decoder.
