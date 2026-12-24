@@ -498,6 +498,24 @@
       <details id="albums-panel" class="access-panel"><summary data-i18n="albums">Family albums</summary><p class="fine" data-i18n="albumPrivacy">Saved in this library, not automatically published to TV.</p><button id="album-create" class="primary" type="button" hidden data-i18n="newAlbum">Create album</button><p id="album-status" role="status"></p><div id="album-list"></div><nav id="album-pages" class="pagination" hidden><button id="album-previous" class="quiet" type="button" data-i18n="previous">Previous</button><span id="album-page-label"></span><button id="album-next" class="quiet" type="button" data-i18n="next">Next</button></nav><details id="album-archived-panel" hidden><summary data-i18n="archivedAlbums">Albums put away</summary><p class="fine" data-i18n="archivedHelp">Albums this library has put away. Nothing was deleted, so any of them can be brought back.</p><p id="album-archived-status" role="status" aria-live="polite"></p><div id="album-archived-list"></div></details></details>
       <details id="my-uploads-panel" class="access-panel account-uploads-panel" hidden>
         <summary data-i18n="myUploads">My uploads</summary>
+        <section id="upload-centre" aria-labelledby="upload-centre-title" hidden>
+          <div class="upload-centre-heading">
+            <h3 id="upload-centre-title" data-i18n="uploadCentre">Upload centre</h3>
+            <bdi id="upload-centre-library"></bdi>
+            <button id="my-uploads-refresh" class="quiet" type="button" data-i18n="refresh">Refresh</button>
+          </div>
+          <p id="upload-centre-message" class="fine" role="status"></p>
+          <dl id="upload-centre-counts" hidden>
+            <div><dt data-i18n="uploadUnfinished">Unfinished</dt><dd id="upload-unfinished"></dd></div>
+            <div><dt data-i18n="uploadAwaiting">In review</dt><dd id="upload-awaiting"></dd></div>
+            <div><dt data-i18n="uploadApprovedCount">Approved</dt><dd id="upload-approved-count"></dd></div>
+          </dl>
+          <div id="upload-centre-pending" hidden>
+            <p id="upload-centre-remaining"></p>
+            <ul id="upload-centre-files" aria-labelledby="upload-centre-remaining"></ul>
+            <p id="upload-centre-resume" class="fine"></p>
+          </div>
+        </section>
         <form id="web-upload-upload" aria-describedby="web-upload-destination web-upload-help">
           <p id="web-upload-destination" hidden></p>
           <div class="upload-choices" id="web-upload-choices">
@@ -563,7 +581,9 @@
             <button id="web-upload-cancel" class="quiet" type="button" hidden data-i18n="webUploadCancel">Stop batch</button>
           </div>
         </form>
+        <h3 id="upload-history-title" data-i18n="uploadAllReceipts">My receipts across libraries</h3>
         <p class="fine" data-i18n="myUploadsHelp">Only you can see your upload history. Refresh to check for an update.</p>
+        <button id="upload-preparation-jump" class="quiet" type="button" hidden></button>
         <p class="fine preparation-help" data-i18n="preparationHelp">Processing details are checked only while this panel is open. A finished task does not mean a preview or playback is available.</p>
         <p id="my-uploads-status" role="status" aria-live="polite"></p>
         <label id="my-uploads-name-toggle" hidden>
@@ -585,7 +605,6 @@
         <button id="upload-story-page" class="quiet" type="button" hidden></button>
         <div id="my-uploads-list" class="receipt-list"></div>
         <nav id="my-uploads-pages" class="pagination" hidden><button id="my-uploads-previous" class="quiet" type="button" data-i18n="previous">Previous</button><span id="my-uploads-page-label"></span><button id="my-uploads-next" class="quiet" type="button" data-i18n="next">Next</button></nav>
-        <button id="my-uploads-refresh" class="quiet" type="button" data-i18n="refresh">Refresh</button>
         <section id="upload-story-picks" aria-labelledby="upload-story-title" hidden>
           <div class="upload-story-bar">
             <h3 id="upload-story-title"><span data-i18n="uploadStoryTitle">Story picks</span> <span id="upload-story-count" aria-live="polite"></span></h3>

@@ -41,6 +41,7 @@ const errors=[],outside=[],creates=[],puts=[],completions=[];
 let busy=false,dropPut=false,dropComplete=false,boundary=null;
 let resumedPhase=null,confirmingPhase=null;
 let createLegacy=false;
+let wrongCentre=false;
 const expectStatus=(page,pattern)=>page.locator('#web-upload-status').filter({hasText:pattern}).waitFor();
 // Isolated WebKit interception can drop Set-Cookie even on a successful
 // test login. Model that context's cookie jar in the pipe, never a real token.
@@ -96,6 +97,10 @@ async function intercept(route){
   const output={...response.headers};
   delete output['content-length'];delete output['content-encoding'];
   const body=Buffer.from(response.body,'base64');
+  if(wrongCentre&&pathname==='/uploads'&&url.searchParams.has('centre_for')){
+    wrongCentre=false;
+    return route.fulfill({status:200,json:{...JSON.parse(body),library_id:'other-library',approved:86753}});
+  }
   if(pathname.startsWith('/upload-sessions')&&response.status<300){
     const result=JSON.parse(body.toString());
     if(pathname==='/upload-sessions')creates.push({body:req.postDataJSON(),result});
@@ -319,6 +324,29 @@ async function runBoundary(page){
     await page.close();
     page=await uploadPage(context);
     await page.locator('#web-upload-recovery').filter({hasText:/上次上传|Unfinished/}).waitFor();
+    const centre=page.locator('#upload-centre');
+    const remaining=page.locator('#upload-centre-remaining');
+    await centre.locator('#upload-unfinished').filter({hasText:/^1$/}).waitFor();
+    const progress=centre.locator('progress');
+    assert.deepEqual(await progress.evaluate(el=>[el.value,el.max]),[chunk,video.length+pad],
+      'a lost PUT reply must still show the offset held by the server after reopening');
+    const left=((video.length+pad-chunk)/MiB).toFixed(1)+' MiB';
+    assert.ok((await remaining.innerText()).includes(left));
+    for(const secret of [expected,'Family-review',creates[0].result.upload_id])
+      assert.ok(!(await centre.innerText()).includes(secret));
+    if(artifacts)await centre.screenshot({path:path.join(artifacts,'centre-interrupted.png')});
+    await page.evaluate(()=>{document.documentElement.style.zoom='150%';});
+    assert.ok(await centre.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth));
+    if(artifacts)await centre.screenshot({path:path.join(artifacts,'centre-enlarged.png')});
+    await page.evaluate(()=>{document.documentElement.style.zoom='';});
+    wrongCentre=true;
+    await centre.locator('#my-uploads-refresh').click();
+    await page.locator('#upload-centre-message').filter({hasText:/暂时无法|Can’t check/}).waitFor();
+    assert.ok(await centre.locator('#upload-centre-counts').isHidden());
+    assert.equal(await progress.count(),0);
+    assert.doesNotMatch(await centre.textContent(),/86753|other-library/);
+    await centre.locator('#my-uploads-refresh').click();
+    await progress.waitFor();
     await screenshot(page,'recovery-zh');
     assert.match(await page.locator('#my-uploads-open').innerText(),/待续传|Resume/);
     await choose(page,movie);
@@ -333,6 +361,9 @@ async function runBoundary(page){
     assert.match(confirmingPhase,/等待相册确认|Waiting for confirmation/);
     assert.equal(await page.evaluate(()=>window.maxRead),chunk);
     assert.equal(completions.length,1);
+    await page.locator('#upload-unfinished').filter({hasText:/^0$/}).waitFor();
+    assert.ok(await page.locator('#upload-centre-pending').isHidden());
+    console.log('PASS server progress after lost PUT, wrong-library response refused, confirmed completion clears unfinished count');
     let position=0;
     for(const [offset,length] of puts){assert.equal(offset,position);assert.ok(length<=chunk);position+=length;}
     assert.equal(position,video.length+pad);

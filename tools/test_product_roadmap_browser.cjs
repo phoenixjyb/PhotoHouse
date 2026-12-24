@@ -55,7 +55,9 @@ const screenshot=async(page,name)=>{ if(screenshots) await page.screenshot({path
    await page.setViewportSize({width,height:950});
    await page.locator('[data-language='+language+']').click();
    const text=await sharing.innerText();
-   for(const word of [title,'HEIC','16 GiB','25 MiB','48','#167','169'])assert.ok(text.includes(word),word);
+   const updates=language==='en'?['Upload centre','silent video preview','4 seconds','awaiting rollout']:
+     ['上传中心','预览视频','4 秒','等待部署'];
+   for(const word of [title,'HEIC','16 GiB','25 MiB','48','#167–172',...updates])assert.ok(text.includes(word),word);
    assert.equal(await page.locator('#search-input').inputValue(),'HEIC');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    // A native select can silently clip its label without widening the page.

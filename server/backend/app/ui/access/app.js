@@ -411,8 +411,38 @@
       throw error;
     }
   }
+  Object.assign(words.en,{
+    uploadCentre:'Upload centre',uploadUnfinished:'Unfinished',uploadAwaiting:'In review',
+    uploadApprovedCount:'Approved',uploadAllReceipts:'My receipts across libraries',
+    centreRemaining:'{size} left to send',centreBuffered:'Waiting for a receipt',
+    centreLatest:'Showing the 5 most recent transfers.',
+    centreResume:'Choose the same original in the browser you used to start the upload. PhotoHouse will check where to resume.',
+    centreStored:'{size} of {total} received',centreConfirm:'All bytes received. Finish to get a receipt.',
+    centreUnavailable:'Can’t check progress right now. Refresh to try again. Your receipts are separate.',
+    centreActive:'This batch is in progress. See the current file below.',
+    centreNeeds:'Check processing on this page · {count}',centrePreparing:'Preparing on this page · {count}',
+    reviewClip:'Preview video',reviewClipInfo:'Up to 4 seconds, without sound. Only for review.',
+    reviewClipLoading:'Preparing your preview…',reviewClipError:'This video couldn’t be previewed. You can leave it pending.',
+    reviewClipReady:'Silent preview',reviewClipTime:'Silent preview · {time} s',reviewClipLabel:'Private video preview, up to 4 seconds without sound'
+  });
+  Object.assign(words.zh,{
+    uploadCentre:'上传中心',uploadUnfinished:'未完成',uploadAwaiting:'待审核',
+    uploadApprovedCount:'已通过',uploadAllReceipts:'我在各相册库的上传回执',
+    centreRemaining:'还需上传 {size}',centreBuffered:'等待确认回执',
+    centreLatest:'这里只显示最近 5 项。',
+    centreResume:'请在开始上传时使用的浏览器中重新选择同一份原件，相册会核对续传位置。',
+    centreStored:'已收到 {size}，共 {total}',centreConfirm:'已收齐文件，请继续提交以获取回执。',
+    centreUnavailable:'暂时无法查看上传进度，请刷新重试。你仍可单独查看回执。',
+    centreActive:'正在上传本批文件，可在下方查看当前进度。',
+    centreNeeds:'本页有 {count} 项处理异常，查看详情',centrePreparing:'本页有 {count} 项正在处理，查看详情',
+    reviewClip:'预览视频',reviewClipInfo:'仅供审核，最多预览 4 秒，无声。',
+    reviewClipLoading:'正在准备预览…',reviewClipError:'暂时无法预览这个视频。你可以先保留待审核状态。',
+    reviewClipReady:'无声预览',reviewClipTime:'无声预览 · {time} 秒',reviewClipLabel:'审核专用视频预览，最多 4 秒，无声'
+  });
   function clearMyUploads(){
     pickedPreview.close();
+    uploadCentre.clear();
+    $('upload-preparation-jump').hidden=true;
     if(webUploadState.plan?.batch)webUploadState.plan.forgetNames=true;
     clearReceiptNames();
     uploadStory.beginPage();
@@ -430,6 +460,104 @@
   function webUploadText(key,values){
     return t(key).replace(/\{([a-z]+)\}/g,(_,name)=>String(values[name]));
   }
+  // The server owns the offset. Never reconstruct transfer state from the
+  // local pointer count or from this page of completed receipts.
+  const uploadCentre=(()=>{
+    const panel=$('upload-centre'),message=$('upload-centre-message'),files=$('upload-centre-files');
+    const counts=$('upload-centre-counts'),pending=$('upload-centre-pending');
+    const jump=$('upload-preparation-jump');
+    let controller=null;
+    function clear(){
+      controller?.abort();controller=null;
+      counts.hidden=pending.hidden=panel.hidden=true;
+      for(const node of counts.querySelectorAll('dd'))node.textContent='';
+      for(const id of ['library','remaining','resume','message'])$('upload-centre-'+id).textContent='';
+      files.replaceChildren();
+    }
+    function valid(data,library){
+      const count=n=>Number.isSafeInteger(n)&&n>=0;
+      if(!preparationKeys(data,'library_id,unfinished,remaining_bytes,awaiting_review,approved,items')||
+         data.library_id!==library||![data.unfinished,data.remaining_bytes,data.awaiting_review,data.approved].every(count)||
+         !Array.isArray(data.items)||data.items.length!==Math.min(5,data.unfinished))return false;
+      let left=0;
+      for(const row of data.items){
+        if(!preparationKeys(row,'kind,bytes,offset,created_at')||!['image','video'].includes(row.kind)||
+           !count(row.bytes)||!row.bytes||row.bytes>(row.kind==='video'?WEB_UPLOAD_VIDEO_LIMIT:256*1024**2)||
+           !count(row.offset)||row.offset>row.bytes||
+           typeof row.created_at!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(row.created_at)||
+           !Number.isFinite(Date.parse(row.created_at)))return false;
+        left+=row.bytes-row.offset;
+      }
+      return data.remaining_bytes>=left&&data.remaining_bytes<=left+(data.unfinished-data.items.length)*WEB_UPLOAD_VIDEO_LIMIT;
+    }
+    function render(data){
+      $('upload-unfinished').textContent=data.unfinished;
+      $('upload-awaiting').textContent=data.awaiting_review;
+      $('upload-approved-count').textContent=data.approved;
+      counts.hidden=false;message.textContent='';
+      if(!data.unfinished)return;
+      $('upload-centre-remaining').textContent=data.remaining_bytes?
+        webUploadText('centreRemaining',{size:uploadSize(data.remaining_bytes)}):t('centreBuffered');
+      for(const item of data.items){
+        const row=document.createElement('li'),label=document.createElement('span');
+        const stored=document.createElement('span'),meter=document.createElement('progress');
+        const kind=item.kind==='image'?'photo':'video';
+        const date=new Date(item.created_at).toLocaleString(state.language==='zh'?'zh-CN':'en',
+          {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+        label.textContent=t(kind)+' · '+date;
+        stored.textContent=item.offset===item.bytes?t('centreConfirm'):
+          webUploadText('centreStored',{size:uploadSize(item.offset),total:uploadSize(item.bytes)});
+        meter.max=item.bytes;meter.value=item.offset;
+        meter.setAttribute('aria-label',label.textContent+' · '+stored.textContent);
+        row.append(label,stored,meter);files.append(row);
+      }
+      $('upload-centre-resume').textContent=[data.unfinished>5?t('centreLatest'):'',
+        !webUploadState.plan?.batch?t('centreResume'):''].filter(Boolean).join(' ');
+      pending.hidden=false;
+    }
+    function begin(){
+      clear();
+      panel.hidden=false;$('upload-centre-library').textContent=currentLibraryName();
+      message.textContent=t(webUploadState.operation?'centreActive':'loading');
+    }
+    async function refresh(){
+      if(state.locked||!state.profile||!state.library||!$('my-uploads-panel').open){clear();return;}
+      begin();
+      if(webUploadState.operation)return;
+      const library=state.library,epoch=state.generation,account=state.profile.account_id;
+      const task=controller=new AbortController();
+      const current=()=>controller===task&&!stale(epoch)&&account===state.profile?.account_id&&
+        state.library===library&&!state.locked&&$('my-uploads-panel').open;
+      const timeout=setTimeout(()=>task.abort(),12000);
+      try{
+        const data=await request('/uploads?centre_for='+encodeURIComponent(library),{epoch,signal:task.signal});
+        if(!current())return;
+        if(!valid(data,library))throw new Error('Invalid upload totals');
+        render(data);
+      }catch(error){
+        if(!current())return;
+        if(error.status===401||error.status===403){clear();await failure(error,epoch);return;}
+        message.textContent=t('centreUnavailable');
+      }finally{
+        clearTimeout(timeout);
+        if(controller===task)controller=null;
+      }
+    }
+    // The processing endpoint reports one receipt page, not library totals.
+    function processing(){
+      const cards=$('my-uploads-list');
+      const urgent=cards.querySelectorAll('[data-processing="attention"]');
+      const group=urgent.length?urgent:cards.querySelectorAll('[data-processing="active"]');
+      jump.hidden=!group.length;
+      jump.textContent=group.length?webUploadText(urgent.length?'centreNeeds':'centrePreparing',{count:group.length}):'';
+    }
+    jump.addEventListener('click',()=>{
+      const box=$('my-uploads-list').querySelector('[data-processing="attention"]')||
+        $('my-uploads-list').querySelector('[data-processing="active"]');
+      if(box){box.open=true;box.querySelector('summary').focus();box.scrollIntoView({block:'center'});}
+    });
+    return {clear,refresh,processing};
+  })();
   function uploadDisplayName(file){
     return file.name.replace(/[\u202a-\u202e\u2066-\u2069]/g,'')||t('webUploadUnnamed');
   }
@@ -1095,6 +1223,7 @@
     const controller=new AbortController(),operation={controller,cancel};
     const epoch=state.generation,library=state.library,account=state.profile.account_id;
     webUploadState.operation=operation;
+    void uploadCentre.refresh();
     const current=()=>!stale(epoch)&&!state.locked&&state.library===library&&
       state.profile?.account_id===account&&webUploadState.operation===operation;
     const check=()=>{if(!current()||controller.signal.aborted)throw new DOMException('Upload paused','AbortError');};
@@ -1248,6 +1377,7 @@
       if(current()){
         webUploadState.operation=null;
         renderWebUpload();
+        void uploadCentre.refresh();
       }
     }
   }
@@ -1427,6 +1557,8 @@
     if(processing?.photo_progress)values.push(processing.photo_progress.hash_task);
     const needs=values.some(value=>value==='failed'||value==='dead');const running=values.includes('running');const pending=values.includes('pending');const applicable=values.filter(value=>value!=='not_applicable');const finished=applicable.length>0&&applicable.every(value=>value==='finished');
     compact.textContent=loading?t('preparationLoading'):unsupported?t('preparationUnsupported'):unavailable?t('preparationUnavailable'):needs?t('preparationFailed'):running?t('preparationRunning'):pending?t('preparationPending'):finished?t('preparationTasksFinished'):t('preparationUnknown');summary.append(title,compact);
+    if(needs||running||pending)box.dataset.processing=needs?'attention':'active';
+    else delete box.dataset.processing;
     const body=box.querySelector('.preparation-body');body.replaceChildren();
     if(unavailable||unsupported||!processing){const status=document.createElement('p');status.className='fine';status.textContent=loading?t('preparationLoading'):unsupported?t('preparationUnsupported'):unavailable?t('preparationUnavailable'):t('preparationUnknown');body.append(status);return;}
     const rows=document.createElement('div');rows.className='preparation-rows';
@@ -1465,7 +1597,10 @@
       if(error.status===403){for(const card of cards)setPreparation(card,null,null,true);await failure(error,epoch);return;}
       const unsupported=[404,405,501].includes(error.status);
       for(const card of cards)setPreparation(card,null,null,!unsupported,unsupported);
-    }finally{if(myUploadsState.preparationController===controller)myUploadsState.preparationController=null;}
+    }finally{
+      if(current())uploadCentre.processing();
+      if(myUploadsState.preparationController===controller)myUploadsState.preparationController=null;
+    }
   }
   Object.assign(words.en,{
     uploadStoryPick:'Add to story',uploadStoryPicked:'In story · {order}',
@@ -1729,6 +1864,8 @@
 
   async function loadMyUploads(){
     if(state.locked||!state.profile||!$('my-uploads-panel').open)return;
+    $('upload-preparation-jump').hidden=true;
+    void uploadCentre.refresh();
     $('my-uploads-name-toggle').hidden=true;
     uploadStory.beginPage();
     cancelUploadPreparation();const epoch=state.generation,account=state.profile.account_id,load=++myUploadsState.load,page=myUploadsState.page;
@@ -6811,7 +6948,13 @@
   }
   function renderUploadPreview(container,item){
     container.replaceChildren();
-    if(item.kind==='video'){container.replaceChildren();const note=document.createElement('div');note.className='upload-video-placeholder';const compact=container.classList.contains('upload-card-preview');note.textContent=compact?(state.language==='zh'?'▶ 视频':'▶ Video'):(state.language==='zh'?'视频预览暂不可用':'Video preview is not available yet');container.append(note);return;}
+    if(item.kind==='video'){
+      const note=document.createElement('div');
+      note.className='upload-video-placeholder';
+      note.textContent='▶ '+t('video');
+      container.append(note);
+      return;
+    }
     const url=safeUploadPreviewURL(item.preview_url,item.id);
     const failed=event=>{if(event&&event.target.parentNode!==container)return;container.replaceChildren();const note=document.createElement('p');note.className='upload-preview-error';note.textContent=t('uploadPreviewFailed');const retry=document.createElement('button');retry.type='button';retry.className='quiet';retry.textContent=t('uploadRetry');retry.addEventListener('click',()=>renderUploadPreview(container,item));container.append(note,retry);};
     if(!url){failed();return;}
@@ -6836,7 +6979,7 @@
     const approve=$('upload-review-approve'),back=$('upload-review-cancel'),exit=$('upload-review-close');
     const notes=$('upload-review-notes'),noteList=$('upload-review-notes-list'),more=$('upload-review-more');
     const launch=$('uploads-review-page'),view=$('uploads-view-approved');
-    let active=null,notesRequest=null,lastApproval=null;
+    let active=null,notesRequest=null,lastApproval=null,clipRequest=null,clipURL=null;
     function current(s){
       return !!s&&s===active&&!state.locked&&!stale(s.epoch)&&s.account===state.profile?.account_id&&
         s.library===state.library&&s.load===uploadState.load&&$('uploads-panel').open;
@@ -6848,7 +6991,69 @@
       }
       noteList.replaceChildren();more.hidden=true;
     }
+    function clearClip(){
+      clipRequest?.abort();clipRequest=null;
+      const player=preview.querySelector('video');
+      if(player){
+        player.onerror=player.onloadeddata=null;
+        player.pause();player.removeAttribute('src');player.load();player.remove();
+      }
+      if(clipURL)URL.revokeObjectURL(clipURL);
+      clipURL=null;
+    }
+    function offerClip(s,item){
+      const frame=document.createElement('div'),note=document.createElement('p'),button=document.createElement('button');
+      frame.className='review-clip';
+      button.type='button';button.className='quiet';
+      button.append($('media-video-icon').content.cloneNode(true),t('reviewClip'));
+      note.setAttribute('role','status');note.textContent=t('reviewClipInfo');
+      frame.append(button,note);preview.replaceChildren(frame);
+      const valid=()=>current(s)&&dialog.open&&s.phase==='ready'&&s.items[s.index]===item&&preview.contains(frame);
+      function unavailable(){
+        clearClip();
+        note.textContent=t('reviewClipError');
+        button.disabled=false;button.hidden=false;
+      }
+      button.addEventListener('click',async()=>{
+        if(!valid()||clipRequest||clipURL)return;
+        if(!safeUploadPreviewURL(item.preview_url,item.id)){unavailable();return;}
+        const controller=clipRequest=new AbortController();
+        const timeout=setTimeout(()=>controller.abort(),20000);
+        button.disabled=true;note.textContent=t('reviewClipLoading');
+        try{
+          // Build a fresh library-bound request. Never follow arbitrary media URLs.
+          const path=libraryPath('/admin/uploads/'+encodeURIComponent(item.id)+'/preview',{video:'1'});
+          const media=await request(path,{epoch:s.epoch,signal:controller.signal,responseType:'blob',
+            extraHeaders:{Accept:'video/mp4'}});
+          if(!valid()||clipRequest!==controller)return;
+          if(controller.signal.aborted||media.type!=='video/mp4'||!media.size){unavailable();return;}
+          const player=document.createElement('video');
+          player.controls=true;player.muted=true;player.playsInline=true;player.preload='auto';
+          player.disablePictureInPicture=true;player.disableRemotePlayback=true;
+          player.setAttribute('controlslist','nodownload noremoteplayback');
+          player.setAttribute('aria-label',t('reviewClipLabel'));
+          player.onerror=()=>{if(valid()&&frame.contains(player))unavailable();};
+          player.onloadedmetadata=player.ondurationchange=()=>{
+            if(!valid()||!frame.contains(player))return;
+            const time=Math.round(player.duration*10)/10;
+            note.textContent=Number.isFinite(time)&&time>0?webUploadText('reviewClipTime',{time}):t('reviewClipReady');
+          };
+          clipURL=URL.createObjectURL(media);
+          button.hidden=true;frame.prepend(player);player.src=clipURL;
+          player.focus({preventScroll:true});
+        }catch(error){
+          if(!valid()||clipRequest!==controller)return;
+          if(error.status===401||error.status===403){reset();await failure(error,s.epoch);return;}
+          if(error.status===409){await finish(s,'uploadConflict');return;}
+          unavailable();
+        }finally{
+          clearTimeout(timeout);
+          if(clipRequest===controller)clipRequest=null;
+        }
+      });
+    }
     function clearItem(){
+      clearClip();
       clearNotes();notes.open=false;notes.hidden=true;
       const queue=uploadState.previewQueue;
       queue.pending=queue.pending.filter(job=>job.container!==preview);
@@ -6922,7 +7127,8 @@
       status.textContent='';
       back.textContent=t(s.page?'uploadSkip':'cancel');
       phase(s,'ready');
-      renderUploadPreview(preview,item);
+      if(item.kind==='video')offerClip(s,item);
+      else renderUploadPreview(preview,item);
       if(!dialog.open)dialog.showModal();
       dialog.scrollTop=0;
       title.focus({preventScroll:true});
@@ -6988,6 +7194,7 @@
       const s=active;
       if(!current(s)||!s.plan||!['ready','uncertain'].includes(s.phase)||!dialog.open)return;
       const item=s.items[s.index];phase(s,'approving');status.textContent=t('working');
+      if(item.kind==='video'){clearClip();preview.replaceChildren();}
       const controller=s.controller,timeout=setTimeout(()=>controller.abort(),60000);
       try{
         const result=await request(libraryPath('/admin/uploads/'+encodeURIComponent(item.id)+'/approve'),
@@ -7021,6 +7228,7 @@
     more.addEventListener('click',()=>void readNotes(true));
     exit.addEventListener('click',close);
     dialog.addEventListener('cancel',event=>{event.preventDefault();close();});
+    dialog.addEventListener('close',()=>{if(!dialog.open)clearClip();});
     approve.addEventListener('click',event=>{if(event.detail<2)void confirm();});
     launch.addEventListener('click',()=>start());
     view.addEventListener('click',()=>void reveal(lastApproval));

@@ -1,4 +1,4 @@
-"""Explicit operator/owner inbox for single-photo, sealed upload approval.
+"""Explicit operator/owner inbox for private previews and sealed upload approval.
 
 Pending bytes stay outside normal media roots. An admin can see uploads only from
 current members of the selected library; system operator status alone grants no
@@ -22,12 +22,13 @@ from .promotion import (PROMOTE_OPERATION, PromotionPlanner, PromotionReview,
                         _operator, promote_and_assign)
 from .provisioning import PlanRejected
 from .provisioning_apply import _identity, plan_digest
+from .resumable import MEDIA_SUFFIXES, valid_receipt_media
 from .runtime import ExistingDatabase
 from .service import AccessDenied, AccessService
 from .transport import TransportError, _body, _runtime, credentials_from_request
 from .upload import UploadRuntime
 from .upload_preparation import automatic_photo_progress
-from .resumable import MEDIA_SUFFIXES, valid_receipt_media
+from .upload_video_preview import render_video_preview
 from ..home_feed import Refused
 from ..photo_delivery import PhotoCache, source_pin
 
@@ -49,6 +50,7 @@ PENDING = """ AND u.state='incoming' AND scope.asset_id IS NULL
 class UploadReviewRuntime:
     upload: UploadRuntime
     photo_cache: object = None
+    video_preview_ffmpeg: Path | None = None
 
     def __post_init__(self):
         # Multiple original roots require an explicit future destination policy.
@@ -313,27 +315,29 @@ class UploadReviewRuntime:
                            authorize=authorize, allow_replay=True)
         return dict(asset_id=str(asset), library_id=library, state='assigned')
 
-    def preview(self, token, library, asset):
+    def preview(self, token, library, asset, video=False):
         with self._database(read_only=True)() as db:
             access = self._service(db)
             with access._transaction():
-                self._owner(access, token, library)
+                actor = self._owner(access, token, library)
                 row = self._item(access, library, asset)
                 path = self._pending_path(row)
-        if row[5].startswith('video/'):
-            raise TransportError(404, 'Video preview pending preparation')
-        if not isinstance(self.photo_cache, PhotoCache):
+        if video != row[5].startswith('video/'):
+            raise TransportError(404, 'Preview unavailable')
+        if not video and not isinstance(self.photo_cache, PhotoCache):
             raise TransportError(503, 'Preview unavailable')
         try:
             pin = source_pin(path, (self.upload.incoming_root,))
             if pin[2] != row[4]:
                 raise TransportError(409, 'Upload changed; review again')
-            raw = self.photo_cache.render(path, (self.upload.incoming_root,), pin, 'grid')
+            raw = (render_video_preview(self.video_preview_ffmpeg, path, pin) if video
+                   else self.photo_cache.render(path, (self.upload.incoming_root,), pin, 'grid'))
             # Decoding is outside SQLite; authorize again after the bounded worker completes.
             with self._database(read_only=True)() as db:
                 access = self._service(db)
                 with access._transaction():
-                    self._owner(access, token, library)
+                    if self._owner(access, token, library) != actor:
+                        raise AccessDenied('Access denied')
                     fresh = self._item(access, library, asset)
                     if fresh != row:
                         raise TransportError(409, 'Upload changed; review again')
@@ -398,10 +402,13 @@ async def upload_automatic_progress(request: Request):
 @router.get('/admin/uploads/{asset_id}/preview')
 async def upload_preview(asset_id: str, request: Request):
     token, _ = credentials_from_request(request, allow_query=True)
-    query = _query(request, {'library'})
+    query = _query(request, {'library', 'video'})
+    video = 'video' in query
+    if video and query['video'] != '1':
+        raise TransportError(400, 'Invalid request')
     raw = await run_in_threadpool(_call, _review_runtime(request), 'preview', token,
-        query['library'], _integer(asset_id, 2**63-1))
-    return Response(raw, media_type='image/jpeg')
+        query['library'], _integer(asset_id, 2**63-1), video)
+    return Response(raw, media_type='video/mp4' if video else 'image/jpeg')
 
 
 @router.post('/admin/uploads/{asset_id}/review')

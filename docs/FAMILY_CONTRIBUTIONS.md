@@ -38,6 +38,17 @@
    again. The browser checks the file and the server confirms where to continue.
    **Stop batch** cancels the current partial transfer and leaves completed items intact.
 
+### Check your uploads
+
+Open **My uploads**. The **Upload centre** counts your unfinished transfers,
+items in review and approved items in the selected library. It shows the five
+most recent unfinished transfers. The amount left to send includes all of them,
+based on the bytes the server has confirmed. After an interruption, choose the
+same file in the original browser to resume. Uploads pause when you leave.
+
+Your receipts across libraries appear below. Check the individual receipt
+to see whether a thumbnail or a playable copy is ready.
+
 ### If one file won’t open
 
 Check the filename above **Retry this file**. If the original is in iCloud,
@@ -105,6 +116,11 @@ notes** to read what the sender added. Choose **Approve upload** for that
 item or **Skip** to leave it pending. Closing the review keeps the decisions
 you already made.
 
+For a pending video, tap **Preview video**, then press play to watch up to
+four seconds without sound. Only authorized reviewers can request this clip.
+The original stays private and the video stays pending until you approve it.
+If the preview is unavailable, you can leave the video for later.
+
 If a connection drops during approval, **Retry approval** checks the same
 item again. At the end, **View in gallery** opens the gallery. You can also
 stay in the inbox and review the next page.
@@ -157,6 +173,14 @@ is still being prepared, you can return to the story and try again later.
    用原浏览器和原账号打开同一个相册库，重新选择**文件名和内容都相同**的文件，
    再次提交。系统核对后从服务器已收到的位置继续。**停止本批上传**会取消
    当前未传完的文件，已经收到的文件会保留。
+
+### 查看自己的上传
+
+打开**我的上传**。**上传中心**只统计你在当前相册库中未完成、待审核和已通过的文件。
+列表显示最近 5 项未完成的上传，剩余大小则根据服务器已收到的数据，汇总全部未完成的上传。
+离开页面后上传会暂停。请在原来的浏览器中重新选择同一份文件续传。
+
+下方列出你在各相册库的上传回执。打开单条回执即可查看缩略图或可播放的视频是否已准备好。
 
 ### 如果有一个文件打不开
 
@@ -213,6 +237,9 @@ MP4、MOV 视频每个最多 **16 GiB**。长视频建议使用稳定的 Wi-Fi�
 批准当前这一项。暂时拿不准的可以**跳过**，留待以后审核。中途关闭也会保留
 已经做出的决定。
 
+轻点**预览视频**，再点播放，即可观看最长 4 秒的无声片段。只有具备审核权限的人才能查看。
+预览不会开放原视频，也不会自动批准上传。如果暂时无法预览，可以保留待审核状态，稍后再处理。
+
 如果批准时网络中断，轻点**重试批准**会再次核对同一项。审核结束后，可以
 轻点**在相册中查看**，也可以留在审核列表，继续处理下一页。
 
@@ -254,6 +281,23 @@ MP4、MOV 视频每个最多 **16 GiB**。长视频建议使用稳定的 Wi-Fi�
   filenames, phone numbers, media, passwords or session cookies. Clearing site
   storage or using a browser that blocks storage can prevent recovery after leaving.
   There is no background upload or automatic access to the phone's photo library.
+
+## Video previews during review
+
+Previews are off by default. With `upload_review_enabled` set to `true`, set
+`upload_review_video_ffmpeg` in the private server configuration to the absolute,
+resolved path of a maintained, operator-controlled FFmpeg executable outside all
+media and incoming directories. Use the actual file in a protected directory.
+The server rejects links and does not search the system path. The build needs
+the `fd` input protocol, MOV/MP4 demuxing, the appropriate source decoder and
+`libx264`. No binary ships in the source package.
+
+Each API process renders at most one clip at a time on the CPU. The silent
+MP4 stays in memory and is limited to four seconds, 640 pixels per side and
+2 MiB. Rendering times out after 12 seconds. Check a pending MOV and MP4 with
+an authorized reviewer before rollout. Confirm access fails for other members
+and that closing the preview leaves the upload pending. To disable previews,
+omit the tool setting. Existing review and approval remain available.
 
 ## HEIC on the server
 

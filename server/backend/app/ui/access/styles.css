@@ -1547,6 +1547,32 @@ body:has(#assistant-form[data-voice-dock])::after{content:"";display:block;heigh
   .story-search select{flex:1 1 100%;min-width:0;white-space:normal}
 }
 
+#upload-centre{container-type:inline-size;max-width:40rem;margin:.7rem 0 1.15rem;line-height:1.4;overflow-wrap:anywhere}
+.upload-centre-heading{display:flex;align-items:center;flex-wrap:wrap;gap:.35rem .7rem;margin-block-end:.65rem}
+.upload-centre-heading h3,#upload-history-title{font-size:1.05rem;font-weight:650;margin:0}
+#upload-centre-library{color:var(--muted);font-size:.92rem;max-width:100%}
+#my-uploads-refresh{margin-inline-start:auto;min-height:44px;padding:.42rem .9rem;font-size:.9rem}
+#upload-centre-message:empty,#upload-centre-resume:empty{display:none}
+#upload-centre-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0;background:var(--surface-soft);
+  border-radius:.95rem;padding:.8rem 0;font-variant-numeric:tabular-nums}
+#upload-centre-counts>div{display:flex;flex-direction:column-reverse;justify-content:flex-end;gap:.16rem;text-align:center;padding:0 .35rem}
+#upload-centre-counts>div+div{border-inline-start:1px solid #cbdcd1}
+#upload-centre-counts dd{font-size:1.5rem;line-height:1.12;font-weight:650;margin:0;color:var(--accent)}
+#upload-centre-counts dt{font-size:.875rem;color:var(--muted)}
+#upload-centre-remaining{font-weight:650;color:var(--accent);margin:.95rem 0 .45rem}
+#upload-centre-files{list-style:none;margin:0;padding:0;display:grid;gap:.75rem}
+#upload-centre-files li{display:flex;flex-wrap:wrap;gap:.24rem .7rem;align-items:baseline;justify-content:space-between;font-size:.875rem}
+#upload-centre-files span:last-of-type{font-variant-numeric:tabular-nums;color:var(--muted)}
+#upload-centre-files progress{width:100%;height:.55rem;accent-color:var(--accent)}
+#upload-centre-resume{font-size:.9rem;color:var(--muted);margin:.55rem 0}
+#upload-history-title{margin-top:1.2rem;padding-top:1.15rem;border-top:1px solid var(--line)}
+#upload-preparation-jump{max-width:100%;min-height:44px;white-space:normal}
+@container (max-width:18rem){
+  #upload-centre-counts{grid-template-columns:minmax(0,1fr);padding:.25rem .75rem}
+  #upload-centre-counts>div{flex-direction:row;align-items:center;text-align:start;justify-content:space-between;padding:.38rem 0}
+  #upload-centre-counts>div+div{border:0;border-top:1px solid #cbdcd1}
+  #upload-centre-counts dd{font-size:1.15rem}
+}
 /* Keep the native file controls reachable by keyboard, VoiceOver and touch. */
 #my-uploads-panel,#web-upload-upload,#invite-form,#invite-roles,#invitation-result,
 :is(#web-upload-upload,#invite-form,#invitation-result) :is(button,input){scroll-margin-block-start:var(--memory-navigation-offset,140px)}
@@ -1783,10 +1809,15 @@ body:has(#assistant-form[data-voice-dock])::after{content:"";display:block;heigh
   color:var(--muted);background:var(--surface-soft);border-radius:.85rem}
 #upload-review-dialog .upload-preview{height:min(36vh,19rem);height:min(36dvh,19rem);border-radius:.85rem;
   background:var(--surface-soft);object-fit:contain}
-#upload-review-dialog .upload-video-placeholder{min-height:9rem;border-radius:.85rem;background:#243b32;
-  color:white;font-size:1rem;font-weight:500;display:flex;align-items:center;justify-content:center;
-  flex-direction:column;gap:.5rem;text-align:center;padding:1rem}
-#upload-review-dialog .upload-video-placeholder::before{content:"▶";font-size:1.45rem;color:#e0f4e9}
+.review-clip{border-radius:.85rem;background:#16271f;min-height:9rem;display:flex;align-items:center;
+  justify-content:center;flex-direction:column;text-align:center;overflow:hidden}
+.review-clip button{display:inline-flex;align-items:center;gap:.5rem;padding:.65rem .95rem;max-width:95%;
+  border-radius:2rem;color:#153627;background:white;min-height:48px;margin-top:1rem;white-space:normal;font-weight:600}
+.review-clip button svg{flex:none}
+.review-clip button:focus-visible,.review-clip video:focus-visible{outline:3px solid #b4efd4;outline-offset:3px}
+.review-clip video:focus-visible{outline-offset:-3px}
+.review-clip p{color:#e0f4e9;font-size:.875rem;line-height:1.45;margin:.6rem 1rem .9rem}
+.review-clip video{display:block;width:100%;height:auto;max-height:min(34vh,18rem);max-height:min(34dvh,18rem);background:#101612;object-fit:contain}
 #upload-review-dialog .upload-review-actions{display:flex;justify-content:flex-end;gap:.65rem;margin-top:.8rem}
 #upload-review-dialog .upload-review-actions button{flex:1 1 auto;min-height:46px;min-width:0}
 #upload-review-dialog .upload-review-actions button.primary{flex-grow:3}

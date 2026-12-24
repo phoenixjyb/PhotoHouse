@@ -439,6 +439,21 @@ class StagingConfigurationTests(unittest.TestCase):
                                        original_roots=['/synthetic/01_INCOMING',
                                                        '/synthetic/02_INCOMING']))
 
+    def test_video_review_requires_explicit_tool_outside_media_and_enabled_review(self):
+        self.assertIsNone(s.parse_configuration(base()).upload_review_video_ffmpeg)
+        enabled = dict(base(), incoming_root='/synthetic/00_MEMBER_UPLOADS', upload_review_enabled=True)
+        selected = dict(enabled, upload_review_video_ffmpeg='/synthetic/tools/ffmpeg')
+        with patch('app.access.runtime.RuntimeConfiguration') as runtime:
+            s.parse_configuration(selected).build_app()
+        self.assertEqual(runtime.call_args.kwargs['upload_review_video_ffmpeg'], Path('/synthetic/tools/ffmpeg'))
+        with self.assertRaises(s.InvalidConfiguration):
+            s.parse_configuration(dict(selected, upload_review_enabled=False))
+        for tool in (None, True, 'ffmpeg', '/synthetic/tools/unknown', '/synthetic/x/../ffmpeg',
+                     '/synthetic/00_MEMBER_UPLOADS/ffmpeg', '/synthetic/01_INCOMING/ffmpeg.exe',
+                     '/synthetic/VLM_DATA/derived/ffmpeg'):
+            with self.subTest(tool=tool), self.assertRaises(s.InvalidConfiguration):
+                s.parse_configuration(dict(enabled, upload_review_video_ffmpeg=tool))
+
     def test_upload_review_defaults_false_and_is_preserved_when_disabled(self):
         self.assertFalse(s.parse_configuration(base()).upload_review_enabled)
         configuration = s.parse_configuration(dict(

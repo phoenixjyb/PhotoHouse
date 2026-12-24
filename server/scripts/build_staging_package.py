@@ -184,6 +184,7 @@ FILES = (
     'backend/app/access/upload.py',
     'backend/app/access/upload_preparation.py',
     'backend/app/access/upload_review.py',
+    'backend/app/access/upload_video_preview.py',
     'backend/app/access/upload_processing.py',
     'backend/app/access/upload_schema.py',
     'backend/app/access/upload_transport.py',

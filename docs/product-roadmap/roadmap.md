@@ -5,7 +5,7 @@
 
 Family sharing and Jude updates await Windows rollout / 家人分享和小贾搜索的更新待部署到 Windows
 
-In local tests, a relative joined by invitation, uploaded a HEIC photo and shared a story. Jude found videos from the day a photo was taken. After deployment, we’ll try an interrupted iPhone upload and spoken follow-ups. / 本地测试中，受邀家人上传了 HEIC 照片并分享了故事。小贾也能根据照片的拍摄日期查找当天的视频。部署后还需用 iPhone 试传并中断后续传，再用语音连续追问。
+In local tests, a relative resumed an upload and the owner previewed a video before approval. Jude found videos from the day a photo was taken. Next, we’ll try these journeys on family devices after the Windows rollout. / 本地测试中，家人成功续传了文件，相册主人也能在批准前预览视频。小贾可以根据照片的拍摄日期查找当天的视频。部署到 Windows 后，还要用家里的设备试用这些功能。
 
 This is a dated product record, not a live health check. / 这是有日期的产品记录，不是实时健康检查。
 
@@ -100,6 +100,8 @@ A relative joins one library, sends a batch from their phone and adds a memory. 
 
 - The owner chooses Viewer or Contributor and sends a private link. It works once and expires after 24 hours. / 相册主人选择浏览者或协作者后，私发一次性邀请链接。链接 24 小时内有效。
 - Choose up to 100 items. Each photo can be up to 25 MiB, including supported HEIC stills. MOV and MP4 videos can resume up to 16 GiB each. / 每批最多 100 项。单张照片不超过 25 MiB，支持符合要求的 HEIC 静态照片。MOV 和 MP4 视频每个最多 16 GiB，可断点续传。
+- Open the Upload centre in My uploads to see how many of your files still need to finish, await review or have been approved in this library. The remaining size reflects what the server received. To resume, reselect the same file in the same browser. / 打开「我的上传」里的「上传中心」，查看自己在当前相册库中未完成、待审核和已通过的文件数。剩余大小按服务器实际收到的数据计算。中断后，请在原浏览器中重新选择同一文件续传。
+- When video processing is configured, an authorized owner can request a silent video preview of up to 4 seconds. Press Play to watch. The original stays private and approval is a separate choice. / 配置视频处理工具后，有审核权限的相册主人可以点「预览视频」，再点播放，观看最长 4 秒的无声片段。原视频仍然保密，是否批准由相册主人另行决定。
 - Owners can read Family notes and approve each upload. Contributors can choose up to 48 approved items across pages. A photo and video kept their order after saving and reopening a story locally. / 相册主人可查看家庭留言并逐条审核。协作者可跨页选取最多 48 项已通过审核的内容。本地测试中，保存故事后再次打开，照片和视频的顺序保持不变。
 
 **Gaps / 差距**
@@ -108,9 +110,9 @@ A relative joins one library, sends a batch from their phone and adds a memory. 
 
 **Next / 下一步:** After deployment, invite a relative, interrupt a video, resume it and check for one receipt. Approve the batch item by item, then reopen the story from a second account. / 部署后邀请一位家人，中断视频上传再续传，确认只有一份回执。逐项审核后，用另一账号打开保存的故事。
 
-**Delivery / 交付背景:** PRs #167–169 merged the invitation and upload tools. The review and story improvements have passed local checks. / 邀请和上传功能已通过 PR #167–169 合入主分支。审核和故事体验的后续改进通过了本地测试。
+**Delivery / 交付背景:** PRs #167–172 merged invitation, upload, story, on-device preview and recovery improvements. The upload summary and reviewer video preview are local work awaiting rollout. / 邀请、上传、故事、本机预览和续传改进已通过 PR #167–172 合入主分支。上传汇总和审核视频预览仍为本地开发，等待部署。
 
-**Acceptance / 验收背景:** Windows deployment and an iPhone trial are pending. An upload receipt alone does not confirm approval or playback. / 待部署到 Windows 并在 iPhone 上试用。收到上传回执后，还要分别确认审核结果和播放状态。
+**Acceptance / 验收背景:** Windows deployment and an iPhone trial are pending. After getting a receipt, check approval and playback separately. / 待部署到 Windows 并在 iPhone 上试用。收到上传回执后，还要分别确认审核结果和播放状态。
 
 **Evidence record / 证据记录**
 

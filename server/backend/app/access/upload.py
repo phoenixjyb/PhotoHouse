@@ -351,6 +351,59 @@ class UploadRuntime:
                     items.append(item)
                 return dict(page=page, page_size=10, total=total, items=items)
 
+    def centre(self, token, library_id):
+        """Summarize the caller's upload ledger in one authorized read snapshot."""
+        from .provisioning import _library, PlanRejected
+        from .resumable import MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, MEDIA_SUFFIXES
+        from .service import AccessService
+        from .transport import TransportError
+
+        try:
+            _library(library_id)
+        except PlanRejected:
+            raise TransportError(400, 'Invalid request') from None
+
+        unfinished_scope = '''FROM access_upload_transfers
+            WHERE account_id=:account AND destination_library_id=:library
+            AND state='uploading' AND asset_id IS NULL AND kind IN ('image','video')
+            AND typeof(bytes)='integer' AND bytes BETWEEN 1 AND
+                CASE kind WHEN 'image' THEN :image_limit ELSE :video_limit END
+            AND typeof(offset)='integer' AND offset BETWEEN 0 AND bytes
+            AND typeof(created_at)='integer' AND created_at BETWEEN 0 AND 253402300799'''
+        with self.access.connection_factory() as connection:
+            service = AccessService(connection, clock=self.access.clock)
+            with service._transaction():
+                member = service._require(token, library_id, 'library.read')
+                scope = {'account': member['account_id'], 'library': library_id,
+                         'image_limit': MAX_IMAGE_BYTES, 'video_limit': MAX_VIDEO_BYTES}
+                unfinished, remaining = connection.execute(
+                    'SELECT count(*),coalesce(sum(bytes-offset),0) ' + unfinished_scope, scope
+                ).fetchone()
+                items = connection.execute('''SELECT kind,bytes,offset,
+                        strftime('%Y-%m-%dT%H:%M:%SZ', created_at, 'unixepoch') ''' + unfinished_scope + '''
+                    ORDER BY created_at DESC, rowid DESC LIMIT 5''', scope).fetchall()
+
+                # Unmapped pending uploads need an explicit destination. Current
+                # assignment is authoritative for legacy approval and reassignment.
+                media = {f'mime_{index}': mime for index, mime in enumerate(MEDIA_SUFFIXES)}
+                accepted_mimes = ','.join(':' + name for name in media)
+                receipts = dict(connection.execute(f'''SELECT u.state,count(*)
+                    FROM access_uploads u JOIN assets a ON a.id=u.asset_id
+                    LEFT JOIN access_asset_libraries mapped ON mapped.asset_id=a.id
+                    WHERE u.account_id=:account AND (a.status IS NULL OR a.status='active')
+                    AND a.mime IN ({accepted_mimes}) AND typeof(u.bytes)='integer'
+                    AND u.bytes BETWEEN 1 AND CASE
+                        WHEN a.mime='image/heic' THEN :heic_limit
+                        WHEN a.mime LIKE 'video/%' THEN :video_limit ELSE :image_limit END
+                    AND ((u.state='incoming' AND u.destination_library_id=:library
+                            AND mapped.asset_id IS NULL)
+                         OR (u.state='assigned' AND mapped.library_id=:library))
+                    GROUP BY u.state''', {**scope, **media, 'heic_limit': MAX_UPLOAD_BYTES}))
+                return dict(library_id=library_id, unfinished=unfinished, remaining_bytes=remaining,
+                            awaiting_review=receipts.get('incoming', 0), approved=receipts.get('assigned', 0),
+                            items=[dict(kind=kind, bytes=size, offset=offset, created_at=created)
+                                   for kind, size, offset, created in items])
+
     def story_selection(self, token, library_id, asset_ids):
         """Resolve own approved receipts to ordered story references in one snapshot."""
         from .library import _integer

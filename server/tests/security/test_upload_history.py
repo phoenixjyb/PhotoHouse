@@ -1,5 +1,7 @@
 """Current-account receipt reads; no filesystem or processing side effects."""
 from contextlib import closing
+from datetime import datetime, timezone
+import hashlib
 from unittest.mock import patch
 import unittest
 import test_upload as fixture
@@ -8,6 +10,7 @@ from app.access.transport import COOKIE, csrf_token
 
 
 SELECTION = '/uploads/story-selection'
+CENTRE = '/uploads?centre_for=family-a'
 
 
 class UploadHistoryTests(unittest.TestCase):
@@ -151,6 +154,154 @@ class UploadHistoryTests(unittest.TestCase):
     def test_disabled_runtime_returns_unavailable_without_receipts(self):
         self.accepted()
         self.assertEqual(503, self.f.client(upload_runtime=None).get('/uploads', headers=self.headers).status_code)
+        self.assertEqual(503, self.f.client(upload_runtime=None).get(CENTRE, headers=self.headers).status_code)
+
+    def add_second_library(self):
+        self.mutate('''INSERT INTO access_libraries(id,state,bootstrap_operator)
+            SELECT 'family-b','active',bootstrap_operator FROM access_libraries WHERE id='family-a' ''')
+        self.mutate('''INSERT INTO access_memberships(account_id,library_id,status,role,revision,approved_by)
+            SELECT account_id,'family-b',status,role,revision,approved_by FROM access_memberships
+            WHERE account_id=? AND library_id='family-a' ''', (self.f.member_id,))
+
+    def create_transfer(self, index, *, destination='family-a', headers=None, kind='image'):
+        data = fixture.png(64, 64, b'x' * index)
+        body = dict(request_id=f'{index:032x}', batch=f'{100 + index:032x}', kind=kind,
+                    filename='private synthetic file', bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
+        if destination is not None:
+            body['review_library_id'] = destination
+        result = self.client.post('/upload-sessions', json=body, headers=headers or self.headers)
+        self.assertEqual(201, result.status_code, result.text)
+        return result.json(), body, data
+
+    def test_centre_counts_all_eligible_transfers_but_displays_only_five(self):
+        self.add_second_library()
+        expected = []
+        for index in range(7):
+            kind = 'video' if index % 2 else 'image'
+            transfer, _, data = self.create_transfer(index, kind=kind)
+            created = fixture.NOW + index // 2  # Equal timestamps use ledger insertion order.
+            self.mutate('UPDATE access_upload_transfers SET offset=?,created_at=? WHERE id=?',
+                        (index, created, transfer['upload_id']))
+            expected.append(dict(kind=kind, bytes=len(data), offset=index, created_at=(
+                datetime.fromtimestamp(created, timezone.utc).isoformat().replace('+00:00', 'Z'))))
+        self.create_transfer(7, destination='family-b')
+        self.create_transfer(8, destination=None)
+        self.create_transfer(9, headers={'Authorization': 'Bearer ' + self.f.owner_token})
+        cancelled, _, _ = self.create_transfer(10)
+        self.assertEqual(200, self.client.delete('/upload-sessions/' + cancelled['upload_id'],
+                                                 headers=self.headers).status_code)
+        for index, invalid in enumerate(('created_at=-1', 'bytes=1.5', 'offset=0.5',
+                                         'bytes=17179869185'), start=11):
+            row, _, _ = self.create_transfer(index)
+            self.mutate(f'UPDATE access_upload_transfers SET {invalid} WHERE id=?', (row['upload_id'],))
+
+        before = self.f.path.read_bytes()
+        result = self.get(CENTRE)
+        self.assertEqual(200, result.status_code, result.text)
+        self.assertIn('no-store', result.headers['cache-control'])
+        self.assertEqual({'library_id': 'family-a', 'unfinished': 7,
+                          'remaining_bytes': sum(i['bytes'] - i['offset'] for i in expected),
+                          'awaiting_review': 0, 'approved': 0, 'items': expected[::-1][:5]}, result.json())
+        self.assertEqual(before, self.f.path.read_bytes())
+        self.assertEqual(1, self.get('/uploads?centre_for=family-b').json()['unfinished'])
+
+    def test_centre_receipts_require_own_active_assignment_or_explicit_pending_scope(self):
+        self.add_second_library()
+        self.accepted(b'legacy pending')
+        pending = self.accepted(b'bound pending')
+        invalid = self.accepted(b'invalid media')
+        wrong_map = self.accepted(b'incoming with mapping')
+        suppressed = self.accepted(b'suppressed')
+        wrong_scope = self.accepted(b'other family')
+        orphaned_assignment = self.accepted(b'no current mapping')
+        owner_pending = self.accepted(b'another account', self.f.owner_token)
+        self.assigned(b'legacy approved')
+        self.assigned(b'owner approved', token=self.f.owner_token)
+        automatic = self.assigned(b'automatic video', video=True)
+        for asset in (pending, invalid, wrong_map, suppressed, orphaned_assignment, owner_pending):
+            self.mutate("UPDATE access_uploads SET destination_library_id='family-a' WHERE asset_id=?", (asset,))
+        self.mutate("UPDATE access_uploads SET destination_library_id='family-b' WHERE asset_id=?", (wrong_scope,))
+        self.mutate("UPDATE assets SET mime='application/octet-stream' WHERE id=?", (invalid,))
+        self.mutate("UPDATE assets SET status='suppressed' WHERE id=?", (suppressed,))
+        self.mutate("UPDATE access_uploads SET state='assigned' WHERE asset_id=?", (orphaned_assignment,))
+        self.mutate("INSERT INTO access_asset_libraries VALUES (?,'family-a')", (wrong_map,))
+        self.mutate("UPDATE access_uploads SET destination_library_id='family-a' WHERE asset_id=?", (automatic,))
+
+        self.assertEqual({'library_id': 'family-a', 'unfinished': 0, 'remaining_bytes': 0,
+                          'awaiting_review': 1, 'approved': 2, 'items': []}, self.get(CENTRE).json())
+        self.mutate("UPDATE access_asset_libraries SET library_id='family-b' WHERE asset_id=?", (automatic,))
+        self.assertEqual(1, self.get(CENTRE).json()['approved'])
+        other = self.get('/uploads?centre_for=family-b').json()
+        self.assertEqual((1, 1), (other['awaiting_review'], other['approved']))
+
+    def test_centre_keeps_existing_reopen_resume_and_completion_idempotent(self):
+        transfer, body, data = self.create_transfer(0)
+        url = '/upload-sessions/' + transfer['upload_id']
+
+        def append(chunk, offset):
+            result = self.client.put(url, headers={**self.headers, 'Content-Type': 'application/octet-stream',
+                'Upload-Offset': str(offset), 'X-Chunk-SHA256': hashlib.sha256(chunk).hexdigest()}, content=chunk)
+            self.assertEqual(200, result.status_code, result.text)
+
+        append(data[:10], 0)
+        with self.f.client() as reopened:
+            summary = reopened.get(CENTRE, headers=self.headers).json()
+            self.assertEqual((1, len(data) - 10), (summary['unfinished'], summary['remaining_bytes']))
+            self.assertEqual(10, summary['items'][0]['offset'])
+            retry = reopened.post('/upload-sessions', headers=self.headers, json=body)
+            self.assertEqual((201, {**transfer, 'offset': 10}), (retry.status_code, retry.json()))
+        append(data[10:], 10)
+        summary = self.get(CENTRE).json()
+        self.assertEqual((1, 0), (summary['unfinished'], summary['remaining_bytes']))
+        first = self.client.post(url + '/complete', headers=self.headers, json={'review_library_id': 'family-a'})
+        retry = self.client.post(url + '/complete', headers=self.headers, json={'review_library_id': 'family-a'})
+        self.assertEqual(200, first.status_code, first.text)
+        self.assertEqual((200, first.json()), (retry.status_code, retry.json()))
+        summary = self.get(CENTRE).json()
+        self.assertEqual((0, 1, []), (summary['unfinished'], summary['awaiting_review'], summary['items']))
+
+    def test_centre_requires_exact_query_proof_and_current_library_membership(self):
+        self.add_second_library()
+        for query in ('', '../escape', 'FAMILY-A', 'family-a&centre_for=family-a',
+                      'family-a&page=1', 'family-a&notes_for=family-a', 'family-a&account_id=other'):
+            with self.subTest(query=query):
+                invalid = self.get('/uploads?centre_for=' + query)
+                self.assertEqual((400, {'detail': 'Invalid request'}), (invalid.status_code, invalid.json()))
+        self.assertEqual(401, self.get('/uploads?centre_for=unknown-family').status_code)
+        self.assertEqual(401, self.get(CENTRE, headers={}).status_code)
+        cookie = {'Cookie': COOKIE + '=' + self.f.member_token}
+        self.assertEqual(403, self.get(CENTRE, headers=cookie).status_code)
+        self.assertEqual(200, self.get(CENTRE, headers={**cookie, 'Sec-Fetch-Site': 'same-origin'}).status_code)
+        self.assertEqual(401, self.get(CENTRE, headers={**cookie, **self.headers}).status_code)
+        for status, expiry in (('revoked', None), ('approved', fixture.NOW)):
+            self.mutate("UPDATE access_memberships SET status=?,expires_at=? WHERE account_id=? AND library_id='family-a'",
+                        (status, expiry, self.f.member_id))
+            self.assertEqual(401, self.get(CENTRE).status_code)
+            self.assertEqual(200, self.get('/uploads?centre_for=family-b').status_code)
+
+    def test_centre_reads_library_access_and_all_counts_in_one_snapshot(self):
+        _, _, data = self.create_transfer(0)
+        self.assigned(b'approved before revoke')
+        with closing(self.f.connection()) as connection:
+            self.assertEqual('wal', connection.execute('PRAGMA journal_mode=WAL').fetchone()[0])
+        require = AccessService._require
+
+        def revoke_after_scope_check(service, *args):
+            member = require(service, *args)
+            with closing(self.f.connection()) as connection:
+                connection.execute("UPDATE access_memberships SET status='revoked' WHERE account_id=?",
+                                   (self.f.member_id,))
+                connection.execute("UPDATE access_upload_transfers SET state='cancelled' WHERE account_id=?",
+                                   (self.f.member_id,))
+                connection.execute('DELETE FROM access_asset_libraries WHERE asset_id!=900')
+                connection.commit()
+            return member
+
+        with patch.object(AccessService, '_require', revoke_after_scope_check):
+            first = self.get(CENTRE).json()
+        self.assertEqual((1, 1, len(data), 1), (first['approved'], first['unfinished'],
+                                               first['remaining_bytes'], len(first['items'])))
+        self.assertEqual(401, self.get(CENTRE).status_code)
 
     def test_inconsistent_pending_mapping_fails_closed(self):
         aid = self.accepted()

@@ -12,10 +12,15 @@ python server/scripts/build_access_ui_overlay.py --commit <full-commit-id> --out
 ```
 
 The builder supports the unified repository's `server/` subdirectory. It reads
-the ten regular Git blobs in its shared allowlist: HTML, application script,
-private-conversation controller, voice-session control and timing, story workspace
-and draft store, memory community and groups, and stylesheet. Its deterministic
-ZIP contains those ten assets and a format-v2 manifest. It excludes the backend, configuration,
+eleven regular Git blobs from its shared allowlist. They include HTML, the
+application script, the upload hashing helper, private conversations, voice
+control and timing, the story workspace and draft store, memory community
+and groups, and the stylesheet. The builder and router allow up to 1,000,000
+bytes per asset and 2 MiB in total. Older ten-file overlays retain the
+2,000,000-byte total limit. Install the matching backend first if the new
+assets exceed the earlier limit or require new routes such as upload progress.
+The deterministic ZIP contains all eleven assets and a format-v2 manifest.
+It excludes the backend, configuration,
 database, original media, icon and Git history, and refuses an existing output.
 
 `server/scripts/access_ui_overlay.py` is a binding primitive. A caller must

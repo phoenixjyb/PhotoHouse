@@ -306,6 +306,7 @@ class RuntimeConfiguration:
     selected_story_provider: object = None
     selected_story_drafts_enabled: bool = False
     selected_story_ui_enabled: bool = False
+    upload_review_video_ffmpeg: Path | None = None
 
     def with_model_deployment(self, deployment, *, platform, credential_values=None, rollback=False):
         """Return explicit provider settings only; never build/serve or enable features."""
@@ -420,6 +421,15 @@ class RuntimeConfiguration:
             upload = UploadRuntime(access, self.incoming_root, self.original_roots, photo_cache=self.photo_cache)
         if type(self.upload_review_enabled) is not bool:
             raise ValueError('Explicit review opt-in required')
+        preview_tool = self.upload_review_video_ffmpeg
+        if preview_tool is not None:
+            if (not self.upload_review_enabled or not isinstance(preview_tool, Path)
+                    or not preview_tool.is_absolute() or '..' in preview_tool.parts
+                    or preview_tool.name.lower() not in ('ffmpeg', 'ffmpeg.exe')
+                    or any(preview_tool.is_relative_to(root)
+                           for root in (*self.original_roots, self.derived_root, self.incoming_root)
+                           if root is not None)):
+                raise ValueError('Invalid upload review video tool')
         if type(self.annotation_intake_enabled) is not bool:
             raise ValueError('Explicit annotation intake opt-in required')
         if type(self.assistant_enabled) is not bool:
@@ -541,7 +551,7 @@ class RuntimeConfiguration:
         review = None
         if self.upload_review_enabled:
             from .upload_review import UploadReviewRuntime
-            review = UploadReviewRuntime(upload, self.photo_cache)
+            review = UploadReviewRuntime(upload, self.photo_cache, video_preview_ffmpeg=preview_tool)
         from ..main import create_app
         return create_app(access_runtime=access, media_runtime=media, discovery_runtime=discovery,
                           video_moment_catalog=video_moment_catalog,

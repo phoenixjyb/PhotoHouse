@@ -307,6 +307,37 @@ class OverlayBindTests(unittest.TestCase):
             self.assertIn(self.before['ICON_FILE'].suffix.lower(), icon_types)
             self.assertEqual(icon.headers['content-type'], icon_types[self.before['ICON_FILE'].suffix.lower()])
 
+    def test_builder_and_router_enforce_the_same_overlay_byte_limits(self):
+        # The router must independently reject oversized assets even if their
+        # manifest and the caller's expected digest agree.
+        limit = 2 * 1024**2
+        first, second, third = ASSETS[:3]
+        for total, largest, allowed in ((limit, 1_000_000, True),
+                                        (limit + 1, 1_000_000, False),
+                                        (limit, 1_000_001, False)):
+            with self.subTest(total=total, largest=largest):
+                files = dict(SYNTHETIC_FILES)
+                files[first] = b'a' * largest
+                files[second] = b'b' * 1_000_000
+                files[third] = b'c' * (total - sum(len(v) for k, v in files.items() if k != third))
+                if allowed:
+                    raw = builder.manifest_bytes(self.source, files)
+                else:
+                    with self.assertRaises(ValueError):
+                        builder.manifest_bytes(self.source, files)
+                    manifest = json.loads(self.manifest)
+                    manifest['files'] = {k: hashlib.sha256(v).hexdigest() for k, v in files.items()}
+                    raw = (json.dumps(manifest, sort_keys=True, separators=(',', ':')) + '\n').encode()
+                for name, payload in files.items():
+                    (self.root / name).write_bytes(payload)
+                (self.root / MANIFEST_NAME).write_bytes(raw)
+                digest = hashlib.sha256(raw).hexdigest()
+                if allowed:
+                    self.bind(digest=digest)
+                else:
+                    with self.assertRaises(OverlayVerificationError):
+                        self.bind(digest=digest)
+
     def test_current_index_script_routes_are_complete_in_the_bound_package(self):
         from html.parser import HTMLParser
         from fastapi import FastAPI
