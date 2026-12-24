@@ -43182,6 +43182,36 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Keep the year and person in bilingual month questions, undo one filter and combine photos and videos after rechecking both searches in the same private conversation. Count matches across pages."
+    },
+    {
+      "feature": "jude-scope-rollback-reader-20261224",
+      "source_commit": "202796cd8c4e60b8a06f204f861e19019a0ca351",
+      "base_commit": "1afbf0b42bd37cda352d0f1ce72bd44cea5ed74b",
+      "files": [
+        {
+          "path": "server/backend/app/access/assistant_workspace_store.py",
+          "before_sha256": "537a12b840ace5ca21e9c7db8f125ba7740ba15c067549589925d056e9b5f260",
+          "sha256": "3a63caaebf72f51fe8d3730e625395ad6ff3466e41d6033101f6518c60c10d79"
+        },
+        {
+          "path": "server/backend/app/access/assistant_workspace_transport.py",
+          "before_sha256": "b7dba8234dd436150460a95e35ab719999bfc4e24328c515f717cf1d6a0368f2",
+          "sha256": "1628bd603d0e0e955978aef56c169c55c337e0442eaf973dbbe38e197ce4b86d"
+        },
+        {
+          "path": "server/backend/app/access/search_pending.py",
+          "before_sha256": "b51573add22a926f65e0f683e5b27125ce7736d0d976914673419efbf87242a7",
+          "sha256": "5596437d9ea7d4dc49b1796139e8971f18abfcf4d0809df47c8bfa88c5915506"
+        },
+        {
+          "path": "server/tests/security/test_assistant_pending_intent_store.py",
+          "before_sha256": "2e6602b73f41821d28c30361fa6889583cec5421b536e8ca15322882db64f5a6",
+          "sha256": "22faeff44df741eaa127e470322daf412529b5c6b06127d93dfe91c086665bfc"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Read existing private scope questions on the previous dialogue engine. Ask for a full request without inferring identity, extending expiry or rewriting saved history."
     }
   ]
 }
