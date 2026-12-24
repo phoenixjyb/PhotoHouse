@@ -39,6 +39,8 @@ function rpc(body){
 const MiB=1024*1024,chunk=4*MiB,limit=16*1024*MiB;
 const errors=[],outside=[],creates=[],puts=[],completions=[];
 let busy=false,dropPut=false,dropComplete=false,boundary=null;
+let resumedPhase=null,confirmingPhase=null;
+let createLegacy=false;
 const expectStatus=(page,pattern)=>page.locator('#web-upload-status').filter({hasText:pattern}).waitFor();
 // Isolated WebKit interception can drop Set-Cookie even on a successful
 // test login. Model that context's cookie jar in the pipe, never a real token.
@@ -54,15 +56,34 @@ async function intercept(route){
   const raw=req.postDataBuffer()||Buffer.alloc(0);
   const failure=status=>route.fulfill({status,contentType:'application/json',body:'{}'});
   if(boundary&&pathname.startsWith('/upload-sessions')){
-    const item={upload_id:'b'.repeat(32),offset:limit-chunk,chunk_bytes:chunk,bytes:limit,state:'uploading',asset_id:null};
+    const item={upload_id:'b'.repeat(32),offset:limit-chunk,chunk_bytes:chunk,bytes:limit,state:'uploading',asset_id:null,
+      destination_library_id:'family-a'};
     if(pathname==='/upload-sessions')boundary.body=req.postDataJSON();
     else if(method==='PUT'){
       boundary.offset=headers['upload-offset'];boundary.length=raw.length;item.offset=limit;
-    }else if(pathname.endsWith('/complete'))Object.assign(item,{offset:limit,state:'complete',asset_id:'99999'});
+    }else if(pathname.endsWith('/complete')){
+      assert.deepEqual(req.postDataJSON(),{review_library_id:'family-a'});
+      Object.assign(item,{offset:limit,state:'complete',asset_id:'99999',approval_state:'awaiting_review'});
+    }
     return route.fulfill({status:200,json:item});
   }
   if(busy&&method==='PUT'){busy=false;return failure(429);}
-  const response=await rpc({method,path:pathname+url.search,headers,body:raw.toString('base64')});
+  if(dropComplete&&method==='PUT'&&!resumedPhase){
+    const page=req.frame().page();
+    resumedPhase=await page.locator('#web-upload-phase').innerText();
+    await screenshot(page,'confirmed-offset');
+  }
+  if(dropComplete&&pathname.endsWith('/complete')){
+    confirmingPhase=await req.frame().page().locator('#web-upload-phase').innerText();
+  }
+  let input=raw;
+  if(createLegacy&&pathname==='/upload-sessions'){
+    createLegacy=false;
+    const legacy=req.postDataJSON();
+    delete legacy.review_library_id;
+    input=Buffer.from(JSON.stringify(legacy));
+  }
+  const response=await rpc({method,path:pathname+url.search,headers,body:input.toString('base64')});
   if(webkit&&response.headers['set-cookie']){
     const cookie=response.headers['set-cookie'];
     const prefix=/^(__Host-ph_session=[A-Za-z0-9_-]{43});/.exec(cookie);
@@ -119,17 +140,54 @@ async function screenshot(page,name){
   assert.ok(await form.evaluate(el=>el.scrollWidth<=el.clientWidth&&document.documentElement.scrollWidth<=innerWidth));
   if(artifacts)await page.screenshot({path:path.join(artifacts,name+'.png')});
 }
+async function checkScreenChoice(page){
+  const toggle=page.locator('#web-upload-keep-on'),help=page.locator('#web-upload-screen-help');
+  assert.equal(await toggle.isChecked(),false);
+  assert.deepEqual(await page.evaluate(()=>powerTest.requests),[],'user opts in every time');
+  await toggle.check();
+  await help.filter({hasText:/已开启|Screen stays on/}).waitFor();
+  await screenshot(page,'awake');
+  await toggle.uncheck();
+  assert.equal(await page.evaluate(()=>powerTest.released),1);
+  await toggle.check();
+  await page.evaluate(()=>powerTest.last.release());
+  await help.filter({hasText:/已恢复|can sleep again/}).waitFor();
+  assert.ok(!await toggle.isChecked());
+  await page.evaluate(()=>{
+    const native=setTimeout;
+    window.setTimeout=function(callback,ms,...args){
+      if(ms===1800000){powerTest.expire=callback;window.setTimeout=native;}
+      return native(callback,ms,...args);
+    };
+  });
+  await toggle.check();
+  await page.evaluate(()=>powerTest.expire());
+  assert.ok(!await toggle.isChecked());
+  assert.equal(await page.evaluate(()=>powerTest.released),3);
+  await page.evaluate(()=>{powerTest.deny=true;});
+  await toggle.click();
+  await help.filter({hasText:/未能保持|couldn’t keep/}).waitFor();
+  assert.ok(!await toggle.isChecked());
+  await page.evaluate(()=>{powerTest.deny=false;});
+  await toggle.check();
+  await page.locator('#my-uploads-panel > summary').click();
+  await page.waitForFunction(()=>powerTest.released===4);
+  await page.locator('#my-uploads-open').click();
+  await toggle.waitFor();
+  assert.ok(!await toggle.isChecked(),'reopening never renews a screen request');
+  await page.evaluate(()=>{powerTest.wait=true;});
+  await toggle.check();
+  await help.filter({hasText:/正在请求|Asking/}).waitFor();
+}
 async function virtualFile(page,size){
   await page.evaluate(size=>{
     // A stable virtual File avoids allocating or writing a multi-GiB fixture.
     const picker=document.getElementById('web-upload-file');
-    const part=new Uint8Array(1024*1024);
+    const part=new Blob([new Uint8Array(1024*1024)]);
     const file={name:'boundary.mov',size,slice(start,end){
-      if(!Number.isSafeInteger(end)||end>size||end-start>4*part.length)throw new Error('Unbounded slice');
-      return {async arrayBuffer(){
-        if(end-start===part.length){window.checkedBytes+=part.length;return part.buffer;}
-        return new ArrayBuffer(end-start);
-      }};
+      if(!Number.isSafeInteger(end)||end>size||end-start>4*part.size)throw new Error('Unbounded slice');
+      if(end-start===part.size){window.checkedBytes+=part.size;return part;}
+      return new Blob([new Uint8Array(end-start)]);
     }};
     window.checkedBytes=0;
     Object.defineProperty(picker,'files',{value:[file],configurable:true});
@@ -151,6 +209,7 @@ async function runBoundary(page){
   await page.locator('#web-upload-status').filter({hasText:/已收到 1|1 received/}).waitFor({timeout:360000});
   assert.equal(await page.evaluate(()=>window.checkedBytes),limit);
   assert.equal(boundary.body.bytes,limit);
+  assert.equal(boundary.body.review_library_id,'family-a');
   assert.equal(boundary.body.sha256,expected.digest('hex'));
   assert.equal(boundary.offset,String(limit-chunk));
   assert.equal(boundary.length,chunk);
@@ -166,12 +225,50 @@ async function runBoundary(page){
       deviceScaleFactor:1,serviceWorkers:'block'});
     await context.route('**/*',route=>intercept(route).catch(error=>{errors.push(error.message);return route.abort().catch(()=>{});}));
     await context.addInitScript(()=>{
-      const read=Blob.prototype.arrayBuffer;
+      // Simulate the device. This suite must never keep the host display awake.
+      const power=window.powerTest={requests:[],released:0};
+      Object.defineProperty(navigator,'wakeLock',{configurable:true,value:{async request(kind){
+        power.requests.push(kind);
+        if(power.deny)throw new DOMException('Declined','NotAllowedError');
+        if(power.wait)await new Promise(resolve=>power.grant=resolve);
+        const sentinel=power.last=new EventTarget();
+        sentinel.released=false;
+        sentinel.release=async()=>{
+          if(sentinel.released)throw new Error('Double release');
+          sentinel.released=true;power.released++;
+          sentinel.dispatchEvent(new Event('release'));
+        };
+        return sentinel;
+      }}});
+      // Hold a single local slice, as when the phone is waiting for the
+      // original to download. A pending read must not disable Pause forever.
+      const read=Blob.prototype.arrayBuffer,readFile=FileReader.prototype.readAsArrayBuffer;
+      const abort=FileReader.prototype.abort;
       window.maxRead=0;
+      const hold=blob=>{
+        window.maxRead=Math.max(window.maxRead,blob.size);
+        if(blob.size>4*1024*1024)throw new Error('Whole-file buffer');
+        if(!window.holdSlice||blob.size!==1024*1024)return false;
+        window.holdSlice=false;
+        window.waitingForSlice=true;
+        return true;
+      };
       Blob.prototype.arrayBuffer=function(){
-        window.maxRead=Math.max(window.maxRead,this.size);
-        if(this.size>4*1024*1024)throw new Error('Whole-file buffer');
+        if(hold(this))return new Promise(()=>{});
         return read.call(this);
+      };
+      let deferred=null;
+      FileReader.prototype.readAsArrayBuffer=function(blob){
+        if(hold(blob)){
+          deferred=this;
+          window.deliverSlice=()=>{deferred=null;readFile.call(this,blob);};
+          return;
+        }
+        return readFile.call(this,blob);
+      };
+      FileReader.prototype.abort=function(){
+        if(this===deferred){window.sliceAborted=true;deferred=null;}
+        return abort.call(this);
       };
     });
     let page=await uploadPage(context,true);
@@ -188,11 +285,33 @@ async function runBoundary(page){
     await choose(page,movie);
     await screenshot(page,'selected-zh');
     assert.equal(creates.length,0);
+    await page.evaluate(()=>{window.holdSlice=true;});
+    await send(page);
+    await page.waitForFunction(()=>window.waitingForSlice);
+    assert.match(await page.locator('#web-upload-phase').innerText(),/本机已检查|Checked on this device/);
+    assert.ok(await page.locator('#web-upload-choices').isHidden());
+    assert.ok(await page.locator('#web-upload-queue-files').isHidden());
+    assert.equal(await page.locator('#web-upload-upload progress:visible').count(),1);
+    await screenshot(page,'checking-on-device');
+    await checkScreenChoice(page);
+    await page.locator('#web-upload-pause').click();
+    await page.locator('#web-upload-send').waitFor({state:'visible',timeout:3000});
+    await expectStatus(page,/上传已暂停|Upload paused/);
+    assert.ok(await page.evaluate(()=>window.sliceAborted));
+    await page.evaluate(()=>powerTest.grant());
+    await page.waitForFunction(()=>powerTest.released===5);
+    assert.deepEqual(await page.evaluate(()=>powerTest.requests),Array(6).fill('screen'));
+    assert.ok(await page.locator('#web-upload-screen').isHidden());
+    console.log('PASS explicit screen request, manual and system release, expiry, refusal, panel close and late permission after pause');
+    assert.equal(creates.length,0,'a paused local check must not create a session');
+    assert.equal(await page.evaluate(()=>localStorage.getItem('photohouse.upload.v1')),null);
     busy=dropPut=true;
     await send(page);
     await expectStatus(page,/相册正忙|PhotoHouse is busy/);
+    assert.equal(await page.evaluate(()=>powerTest.requests.length),6,'resuming does not opt back in');
     await expectStatus(page,/上传中断|Upload interrupted/);
     assert.equal(creates[0].body.sha256,expected);assert.equal(creates[0].body.kind,'video');
+    assert.equal(creates[0].body.review_library_id,'family-a');
     assert.deepEqual(puts,[[0,chunk]]);
     const saved=await page.evaluate(()=>localStorage.getItem('photohouse.upload.v1'));
     assert.equal(JSON.parse(saved).length,1);
@@ -210,6 +329,9 @@ async function runBoundary(page){
     assert.deepEqual(creates[0].body,creates[1].body);
     assert.equal(creates[1].result.offset,chunk);
     assert.equal(creates[1].result.upload_id,creates[0].result.upload_id);
+    assert.match(resumedPhase,/(相册已收到|Received by PhotoHouse).*4\.0 MiB/);
+    assert.match(confirmingPhase,/等待相册确认|Waiting for confirmation/);
+    assert.equal(await page.evaluate(()=>window.maxRead),chunk);
     assert.equal(completions.length,1);
     let position=0;
     for(const [offset,length] of puts){assert.equal(offset,position);assert.ok(length<=chunk);position+=length;}
@@ -217,12 +339,22 @@ async function runBoundary(page){
     const sent=puts.length;
     await page.close();
     page=await uploadPage(context);
+    await page.evaluate(()=>{window.holdSlice=true;});
     await choose(page,movie);await send(page);
+    await page.waitForFunction(()=>window.waitingForSlice);
+    assert.equal(await page.evaluate(()=>powerTest.requests.length),0);
+    await page.locator('#web-upload-keep-on').check();
+    await page.evaluate(()=>window.deliverSlice());
     await expectStatus(page,/已收到 1|1 received/);
     assert.deepEqual(creates[0].body,creates[2].body);
     assert.equal(creates[2].result.asset_id,completions[0]);
     assert.equal(puts.length,sent);assert.equal(completions.length,1);
     assert.equal(await page.evaluate(()=>localStorage.getItem('photohouse.upload.v1')),null);
+    assert.ok(await page.locator('#web-upload-phase').isHidden());
+    assert.equal(await page.locator('#web-upload-phase').textContent(),'');
+    assert.ok(await page.locator('#web-upload-choices').isVisible());
+    assert.equal(await page.evaluate(()=>powerTest.released),1,'completed receipt releases the display');
+    assert.ok(await page.locator('#web-upload-screen').isHidden());
     assert.ok(await page.evaluate(()=>window.maxRead<=4*1024*1024));
     console.log('PASS',engine.name(),position,'bytes,',sent,'PUTs, 429, reopen twice, one pending review receipt');
     await runBoundary(page);
@@ -236,13 +368,48 @@ async function runBoundary(page){
     const handle=fs.openSync(movie,'r+');
     try{fs.writeSync(handle,Buffer.from([1]),0,1,position-1);}finally{fs.closeSync(handle);}
     dropPut=true;
+    await page.evaluate(()=>{
+      Object.defineProperty(navigator,'wakeLock',{value:undefined});
+      window.holdSlice=true;
+    });
     await choose(page,movie);await send(page);
+    await page.waitForFunction(()=>window.waitingForSlice);
+    assert.ok(await page.locator('#web-upload-screen').isHidden(),'unsupported devices still upload');
+    await page.evaluate(()=>window.deliverSlice());
     await expectStatus(page,/上传中断|Upload interrupted/);
     assert.notEqual(creates.at(-1).body.request_id,creates[0].body.request_id);
     assert.equal(creates.at(-1).result.offset,0);
     await page.locator('#web-upload-cancel').click();
     await expectStatus(page,/已停止|Batch stopped/);
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('photohouse.upload.v1')).length),1);
+    // Recreate a pre-upgrade request on the same test server. No current
+    // pointer may accept a response missing its selected library.
+    const legacy={name:'Previous.mov',mimeType:'video/quicktime',buffer:video};
+    const beforeLegacy=puts.length;
+    createLegacy=true;
+    await choose(page,legacy);await send(page);
+    await expectStatus(page,/上传中断|Upload interrupted/);
+    const original=creates.at(-1);
+    assert.equal(original.result.destination_library_id,undefined);
+    assert.equal(puts.length,beforeLegacy);
+    // Model the old browser's exact opaque key, never an unscoped file name.
+    const pointers=await page.evaluate(()=>JSON.parse(localStorage.getItem('photohouse.upload.v1')));
+    const pointer=pointers.find(row=>row.requestId===original.body.request_id);
+    assert.ok(pointer);
+    pointer.key=createHash('sha256').update(JSON.stringify(
+      [pointer.scope,legacy.name,'video',video.length,original.body.sha256])).digest('hex');
+    await page.evaluate(rows=>localStorage.setItem('photohouse.upload.v1',JSON.stringify(rows)),pointers);
+    await page.close();
+    page=await uploadPage(context);
+    await choose(page,legacy);await send(page);
+    await expectStatus(page,/旧上传|older transfer/);
+    assert.equal(puts.length,beforeLegacy);
+    assert.equal(creates.at(-1).result.upload_id,original.result.upload_id);
+    await send(page);
+    await expectStatus(page,/已收到 1|1 received/);
+    assert.equal(puts.length,beforeLegacy+1);
+    assert.equal(creates.at(-1).result.upload_id,original.result.upload_id);
+    console.log('PASS new pointer refuses unbound response, old transfer requires explicit resume');
     await page.locator('#logout').click();
     await page.locator('#phone').fill('+12025550100');
     await page.locator('#password').fill('Synthetic family passphrase!');

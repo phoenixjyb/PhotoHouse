@@ -133,6 +133,12 @@ async function capture(form, name, target) {
     const queue = form.locator('#web-upload-queue'), rows = queue.locator('li');
     const summary = queue.locator('#web-upload-queue-summary');
     const issues = form.locator('#web-upload-skipped'), status = form.locator('#web-upload-status');
+    const exceptions = form.locator('#web-upload-exceptions'), skipped = exceptions.locator('li');
+    const pickMetadata = async items => file.evaluate((input, files) => {
+      Object.defineProperty(input, 'files', {value: files, configurable: true});
+      input.dispatchEvent(new Event('change'));
+      delete input.files;
+    }, items);
     const clear = queue.locator('#web-upload-clear'), send = form.locator('#web-upload-send');
     const names = () => rows.locator('.upload-queue-name').allTextContents();
     assert.equal(await file.getAttribute('multiple'), '');
@@ -145,7 +151,30 @@ async function capture(form, name, target) {
     assert.deepEqual(await names(), ['IMG_0245.HEIC', 'Still', longName]);
     assert.match(await summary.innerText(), /3 .*[ ·]228 B/);
     await issues.filter({hasText: /Unsupported format|不受支持/}).waitFor();
+    await pickMetadata([
+      {name: 'wedding.mov', size: 16 * 1024 ** 3 + 1},
+      {name: 'empty.jpg', size: 0},
+      {name: 'hidden-folder/<img src=x>.HEIC', type: 'image/heic', size: 5},
+      {name: '', type: 'image/heic', size: 5},
+    ]);
+    await exceptions.locator('summary').click();
+    assert.equal(await skipped.count(), 5, 'a new picker visit preserves earlier omissions');
+    assert.match(await skipped.nth(0).innerText(), /animated.gif.*MP4/s);
+    assert.match(await skipped.nth(1).innerText(), /wedding.mov.*16 GiB/s);
+    assert.match(await skipped.nth(2).innerText(), /empty.jpg.*(empty|为空)/s);
+    assert.match(await skipped.nth(3).innerText(), /<img src=x>.HEIC.*200/s);
+    assert.doesNotMatch(await exceptions.innerText(), /hidden-folder/);
+    assert.equal(await skipped.locator('img').count(), 0);
+    assert.match(await skipped.nth(4).innerText(), /Unnamed file|未命名/);
+    assert.ok(await exceptions.locator('ul').evaluate(list => list.scrollHeight <= list.clientHeight + 1));
+    assert.equal(await rows.count(), 3);
+    await capture(form, 'skipped-phone', exceptions);
     await page.evaluate(() => {document.documentElement.style.zoom = '150%';});
+    await capture(form, 'skipped-phone-150', exceptions);
+    await form.locator('#web-upload-dismiss').click();
+    assert.ok(await exceptions.isHidden());
+    assert.equal(await skipped.count(), 0);
+    assert.equal(await rows.count(), 3, 'dismissing the list does not discard selected files');
     assert.ok(await queue.locator('#web-upload-queue-more').isHidden());
     assert.ok(await queue.locator('ul').evaluate(list => list.scrollHeight <= list.clientHeight + 1));
     assert.ok(await rows.nth(2).evaluate(row =>
@@ -165,18 +194,22 @@ async function capture(form, name, target) {
     assert.ok(await send.isDisabled());
     assert.equal(await file.evaluate(el => el === document.activeElement), true);
 
-    await file.evaluate(input => {
-      const files = [{name: 'oversized.heif', size: 25 * 1024 ** 2 + 1}];
-      for (let i = 0; i < 101; i++) files.push({name: 'photo-' + i + '.heic', size: 1});
-      Object.defineProperty(input, 'files', {value: files, configurable: true});
-      input.dispatchEvent(new Event('change'));
-      delete input.files;
-    });
+    await pickMetadata([{name: 'oversized.heif', size: 25 * 1024 ** 2 + 1},
+      ...Array.from({length: 214}, (_, i) => ({name: 'photo-' + i + '.heic', size: 1}))]);
     assert.equal(await rows.count(), 100);
     await issues.filter({hasText: /100/}).filter({hasText: /size limit|大小限制/}).waitFor();
+    await exceptions.locator('summary').click();
+    assert.match(await exceptions.locator('summary').innerText(), /115/);
+    assert.equal(await skipped.count(), 100);
+    assert.match(await skipped.first().innerText(), /oversized.heif.*25 MiB/s);
+    assert.match(await skipped.nth(1).innerText(), /photo-100.heic.*(next batch|下一批)/s);
+    assert.ok(await form.locator('#web-upload-unlisted').isVisible());
+    assert.ok(await form.locator('#web-upload-skipped-files-more').isVisible());
+    assert.ok(await exceptions.locator('ul').evaluate(list => list.scrollHeight > list.clientHeight && list.tabIndex === 0));
     assert.ok(await queue.locator('#web-upload-queue-more').isVisible());
     assert.ok(await queue.locator('ul').evaluate(list => list.scrollHeight > list.clientHeight));
     await clear.click();
+    assert.equal(await skipped.count(), 0);
     assert.deepEqual(writes, [], 'adding and removing selections must make no upload requests');
 
     // Three native File objects have identical picker metadata. The first and
@@ -219,12 +252,24 @@ async function capture(form, name, target) {
     assert.ok(await send.isHidden());
     assert.ok(await form.locator('#web-upload-progress').isVisible());
     await capture(form, 'transfer-phone-zh');
+    // Change languages while the second PUT is still waiting for its receipt.
+    await page.locator('#language').click();
+    assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+    assert.deepEqual(await names(), Array(3).fill('IMG_0001.PNG'));
+    assert.ok(await form.locator('#web-upload-pause').isVisible());
+    assert.equal(await progress.evaluate(el => el.value), 1);
+    assert.match(await rows.nth(1).textContent(), /Current file/);
+    assert.match(await form.locator('#web-upload-phase').innerText(), /Received by PhotoHouse/);
+    await capture(form, 'transfer-phone-en', queue);
+    await page.locator('#language').click();
+    assert.match(await rows.nth(1).textContent(), /当前文件/);
     release();
     await status.filter({hasText: /Upload interrupted|上传中断/}).waitFor();
     assert.equal(await rows.count(), 3);
     await send.click();
     await status.filter({hasText: /2 received for review|已收到 2 个待审核文件/})
       .filter({hasText: /1 repeated selection|1 个重复选择/}).waitFor();
+    assert.doesNotMatch(await status.textContent(),/0 rejected|拒绝了 0|0 个文件需要检查/);
     assert.deepEqual(uploads.map(row => row.sha256), [images[0], images[1], images[1], images[0]].map(digest));
     assert.equal(new Set(uploads.map(row => row.request_id)).size, 2);
     assert.equal(uploads[1].request_id, uploads[2].request_id);
@@ -233,28 +278,70 @@ async function capture(form, name, target) {
     assert.ok(uploads.every(row => row.kind === 'image' && !('destination_library_id' in row)));
     assert.deepEqual(puts, [0, 0], 'committed bytes are neither replayed nor duplicated');
     assert.ok(await queue.isHidden());
+    const filenameToggle = page.locator('#my-uploads-filenames');
+    await filenameToggle.check();
+    assert.ok(await page.locator('#web-upload-recovery').isHidden());
+    assert.ok(await page.locator('#web-upload-guide').isHidden());
+    assert.ok(await send.isHidden());
+    const labels = page.locator('#my-uploads-list .receipt-local-file:visible');
+    assert.deepEqual(await labels.locator('bdi').allTextContents(), Array(2).fill('IMG_0001.PNG'));
+    const positions = await labels.locator('small').allTextContents();
+    assert.match(positions[0], /File 2 of 3|本批第 2 项，共 3 项/);
+    assert.match(positions[1], /File 1 of 3|本批第 1 项，共 3 项/);
+    await page.locator('#my-uploads-name-toggle').evaluate(el=>el.scrollIntoView({block:'center'}));
+    await page.screenshot({path:path.join(artifacts,'same-name-receipts.png')});
+    await page.locator('#my-uploads-panel > summary').click();
+    await page.locator('#my-uploads-list .receipt-card').first().waitFor({state:'detached'});
+    await open();
+    await page.locator('#my-uploads-list .receipt-card').first().waitFor();
+    assert.ok(await filenameToggle.isHidden());
+    assert.equal(await labels.count(),0);
 
     // Exercise both future decoder responses without requiring this fixture
     // server to install or configure a HEIC decoder.
     heicResponses.push([503, 'HEIC decoder unavailable'], [415, 'Unsupported HEIC photo']);
-    await file.setInputFiles(payload('IMG_0008.HEIC', 'image/heic'));
+    await file.setInputFiles([payload('IMG_0008.HEIC', 'image/heic'), payload('forgotten.gif', 'image/gif')]);
+    assert.ok(await send.isVisible());
+    await page.locator('#web-upload-recovery').waitFor();
     await send.click();
     await status.filter({hasText: /temporarily unavailable|暂时无法处理/}).filter({hasText: /JPEG/}).waitFor();
     assert.match(await form.locator('#web-upload-name').textContent(), /IMG_0008.HEIC/);
     assert.ok(await file.isDisabled());
     assert.deepEqual(puts, [0, 0, 0]);
     await send.click();
-    const heicError = form.locator('#web-upload-heic-errors li');
+    const heicError = form.locator('#web-upload-rejections li');
     await heicError.filter({hasText: 'IMG_0008.HEIC'}).filter({hasText: /JPEG/}).waitFor();
+    assert.match(await skipped.textContent(), /forgotten.gif/);
     assert.deepEqual(puts, [0, 0, 0], 'decoder retry reconciles the same committed offset');
     assert.equal(uploads.at(-1).request_id, uploads.at(-2).request_id);
     assert.ok(await queue.isHidden());
 
-    await file.setInputFiles(payload('Queue-private.heic', 'image/heic'));
+    // Use the real server decoder here. Failed files have their own receipt
+    // after the queue closes, even if a different file was skipped locally.
+    await file.setInputFiles([
+      {name: 'damaged.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('invalid image')},
+      payload('other.gif', 'image/gif'),
+    ]);
+    await send.click();
+    await form.locator('#web-upload-rejections li').filter({hasText:'damaged.jpg'}).waitFor();
+    assert.match(await status.textContent(),/No files confirmed\. Check the file listed below|本批暂无上传回执。.*1 个文件需要检查/);
+    assert.match(await skipped.textContent(), /other.gif/);
+    assert.ok(await queue.isHidden());
+    assert.ok(await send.isDisabled());
+    await capture(form, 'failed-receipt', exceptions);
+
+    await file.setInputFiles([payload('Queue-private.heic', 'image/heic'), payload('New-private.gif', 'image/gif')]);
+    assert.equal(await heicError.count(), 0);
+    assert.equal(await skipped.count(), 1);
+    assert.match(await skipped.textContent(), /New-private.gif/);
+    assert.ok(await page.evaluate(() => !/forgotten|New-private|Queue-private|IMG_0008/i.test(
+      JSON.stringify([localStorage, sessionStorage]))));
     await page.locator('#logout').click();
     await page.locator('#auth').waitFor({state: 'visible'});
     await login('+12025550100');
     assert.deepEqual(await names(), []);
+    assert.equal(await skipped.count(), 0);
+    assert.ok(await exceptions.isHidden());
     assert.ok(await send.isDisabled());
     assert.ok(await queue.isHidden());
     assert.deepEqual(errors, []);

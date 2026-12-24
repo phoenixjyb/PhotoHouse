@@ -8,7 +8,7 @@ const supportsFamilyMemoryLinks = chapterId => {
   return match !== null && Number(match[1]) <= STORY_CHAPTER_LIMIT;
 };
 /* Library-private editorial workspace; publication uses protected APIs only. */
-window.PhotoHouseStoryWorkspace = ({scope, request, mediaURL, openAsset, onError, openAssistant, openFrameSearch, openRelatedAsset, savedRequest, draftRequest, community, titleRequest, relatedRequest, sourceAccessCheck, capture, voiceCapabilities, transcribe, canCapture=()=>true, reserveCapture=()=>null, claimCapture=()=>false, releaseCapture=()=>{}, stopAudioForCapture=()=>{}}) => {
+window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, openAsset, onError, openAssistant, openFrameSearch, openRelatedAsset, savedRequest, draftRequest, community, titleRequest, relatedRequest, sourceAccessCheck, capture, voiceCapabilities, transcribe, canCapture=()=>true, reserveCapture=()=>null, claimCapture=()=>false, releaseCapture=()=>{}, stopAudioForCapture=()=>{}}) => {
   const $ = id => document.getElementById(id);
   const themes = ['everyday','trip','growing_up','birthday','grandparents','year_in_review'];
   const labels = {
@@ -56,7 +56,7 @@ window.PhotoHouseStoryWorkspace = ({scope, request, mediaURL, openAsset, onError
   labels.zh.savedNewer='已保存到这个相册库。家人随后修改了故事，现已打开最新版本。';
   labels.en.savedNewer='Saved in this library. Your family changed the story afterward; the latest version is now open.';
   Object.assign(labels.zh,{guideStart:'讲一个故事',guideEmptyTitle:'让第一则故事，从几个画面开始',guideEmptyHelp:'选一些相关的照片或视频，写下或口述你记得的事，再检查后保存。照片上的原始回忆会保持独立。',guideProgress:'故事编排进度',guideStepFrames:'挑选画面',guideStepWords:'讲述回忆',guideStepReview:'检查保存',guideFrames:'挑选画面',guideWords:'讲述回忆',guideReview:'检查与保存',guideFramesHelp:'先挑几个属于这段回忆的画面，也可以只选一个。顺序和开头由你决定；下一步不会保存故事。',guideWordsHelp:'先在开篇写一句你记得的事，也可以录音、检查转写后再加入。共同的回忆写在开篇即可，其他章节可以稍后补充。',guideReviewHelp:'核对标题、顺序和正文。预览只是查看；只有点击“保存到相册库”，这个相册库的成员才能看到这则故事。',guideNext:'下一步：讲述回忆',guideToReview:'下一步：检查故事',guideBack:'上一步',guideAdvanced:'使用完整编排界面',guideDraftOnly:'待保存的故事草稿',guideSources:'请核对画面与素材来源；AI 观察不是已确认的事实。新增文字会保存为故事正文，不会改写照片原始回忆，也不会自动复制到每张照片。',guideNoWords:'这一章还没有正文，可以返回补充。',guideCount:(frames,chapters)=>`${frames} 个画面 · ${chapters} 章`});
-  Object.assign(labels.en,{guideStart:'Tell a story',guideEmptyTitle:'Start your first story with a few moments',guideEmptyHelp:'Choose related photos or videos, write or dictate what you remember, then review and save. Original photo memories stay separate.',guideProgress:'Story creation progress',guideStepFrames:'Choose',guideStepWords:'Tell',guideStepReview:'Review',guideFrames:'Choose moments',guideWords:'Tell your memory',guideReview:'Review and save',guideFramesHelp:'Choose a few moments from this memory, or start with one. You choose their order and opening. Next does not save a story.',guideWordsHelp:'Start with one sentence in the opening, or record, review the transcript and add it. Keep a shared memory in the opening; you can add other chapters later.',guideReviewHelp:'Check the title, order and wording. Preview only displays the draft. Members of this library can see the story only after you choose Save to library.',guideNext:'Next: tell your memory',guideToReview:'Next: review the story',guideBack:'Back',guideAdvanced:'Use the full editor',guideDraftOnly:'Unsaved story draft',guideSources:'Check the moments and their sources. AI observations are not verified facts. New wording is saved as story text; it does not rewrite original photo memories or copy itself to every photo.',guideNoWords:'This chapter has no wording yet. Go back to add some.',guideCount:(frames,chapters)=>`${frames} moments · ${chapters} chapters`});
+  Object.assign(labels.en,{guideStart:'Tell a story',guideEmptyTitle:'Start your first story with a few moments',guideEmptyHelp:'Choose related photos or videos, write or dictate what you remember, then review and save. Original photo memories stay separate.',guideProgress:'Story creation progress',guideStepFrames:'Choose',guideStepWords:'Tell',guideStepReview:'Review',guideFrames:'Choose moments',guideWords:'Tell your memory',guideReview:'Review and save',guideFramesHelp:'Choose a few moments from this memory, or start with one. You choose their order and opening. Next does not save a story.',guideWordsHelp:'Start with one sentence in the opening, or record, review the transcript and add it. Keep a shared memory in the opening; you can add other chapters later.',guideReviewHelp:'Check the title, order and wording. Preview only displays the draft. Members of this library can see the story only after you choose Save to library.',guideNext:'Next: tell your memory',guideToReview:'Next: review the story',guideBack:'Back',guideAdvanced:'Use the full editor',guideDraftOnly:'Unsaved story draft',guideSources:'Check the moments and their sources. AI observations are not verified facts. New wording is saved as story text; it does not rewrite original photo memories or copy itself to every photo.',guideNoWords:'This chapter has no wording yet. Go back to add some.',guideCount:(frames,chapters)=>`${frames} ${frames===1?'moment':'moments'} · ${chapters} ${chapters===1?'chapter':'chapters'}`});
   let guide=null,shelfReady=false;
   Object.assign(labels.zh,{guideNarrativePlaceholder:'那天发生了什么？你最记得哪个细节？',guideNeedsWords:'先留下一句你记得的事，可以输入，也可以录音转写后加入。'});
   Object.assign(labels.en,{guideNarrativePlaceholder:'What happened that day? Which detail stays with you?',guideNeedsWords:'Leave one sentence you remember. Type it, or record, review and add the transcript.'});
@@ -252,11 +252,11 @@ window.PhotoHouseStoryWorkspace = ({scope, request, mediaURL, openAsset, onError
   const frozen = () => busy || localBusy || Boolean(pendingSave) || Boolean(draftPreparation.pending) || readOnly();
   const node = (tag, value, cls) => {const el=document.createElement(tag);if(value!==undefined)el.textContent=value;if(cls)el.className=cls;return el;};
   const button = (label, action, cls='quiet') => {const el=node('button',label,cls);el.type='button';el.addEventListener('click',action);return el;};
-  function mountPreviewRetry({visual,retryHost,id,alt,isCurrent,classes,focusTarget}){
+  function mountPreviewRetry({visual,retryHost,id,alt,isCurrent,classes,focusTarget,missingKey='previewMissing'}){
     const status=node('p',undefined,classes.status);status.setAttribute('role','status');status.setAttribute('aria-live','polite');
     const retry=button(text('retryPreview'),()=>start(true),classes.retry);retry.hidden=true;retry.dataset.storyWord='retryPreview';retry.setAttribute('aria-disabled','false');
-    const fallback=node('span',text('previewMissing'),classes.fallback);fallback.setAttribute('aria-hidden','true');fallback.dataset.storyWord='previewMissing';
-    const setStatus=key=>{status.dataset.storyWord=key;status.classList.toggle('preview-status-sr-only',key==='previewMissing');status.textContent=text(key);};
+    const fallback=node('span',text(missingKey),classes.fallback);fallback.setAttribute('aria-hidden','true');fallback.dataset.storyWord=missingKey;
+    const setStatus=key=>{status.dataset.storyWord=key;status.classList.toggle('preview-status-sr-only',key===missingKey);status.textContent=text(key);};
     retryHost.append(status,retry);
     const current=()=>retry.isConnected&&retryHost.contains(retry)&&isCurrent();
     let attempt=0,activeImage=null,busy=false;
@@ -271,7 +271,7 @@ window.PhotoHouseStoryWorkspace = ({scope, request, mediaURL, openAsset, onError
       const valid=()=>busy&&ticket===attempt&&activeImage===image&&image.isConnected&&current();
       const fail=()=>{
         if(!valid())return;
-        busy=false;activeImage=null;image.remove();visual.append(fallback);setStatus('previewMissing');retry.hidden=false;retry.setAttribute('aria-disabled','false');
+        busy=false;activeImage=null;image.remove();visual.append(fallback);setStatus(missingKey);retry.hidden=false;retry.setAttribute('aria-disabled','false');
       };
       image.addEventListener('error',()=>{
         if(!valid())return;
@@ -915,13 +915,16 @@ window.PhotoHouseStoryWorkspace = ({scope, request, mediaURL, openAsset, onError
     for(const [index,section] of draft.chapters.entries()){
       const card=node('article',undefined,'story-guide-review-chapter'),strip=node('div',undefined,'story-chapter-strip');
       card.append(node('h4',`${index+1}. ${section.title}`));
-      for(const id of section.asset_ids){const image=node('img');image.src=mediaURL(id,'thumbnail');image.alt=id;image.loading='lazy';strip.append(image);}
+      for(const id of section.asset_ids){
+        strip.append(frameThumbnail(id,id,null,draft.items.find(item=>item.id===id)?.kind));
+      }
       card.append(strip,node('p',section.narration||text('guideNoWords'),'story-guide-review-words'));root.append(card);
     }
     root.append(node('p',text('guideSources'),'story-guide-source-note'));
   }
   function syncGuide(){
     const entryReady=guideEntryReady();
+    onStoryAccess?.(shelfReady?(entryReady?STORY_FRAME_LIMIT:0):null);
     $('memory-guide').hidden=!entryReady;$('memory-guide').disabled=busy||Boolean(pendingSave)||!galleryItems.length;
     $('memory-create').classList.toggle('primary',!entryReady);$('memory-create').classList.toggle('quiet',entryReady);
     if(!guide)return;
@@ -1023,10 +1026,23 @@ window.PhotoHouseStoryWorkspace = ({scope, request, mediaURL, openAsset, onError
     for(const img of root.querySelectorAll(selector))if(img.complete&&img.naturalWidth)thumbnails.set(img.getAttribute('src'),img);
     return thumbnails;
   }
-  function frameThumbnail(id,alt,loaded){
+  function frameThumbnail(id,alt,loaded,kind){
     const url=mediaURL(id,'thumbnail'),existing=loaded?.get(url);
     if(existing)return existing;
-    const img=node('img');img.loading='lazy';img.alt=alt;img.src=url;
+    const img=node('img');img.loading='lazy';img.alt=alt;
+    img.addEventListener('error',()=>{
+      // Approval may precede poster generation. Preserve the frame and its
+      // position, without fetching a video or original as a fallback.
+      img.hidden=true;
+      const icon=node('span',undefined,'story-poster-missing');
+      const video=kind==='video';
+      const label=text(video?'choiceVideo':kind==='image'?'photo':'choiceFrame')+' '+id+' · '+text('previewMissing');
+      icon.dataset.kind=kind||'unknown';icon.setAttribute('role','img');icon.setAttribute('aria-label',label);
+      icon.title=label;
+      icon.append($(video?'media-video-icon':'media-photo-icon').content.cloneNode(true));
+      img.after(icon);
+    },{once:true});
+    img.src=url;
     return img;
   }
   function renderFrameEdits(){
@@ -1238,7 +1254,7 @@ window.PhotoHouseStoryWorkspace = ({scope, request, mediaURL, openAsset, onError
       const choiceCurrent=()=>items===pool&&card.parentNode===root&&scope().account===owner.account&&scope().library===owner.library&&!scope().locked;
       const check=node('input');check.type='checkbox';check.value=item.id;check.checked=selected.has(item.id);
       check.setAttribute('aria-label',`${text(item.kindKnown===false?'choiceFrame':item.kind==='video'?'choiceVideo':'photo')} ${item.id}`);
-      const img=frameThumbnail(item.id,'',loaded);
+      const img=frameThumbnail(item.id,'',loaded,item.kindKnown===false?null:item.kind);
       check.addEventListener('change',()=>{if(!choiceCurrent())return;if(frozen()||sourceRefreshPending||!canDiscard()){check.checked=selected.has(item.id);return;}if(check.checked&&!selected.has(item.id)&&selected.size>=STORY_FRAME_LIMIT){check.checked=false;message('selectionLimit');setSelectionCount();return;}void cancelStoryPreparation();clearDraftProposal(null,true,false);clearRelated();if(check.checked)selected.add(item.id);else selected.delete(item.id);invalidateTitles();titleView=null;draft=null;contributionRefs=null;refsLoadEpoch++;dirty=false;downloaded=false;$('story-chapter-editor').replaceChildren();$('story-draft-actions').hidden=true;message('');setSelectionCount();});
       label.append(check,img,node('span',`${item.kind==='video'?'▶ ':''}${item.id}`));
       const order=node('div',undefined,'story-frame-order');
@@ -1585,7 +1601,7 @@ window.PhotoHouseStoryWorkspace = ({scope, request, mediaURL, openAsset, onError
       title.addEventListener('input',()=>{c.title=title.value;dirty=true;downloaded=false;invalidateDraftReview();invalidateTitles();syncChapterStructureAvailability();syncLocalControls();});titleLabel.append(title);section.append(titleLabel);
       const strip=node('div',undefined,'story-chapter-strip'),showRemove=!readOnly()&&c.asset_ids.length>1;
       for(const id of c.asset_ids){
-        const img=frameThumbnail(id,id,loaded);
+        const img=frameThumbnail(id,id,loaded,renderedStory.items.find(item=>item.id===id)?.kind);
         if(!showRemove){strip.append(img);continue;}
         const choice=node('div',undefined,'story-chapter-frame');
         const remove=button(text('removeChapterFrame'),event=>void removeChapterFrame(renderedStory,c,id,event.currentTarget),'quiet story-chapter-remove-frame');
@@ -1895,6 +1911,10 @@ window.PhotoHouseStoryWorkspace = ({scope, request, mediaURL, openAsset, onError
     if(controlRect.left<hostRect.left)host.scrollLeft-=hostRect.left-controlRect.left;
     else if(controlRect.right>hostRect.right)host.scrollLeft+=controlRect.right-hostRect.right;
   }
+  labels.en.videoPosterMissing='No video cover available';
+  labels.zh.videoPosterMissing='暂无视频封面';
+  labels.en.openVideo='Open video';
+  labels.zh.openVideo='打开视频';
   function renderReader(revealSelected=false) {
     if(!draft)return;
     const c=draft.chapters[chapter],item=draft.items.find(i=>i.id===c.asset_ids[frame]);
@@ -1903,9 +1923,17 @@ window.PhotoHouseStoryWorkspace = ({scope, request, mediaURL, openAsset, onError
     if(readerFromShelf&&!dirty&&!pendingSave)rememberStoryPosition(draft,c,item);
     const frameHost=$('story-reader-frames'),priorScrollLeft=frameHost.scrollLeft;
     const stage=$('story-reader-stage');stage.replaceChildren();
-    mountPreviewRetry({visual:stage,retryHost:stage,id:item.id,alt:`${text(item.kind==='video'?'video':'photo')} ${item.id}`,isCurrent:()=>readerStillCurrent()&&draft.items.includes(item)&&c.asset_ids[frame]===item.id,classes:{status:'story-reader-preview-status',retry:'quiet story-reader-preview-retry',fallback:'story-reader-preview-fallback'}});
+    mountPreviewRetry({visual:stage,retryHost:stage,id:item.id,missingKey:item.kind==='video'?'videoPosterMissing':'previewMissing',alt:`${text(item.kind==='video'?'video':'photo')} ${item.id}`,isCurrent:()=>readerStillCurrent()&&draft.items.includes(item)&&c.asset_ids[frame]===item.id,classes:{status:'story-reader-preview-status',retry:'quiet story-reader-preview-retry',fallback:'story-reader-preview-fallback'}});
     if(item.kind==='video'){
-      const videoOpen=button(text('video'),()=>{if(!readerStillCurrent()||!videoOpen.isConnected||scope().locked||!confirmReaderLeave($('story-reader-community'),draft&&{...draft,type:'story'}))return;stopPlaying();stopNarration();$('story-reader').close();$('story-workspace').close();openAsset(item);},'story-video-open');
+      const isCurrent=()=>readerStillCurrent()&&videoOpen.isConnected&&c.asset_ids[frame]===item.id&&!scope().locked;
+      const videoOpen=button(text('openVideo'),()=>{
+        if(!isCurrent()||!confirmReaderLeave($('story-reader-community'),{...draft,type:'story'})||!isCurrent())return;
+        stopPlaying();stopNarration();
+        // Use the nested preview so closing or retrying the clip keeps the
+        // original reader, chapter and frame. Expose only this video.
+        if(openRelatedAsset)openRelatedAsset(item,{trigger:videoOpen,isCurrent,items:[item],fromReader:true});
+        else{$('story-reader').close();$('story-workspace').close();openAsset(item);}
+      },'story-video-open');
       stage.append(videoOpen);
     }
     $('story-reader-memory-title').textContent=draft.title;
@@ -1971,7 +1999,7 @@ window.PhotoHouseStoryWorkspace = ({scope, request, mediaURL, openAsset, onError
     invalidateTitles();titleView=null;titleComposing=false;
     items=nextItems||galleryItems.slice();
     selectionPage=0;
-    draft=null;proposalReferenceWarnings=new Map();contributionRefs=null;refsLoadEpoch++;sourceCapabilities=null;sourceCapabilityEpoch++;sourceReviewOptedIn=false;sourceProfileLoaded=false;resetSourceRefresh();dirty=false;downloaded=false;selected=new Set(guided?[]:items.slice(0,STORY_FRAME_LIMIT).map(i=>i.id));
+    draft=null;proposalReferenceWarnings=new Map();contributionRefs=null;refsLoadEpoch++;sourceCapabilities=null;sourceCapabilityEpoch++;sourceReviewOptedIn=false;sourceProfileLoaded=false;resetSourceRefresh();dirty=false;downloaded=false;selected=new Set(guided&&!nextItems?[]:items.slice(0,STORY_FRAME_LIMIT).map(i=>i.id));
     $('story-workspace-theme').value=themes.includes(theme)?theme:'everyday';$('story-workspace-title').value='';
     $('story-chapter-editor').replaceChildren();$('story-draft-actions').hidden=true;message(ids&&ids.length>STORY_FRAME_LIMIT?'onlyFirst':'');renderSelection();
     document.querySelector('[data-story-word=draftHelp]').textContent=text('draftHelp');$('story-workspace').showModal();
@@ -3005,6 +3033,11 @@ window.PhotoHouseStoryWorkspace = ({scope, request, mediaURL, openAsset, onError
   translate();
   return {clear,open,translate,reopen,openBook,openBookStory,acceptProposal,validateAssistantSavedMemory,acceptAssistantSavedMemory,canLeave(){if(!canDiscardDraft())return false;cancelDictation();return true;},mountReplySpeech,
     setItems(value){if(dictation){dictation.status.textContent=text('dictationNeedResolve');return;}if(shelfBinding!==JSON.stringify([scope().account,scope().library]))void loadShelf();galleryItems=value.filter(i=>idOK(i.id)&&['image','video'].includes(i.kind)).slice(0,STORY_FRAME_LIMIT);const first=galleryItems[0];$('memory-home').hidden=!first;for(const b of $('memory-themes').querySelectorAll('button'))b.disabled=!first;if(first){const image=$('memory-home-image');image.onerror=()=>{image.onerror=null;image.src=mediaURL(first.id,'thumbnail');};image.src=mediaURL(first.id,first.kind==='video'?'thumbnail': 'preview');image.alt='';}},
+    fromUploads(frames){
+      if(!guideEntryReady()||busy||pendingSave||localBusy||localRecord?.payload.pending||
+         !Array.isArray(frames)||!frames.length||frames.length>STORY_FRAME_LIMIT)return false;
+      return open(frames,'everyday',true);
+    },
     fromResults(value,directionCandidate){return open(value,'everyday',false,directionCandidate);},
     fromMemoryGroup(assets,theme){return open(assets,theme);}};
 };

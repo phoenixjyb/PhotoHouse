@@ -22,9 +22,13 @@
    then tap **Add photos or videos** again to add more. Check the filenames,
    count and total size. Tap **Remove** beside a file or **Clear selection**
    to start over. These controls only change your selection.
-4. Tap **Send for review** and keep the page visible. The first progress bar
-   counts finished files. The second shows the current file being checked and
-   sent. Your family can see the photos after the owner approves them.
+4. Check the library shown above the file picker. Tap **Send for review**
+   and keep the page visible. The first progress bar
+   counts finished files. The second shows the current file. **Checked on
+   this device** can take several minutes for a long video. **Received by
+   PhotoHouse** starts at the amount the server has confirmed, even after a
+   pause. Wait for the review receipt. Your family can see the photos after
+   the owner approves them.
 5. If you paused in the open tab, tap **Resume upload**. If you locked the phone,
    changed apps or closed Safari, reopen the same library with the same account
    in the same browser. Choose the **same file with the same name** and submit
@@ -37,9 +41,80 @@ bytes it receives. If you want to send the original HEIC, select the unchanged
 file in **Files**. If a file is unsupported, send a JPEG copy. For a Live Photo,
 send the MOV separately if you want to include motion.
 
+If some files are missing from the queue, open **Skipped files**. It lists
+the first 100 skipped names in this batch with a reason for each. If the
+batch filled up, choose the extras again in a new batch. **Dismiss list**
+leaves your selected files in place. Files that reached PhotoHouse but
+couldn't be read appear separately when the batch finishes.
+
 Each MP4 or MOV can be up to **16 GiB**.
 For long videos, use reliable Wi-Fi and keep the same copy in Files. Exporting
 a video again can change its bytes and start another transfer.
+
+While a file is uploading, some browsers offer **Keep screen on for this upload**.
+It starts off. Choose it to keep the display awake for up to 30 minutes.
+This uses extra battery and people nearby may see your library. Uncheck it
+anytime. Pausing, leaving the page, closing **My uploads** or finishing the
+batch ends the request. If the device declines or stops it, you can still
+upload. Keep the page in view or reselect the same file to resume later.
+
+You can switch between English and 中文 during an upload. Stay in the same
+tab and library to keep your queue and story picks.
+
+### Leave a Family note
+
+Just sent several similar photos? Turn on **Show filenames from this batch**
+in **My uploads**. Each matching receipt shows the name and position in your
+selection, even when two files have the same name. If you picked the same
+file twice, look for its first position. The labels disappear when you close
+**My uploads**, reload, switch accounts or libraries, or choose more files.
+
+Open **My uploads** in the library you sent the files to. Tap **Family notes**
+on a receipt, including one awaiting review. When the library accepts notes,
+you can write a memory or add a recording. Choose whether it belongs to that
+one photo or video, or to all items in that upload. A group note can be read
+alongside any approved item from that upload. The reviewer can see notes
+before approval. Local transcription and suggestions require separate consent.
+
+Uploads without a selected library do not have a notes button. If you resume
+one of those older transfers, the app asks you to confirm its original review
+rules before it sends more data. Stopping the batch leaves received items intact.
+
+### Review several uploads as an owner
+
+Open **Upload review**. If you see two or more items, choose **Review this page
+one at a time**. Check the library and who will see each item. Open **Family
+notes** to read what the sender added. Choose **Approve upload** for that
+item or **Skip** to leave it pending. Closing the review keeps the decisions
+you already made.
+
+If a connection drops during approval, **Retry approval** checks the same
+item again. At the end, **View in gallery** opens the gallery. You can also
+stay in the inbox and review the next page.
+
+### Make a story from your uploads
+
+Owners and contributors can open **My uploads** and tap **Add to story** on
+their approved photos and videos in the current library. You can choose up to
+48 items across pages. They stay in the order you tap them. **Add to story in
+page order** adds the other eligible items from top to bottom when they all
+fit. **Undo last page selection** keeps your earlier picks. Use the selection
+tray to remove individual items or clear the selection. Viewers cannot create
+stories this way. Items awaiting approval, unavailable items and items in
+another library are not eligible.
+
+Tap **Tell a story** to check access again and open the story editor at
+**Choose moments** with your choices. Arrange the moments, add your words and
+review the story. Choose **Save to library** when it is ready for members of
+that library to see. A preview does not save or publish the story. Closing
+**My uploads**, refreshing the browser, or switching accounts or libraries
+clears the temporary selection.
+
+### Watch a video without losing your place
+
+Pick a video frame in a story and tap **Open video**. Press Play when you’re
+ready. **Back to story** returns to the same chapter and frame. If the video
+is still being prepared, you can return to the story and try again later.
 
 ## 在 iPhone 上使用
 
@@ -56,8 +131,10 @@ a video again can change its bytes and start another transfer.
    可以一次多选，也可以分几次添加。
    提交前核对文件名、数量和总大小。轻点文件旁的**移除**可取消单个选择，
    也可以**清空所选文件**重新选择。手机里的原文件会保留。
-4. 轻点**提交审核**，让页面保持在前台。第一条进度条显示已处理的文件数，
-   第二条显示当前文件的检查和上传进度。主人审核后，家人才能在共享相册里看到。
+4. 核对选取按钮上方的相册库名称，轻点**提交审核**，让页面保持在前台。第一条进度条显示已处理的文件数，
+   第二条显示当前文件的进度。长视频的**本机检查**可能需要几分钟。开始上传时，
+   **相册已收到**会从服务器已确认的位置开始显示，续传时也一样。等页面显示
+   待审核回执后再离开。主人审核后，家人才能在共享相册里看到。
 5. 暂停后可在原页面点**继续上传**。如果锁屏、切换应用或关闭了页面，
    用原浏览器和原账号打开同一个相册库，重新选择**文件名和内容都相同**的文件，
    再次提交。系统核对后从服务器已收到的位置继续。**停止本批上传**会取消
@@ -68,8 +145,67 @@ a video again can change its bytes and start another transfer.
 选择未经转换的原文件。遇到不支持的格式时，可上传 JPEG 副本。实况照片的动态
 部分需作为 MOV 视频单独上传。
 
+如果发现少选了文件，展开**选择时跳过了…个文件**，可以查看本批前 100 个
+跳过的文件名和原因。若本批已满，请下一批重新选择余下文件。轻点**收起并清空此列表**
+不会影响已选文件。已发送但相册无法读取的文件会在本批结束时单独列出。
+
 MP4、MOV 视频每个最多 **16 GiB**。长视频建议使用稳定的 Wi-Fi，保留同一份
 视频以便续传。重新导出可能改变文件内容，需要从头上传。
+
+部分浏览器会在上传时显示**上传期间保持亮屏**。默认关闭，勾选后最长亮屏
+30 分钟。亮屏更耗电，旁人也可能看到相册。随时可以取消勾选。暂停上传、
+切换到其他页面、收起**我的上传**或传完本批文件后，亮屏请求会结束。
+如果设备不允许或提前结束亮屏，仍可继续上传。请保持页面打开，若中断，
+稍后可以重新选择原文件续传。
+
+上传时可以切换中文和英文。在同一标签页和相册库里切换语言，会保留上传队列
+和已经选好的故事画面。
+
+### 给家人留言
+
+刚上传了好几张照片，不确定该给哪张留言？在**我的上传**里勾选**在回执上显示本批文件名**，
+就能看到每个文件的名字和选取顺序。同名文件可以按顺序区分。重复选了同一份文件时，
+回执会标出第一次选取的位置。关闭**我的上传**、刷新网页、切换账号或相册库、重新选择
+文件后，这些标记会清除。
+
+进入提交时选择的相册库，打开**我的上传**，在记录上轻点**家庭留言**。
+即使还在等待审核，只要相册库已开启留言功能，就可以写下回忆或添加录音。
+你可以只给一张照片或一个视频留言，也可以给整批内容留言。
+其中任何一项通过审核后，能查看该项的家人也能看到整批留言。
+审核人可在审核前看到留言。本地转写和建议需要你另行同意。
+
+没有指定相册库的旧上传不显示留言按钮。续传这些文件时，页面会先请你确认
+是否沿用原来的审核方式。停止本批上传后，已收到的文件仍会保留。
+
+### 相册主人如何逐条审核
+
+打开**上传审核**。如果本页有两项或更多内容，可以轻点**逐条审核本页**。
+先核对相册库名称和可见范围，再按需展开**家庭留言**。轻点**批准上传**只会
+批准当前这一项。暂时拿不准的可以**跳过**，留待以后审核。中途关闭也会保留
+已经做出的决定。
+
+如果批准时网络中断，轻点**重试批准**会再次核对同一项。审核结束后，可以
+轻点**在相册中查看**，也可以留在审核列表，继续处理下一页。
+
+### 用自己上传的照片和视频讲故事
+
+相册主人和协作者可以打开**我的上传**，在当前相册库中为自己已通过审核的照片
+和视频轻点**选入故事**。可以翻页选择，最多选 48 项，顺序按轻点的先后保留。
+如果剩余名额足够，轻点**按本页顺序再选**，就能从上到下加入本页其余可选的照片和视频。
+轻点**撤销刚选的…项**，之前单独选的照片和视频会保留。
+在所选列表中可以取消单项或清空选择。浏览者不能通过这个入口创建故事，待审核、
+暂不可用或属于其他相册库的内容也不能选择。
+
+轻点**讲一个故事**后，系统会再次检查访问权限，再带着所选内容打开故事编辑器的
+**挑选画面**步骤。你可以调整顺序、添加文字并检查故事。准备好后轻点**保存到相册库**，
+相册库成员才能看到。预览不会保存或自动发布故事。关闭**我的上传**、刷新浏览器，
+或切换账号、相册库时，临时选择会清空。
+
+### 看完视频，接着读故事
+
+在故事里选中带播放标记的画面，轻点**打开视频**，再按播放键。
+轻点**返回故事**，就能回到刚才的章节和画面。如果视频还在处理中，
+可以先回去接着读，稍后再试。
 
 ## Operational details
 

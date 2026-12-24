@@ -11,7 +11,7 @@ let next=0,readyResolve;const ready=new Promise(r=>readyResolve=r),pending=new M
 bridge.stderr.on('data',v=>process.stderr.write(v));
 createInterface({input:bridge.stdout}).on('line',line=>{const m=JSON.parse(line);if(m.ready)readyResolve(m);else{pending.get(m.id)?.(m);pending.delete(m.id);}});
 function rpc(m){return new Promise(resolve=>{const id=++next;pending.set(id,resolve);bridge.stdin.write(JSON.stringify({...m,id})+'\n');});}
-let loseApproval=false,posts=0;const errors=[],outside=[],requests=[];
+let loseApproval=false,posts=0;const approvals=[];const errors=[],outside=[],requests=[];
 let browser;
 (async()=>{
   const seed=await ready;
@@ -24,7 +24,7 @@ let browser;
     if(!headers['sec-fetch-site'])headers['sec-fetch-site']='same-origin';
     const result=await rpc({method:request.method(),path:url.pathname+url.search,headers,body:(request.postDataBuffer()||Buffer.alloc(0)).toString('base64')});
     requests.push([request.method(),url.pathname,result.status]);
-    if(url.pathname.endsWith('/approve')){posts++;if(loseApproval){loseApproval=false;return route.abort();}}
+    if(url.pathname.endsWith('/approve')){approvals.push({url:url.pathname,body:request.postDataJSON()});posts++;if(loseApproval){loseApproval=false;return route.abort();}}
     const outputHeaders={...result.headers};delete outputHeaders['content-length'];delete outputHeaders['content-encoding'];
     await route.fulfill({status:result.status,headers:outputHeaders,body:Buffer.from(result.body,'base64')});
   });
@@ -89,7 +89,61 @@ let browser;
   await page.locator('#viewer').waitFor({state:'hidden'});
   await page.locator('#language').click();
   await page.waitForFunction(()=>document.querySelector('#uploads-open').textContent==='上传审核'&&document.querySelectorAll('.upload-card').length===2);
-  // Revocation while a second confirmation is open must clear all private UI.
+  // Review one fixed page without navigating away or approving other items.
+  const pageReview=page.locator('#uploads-review-page');
+  const heading=page.locator('#upload-review-title');
+  const skip=page.locator('#upload-review-cancel');
+  const approve=page.locator('#upload-review-approve');
+  const itemIds=await page.locator('.upload-card').evaluateAll(list=>list.map(item=>item.dataset.uploadId));
+  const galleryReads=()=>requests.filter(([method,url])=>method==='GET'&&
+    ['/assets','/photo-stacks/gallery'].includes(url)).map(([,url,status])=>[url,status]);
+  const beforeGallery=galleryReads(),beforePosts=posts;
+  await pageReview.click();
+  await page.locator('#upload-review-progress').filter({hasText:'第 1 项'}).waitFor();
+  assert.ok((await heading.textContent()).includes(itemIds[0]));
+  assert.ok(await heading.evaluate(el=>document.activeElement===el),'focus must not trigger the next approval');
+  assert.ok(await page.locator('#upload-review-notes').isHidden(),'legacy receipts have no cross-library notes');
+  assert.equal(await skip.textContent(),'跳过');
+  await page.waitForFunction(()=>document.querySelector('#upload-review-preview img')?.naturalWidth>0);
+  await page.screenshot({path:path.join(artifacts,'owner-review-sequence-zh.png')});
+  loseApproval=true;
+  await approve.click();
+  await approve.filter({hasText:'重试批准'}).waitFor();
+  assert.ok(await skip.isDisabled(),'uncertain outcome must not advance to a different item');
+  assert.ok((await heading.textContent()).includes(itemIds[0]));
+  await approve.click();
+  await page.locator('#upload-review-progress').filter({hasText:'第 2 项'}).waitFor();
+  assert.ok((await heading.textContent()).includes(itemIds[1]));
+  assert.ok(await heading.evaluate(el=>document.activeElement===el));
+  await page.keyboard.press('Enter');
+  assert.equal(posts,beforePosts+2);
+  await skip.click();
+  await page.locator('#uploads-status').filter({hasText:'已批准 1 项，跳过 1 项'}).waitFor();
+  assert.equal(posts,beforePosts+2);
+  assert.deepEqual(approvals.at(-1),approvals.at(-2),'a lost receipt retries the same single-item plan');
+  assert.equal(approvals.at(-1).url,'/admin/uploads/'+itemIds[0]+'/approve');
+  assert.equal(await page.locator('.upload-card').count(),1);
+  assert.equal(await page.locator('.upload-card').getAttribute('data-upload-id'),itemIds[1]);
+  assert.deepEqual(galleryReads(),beforeGallery,'reviewing a page does not reload the gallery');
+  assert.ok(await pageReview.isHidden());
+  assert.ok(await page.locator('#uploads-status').evaluate(el=>el===document.activeElement));
+  await page.screenshot({path:path.join(artifacts,'owner-review-summary-zh.png')});
+  // Returning to the gallery would clear an in-progress family upload.
+  await page.locator('#my-uploads-open').click();
+  await page.locator('#web-upload-file').setInputFiles({name:'selected.png',mimeType:'image/png',buffer:Buffer.from([1])});
+  await page.locator('#uploads-view-approved').click();
+  await page.locator('#uploads-status').filter({hasText:'请先完成当前上传'}).waitFor();
+  assert.deepEqual(galleryReads(),beforeGallery);
+  assert.equal(await page.locator('.upload-queue-name').textContent(),'selected.png');
+  await page.locator('#web-upload-clear').click();
+  await page.locator('#uploads-view-approved').click();
+  await page.waitForFunction(id=>document.activeElement?.closest('.asset')?.dataset.assetId===id,itemIds[0]);
+  await page.waitForFunction(()=>document.querySelectorAll('.upload-card').length===1);
+  // This generated installation has no grouping endpoint. The existing
+  // gallery first asks for groups and only falls back to assets on a 404.
+  assert.deepEqual(galleryReads().slice(beforeGallery.length),[['/photo-stacks/gallery',404],['/assets',200]]);
+  console.log('PASS explicit page review, keyboard focus, skip, exact retry, one on-demand gallery read');
+  // Revocation while the final confirmation is open must clear all private UI.
   await page.locator('.upload-card button.primary').first().click();
   await page.locator('#upload-review-dialog').waitFor({state:'visible'});
   await page.waitForFunction(()=>document.querySelector('#upload-review-preview img')?.naturalWidth>0);

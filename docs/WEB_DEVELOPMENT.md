@@ -17,6 +17,50 @@ invited library opens with the role and shortcuts to browse or add photos or
 videos. Member uploads still require owner approval. Links expire with the
 invitation after 24 hours and can be cancelled by the owner.
 
+The Web uploader sends the selected `review_library_id` on session creation and
+again on completion. The server persists the destination, checks it before
+writing and completing the file, and skips automatic approval for this explicit
+review request. Native callers that use `destination_library_id` and complete
+with an empty object retain the existing owner policy. Older servers refuse
+the new create request before receiving any file bytes. A matching old recovery
+pointer can still resolve the original unbound transfer without redirecting it.
+
+An upload reads one slice at a time with an abortable FileReader. Pause
+cancels even a stalled local read. The file check uses 1 MiB reads for large
+files and the transfer uses up to 4 MiB per chunk. Each new attempt checks the
+server offset before sending more bytes. Only a confirmed completion receipt
+counts as received for review. The browser test holds one local read, drops
+responses after writes, reopens the page and checks the offset on screen.
+
+The review inbox filters the requested destination before counting and paging.
+Legacy unbound submissions retain their original review path. `GET /uploads`
+accepts an optional `notes_for` library to return a `notes_available` flag on
+each personal receipt. The original response stays unchanged if omitted. Notes
+are fetched only when opened, with a fresh rights check.
+
+**Show filenames from this batch** is off by default. The open panel can
+match the first confirmed picker position and local basename to a current
+receipt for that account, library, media type and byte count. Pending items
+also need the matching destination flag. Older unbound transfers are excluded.
+The labels use no persistent storage. Discard them on panel close, a new
+selection, account or library change, or access loss. A completed batch hides
+the keep-open reminder. A recovery hint for a different upload stays visible.
+
+Owners can step through a snapshot of up to ten inbox items. Each item needs
+its own review plan and explicit approval. Skipping makes no write. If an
+approval receipt is lost, an explicit retry uses the same plan. The page
+summary reloads the inbox once and lets the owner open the gallery separately.
+The optional `version=2` review response advertises whether the item has a
+matching destination for notes. The notes endpoint checks access again when
+the owner expands the section. The original review response stays unchanged.
+
+My uploads can pass up to 48 approved owner or contributor uploads from the
+current library to the guided story editor in selection order. The temporary
+selection spans history pages and is cleared when the panel closes, the browser
+refreshes, or the account or library changes. `POST /uploads/story-selection`
+rechecks access before opening the existing editor at frame selection. The
+editor saves to the library only when the user explicitly chooses to save.
+
 The web client requests `X-PhotoHouse-Invitation-View: joined-library` when
 posting to `/auth/invitations/accept`. It selects the returned `library_id`
 only after rechecking the same account's active memberships. Existing clients
@@ -106,6 +150,14 @@ Node, Playwright, or Chromium.
 
 ## Existing local tools
 
+The upload history test tabs through a narrow page of receipts in both directions
+with the story tray open. The resumable upload test uses a simulated
+[Screen Wake Lock](https://developer.mozilla.org/en-US/docs/Web/API/Screen_Wake_Lock_API)
+to cover denial, release, expiry and permission arriving after a pause. It never
+asks the test computer to stay awake. Run that test with `--large --webkit`
+to check the larger generated video in a locally installed Playwright WebKit.
+Check real screen sleep and the Files picker separately on an iPhone.
+
 The photo-stack journey uses generated media and an authorized temporary
 library. It checks collapsed/expanded cards, current-view cover/separation,
 complete viewer navigation, unsupported/malformed extension fallback, scope
@@ -114,7 +166,12 @@ changes and logout. It also renders the controls at phone/desktop widths and
 checks do not establish family-photo grouping quality or release delivery.
 
 Provide an existing Node.js executable, an already provisioned Playwright
-module, and a compatible Chromium executable. The check wrapper does not run a
+module and a Chromium executable with H.264 support. Set `PH_BROWSER_EXECUTABLE`
+if the bundled headless browser cannot decode H.264. The shared-story test uses
+an isolated prepared copy of the generated half-second MP4. It checks an
+unavailable clip, playback after the index is ready and returning to the same
+reader frame. This exercises playback independently of the Windows video worker.
+The check wrapper does not run a
 package manager, install dependencies, download a browser, invoke a provider,
 or contact a production origin. It starts each CJS suite in its own Node
 process. The suites use a pipe bridge to the API test process and intercept

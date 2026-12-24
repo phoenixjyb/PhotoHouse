@@ -1,4 +1,4 @@
-/* Mobile HEIC and video review -> real protected ASGI -> synthetic migrated DB, with no listener. */
+/* Mobile HEIC and video review and guided story, through real ASGI and synthetic SQLite. */
 'use strict';
 const assert=require('node:assert/strict'),{spawn}=require('node:child_process'),{createInterface}=require('node:readline');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
@@ -29,10 +29,42 @@ function rpc(message){
   });
 }
 const receipts=[];
-let browser,sessionCookie;
+const storyRequests=[];
+function storyCalls(method,path){
+  return storyRequests.filter(call=>call.method===method&&call.path===path);
+}
+async function assertFits(page,container,label){
+  const documentWidth=await page.evaluate(()=>[document.documentElement.scrollWidth,innerWidth]);
+  const contentWidth=await container.evaluate(node=>[node.scrollWidth,node.clientWidth]);
+  for(const [scrollWidth,width] of [documentWidth,contentWidth]){
+    assert.ok(scrollWidth<=width+1,`${label}: ${scrollWidth}px of content fits within ${width}px`);
+  }
+}
+async function screenshotLargeText(page,container,filename,label){
+  const sizes=await container.evaluate(root=>[root,...root.querySelectorAll('*')]
+    .map(node=>[node.style.fontSize,parseFloat(getComputedStyle(node).fontSize)]));
+  await container.evaluate((root,sizes)=>{
+    [root,...root.querySelectorAll('*')].forEach((node,index)=>{
+      if(Number.isFinite(sizes[index][1]))node.style.fontSize=`${1.5*sizes[index][1]}px`;
+    });
+  },sizes);
+  try{
+    await assertFits(page,container,label);
+    await page.screenshot({path:path.join(artifacts,filename)});
+  }finally{
+    await container.evaluate((root,sizes)=>{
+      [root,...root.querySelectorAll('*')].forEach((node,index)=>{
+        if(sizes[index])node.style.fontSize=sizes[index][0];
+      });
+    },sizes);
+  }
+}
+let browser,page,sessionCookie;
 (async()=>{
   await ready;
-  browser=await engine.launch({headless:true,args:webkit?[]:['--disable-background-networking','--disable-component-update','--no-first-run','--host-resolver-rules=MAP * ~NOTFOUND']});
+  browser=await engine.launch({headless:true,
+    ...(!webkit&&process.env.PH_BROWSER_EXECUTABLE?{executablePath:process.env.PH_BROWSER_EXECUTABLE}:{}),
+    args:webkit?[]:['--disable-background-networking','--disable-component-update','--no-first-run','--host-resolver-rules=MAP * ~NOTFOUND']});
   const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,serviceWorkers:'block'});
   await context.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url());
@@ -42,7 +74,16 @@ let browser,sessionCookie;
     // Keep the synthetic session in this bridge when WebKit omits managed
     // cookies on intercepted requests. No real browser profile is opened.
     if(webkit&&!headers.cookie&&sessionCookie)headers.cookie=sessionCookie;
-    const result=await rpc({method:request.method(),path:url.pathname+url.search,headers,body:(request.postDataBuffer()||Buffer.alloc(0)).toString('base64')});
+    const body=request.postDataBuffer();
+    const storyCall=/^\/(?:uploads\/story-selection|story-workspace\/preview|memory-stories(?:\/[0-9a-f-]{36})?)$/.test(url.pathname)
+      ?{method:request.method(),path:url.pathname,library:url.searchParams.get('library'),body:body?JSON.parse(body.toString()):null}
+      :null;
+    if(storyCall)storyRequests.push(storyCall);
+    const result=await rpc({method:request.method(),path:url.pathname+url.search,headers,body:(body||Buffer.alloc(0)).toString('base64')});
+    if(storyCall){
+      storyCall.status=result.status;
+      if(result.status>=200&&result.status<300)storyCall.response=JSON.parse(Buffer.from(result.body,'base64').toString());
+    }
     requests.push([request.method(),url.pathname,result.status]);
     if(webkit&&result.headers['set-cookie']){
       if((url.pathname==='/auth/login'&&result.status===200)||(url.pathname==='/auth/register'&&result.status===201))sessionCookie=result.headers['set-cookie'].split(';')[0];
@@ -52,25 +93,28 @@ let browser,sessionCookie;
       receipts.push(JSON.parse(Buffer.from(result.body,'base64').toString()));
     }
     if(url.pathname.endsWith('/approve'))posts++;
-    const outputHeaders={...result.headers};delete outputHeaders['content-length'];delete outputHeaders['content-encoding'];
+    const outputHeaders={...result.headers};
+    if(request.method()!=='HEAD')delete outputHeaders['content-length'];
+    delete outputHeaders['content-encoding'];
     await route.fulfill({status:result.status,headers:outputHeaders,body:Buffer.from(result.body,'base64')});
   });
-  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
+  page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
   await page.goto('https://photohouse.test/ui');
   await page.locator('#phone').waitFor();
   if(await page.locator('html').getAttribute('lang')!=='en')await page.locator('#language').click();
   await page.waitForFunction(()=>document.documentElement.lang==='en');
   const fixture=await rpc({command:'phone-fixtures'});
-  async function signInOwner(){
+  async function signIn(phone,readySelector){
     await page.locator('#login-tab').click();
-    await page.locator('#phone').fill('+12025550100');
+    await page.locator('#phone').fill(phone);
     await page.locator('#password').fill('Synthetic family passphrase!');
     await page.locator('#auth-submit').click();
-    await page.locator('#uploads-open').waitFor();
+    await page.locator(readySelector).waitFor();
   }
-  await signInOwner();
+  const ownerPhone='+12025550100',contributorPhone='+12025550107';
+  await signIn(ownerPhone,'#uploads-open');
   await page.locator('#owner-panel summary').click();
-  await page.locator('#invite-phone').fill('+12025550107');
+  await page.locator('#invite-phone').fill(contributorPhone);
   await page.locator('#invite-contributor').check();
   await page.locator('#invite-form button[type=submit]').click();
   await page.locator('#created-code').waitFor();
@@ -84,7 +128,7 @@ let browser,sessionCookie;
   assert.equal(await page.evaluate(()=>location.hash),'');
   assert.equal(await page.locator('#code').isHidden(),true);
   assert.equal(requests.some(([,url])=>url==='/auth/register'),false);
-  await page.locator('#phone').fill('+12025550107');
+  await page.locator('#phone').fill(contributorPhone);
   await page.locator('#password').fill('Synthetic family passphrase!');
   await page.locator('#name').fill('Invited relative');
   await page.locator('#auth-submit').click();
@@ -96,6 +140,7 @@ let browser,sessionCookie;
   await page.locator('#invitation-welcome').screenshot({path:path.join(artifacts,'phone-welcome.png')});
   await page.locator('#welcome-upload').click();
   await page.locator('#my-uploads-panel[open] #web-upload-upload').waitFor();
+  await page.locator('#web-upload-destination').filter({hasText:/For review in .*Family/}).waitFor();
   const picker=page.locator('#web-upload-file');
   await picker.setInputFiles({
     name:'IMG_1188.HEIC',mimeType:'image/heic',buffer:Buffer.from(fixture.heic,'base64')});
@@ -111,15 +156,76 @@ let browser,sessionCookie;
   assert.match(heicAsset,/^[1-9][0-9]*$/);
   assert.match(video.asset_id,/^[1-9][0-9]*$/);
   assert.notEqual(heicAsset,video.asset_id);
+  const receipt=id=>page.locator(`#my-uploads-list .receipt-card[data-asset="${id}"]`);
+  const pick=id=>receipt(id).locator('input.receipt-story-pick');
+  const uploadStoryPicks=page.locator('#upload-story-picks');
+  const guide=page.locator('#story-workspace');
+  const reader=page.locator('#story-reader');
+  for(const id of [heicAsset,video.asset_id]){
+    const pendingReceipt=receipt(id).locator('.receipt-state').filter({hasText:'awaiting owner review'});
+    await pendingReceipt.waitFor();
+    assert.equal(await pick(id).count(),0,`pending upload ${id} offers no story pick`);
+  }
+  assert.equal(await uploadStoryPicks.isVisible(),false);
+  const pendingPhoto=receipt(heicAsset);
+  const toggleNames=page.locator('#my-uploads-filenames');
+  await toggleNames.waitFor();
+  assert.ok(!await toggleNames.isChecked());
+  assert.doesNotMatch(await page.locator('#my-uploads-list').textContent(),/IMG_118[89]/);
+  await toggleNames.check();
+  assert.equal(await pendingPhoto.locator('.receipt-local-file bdi').innerText(),'IMG_1188.HEIC');
+  assert.equal(await receipt(video.asset_id).locator('.receipt-local-file bdi').innerText(),'IMG_1189.MP4');
+  assert.equal(await pendingPhoto.locator('.receipt-local-file small').innerText(),'File 1 of 2');
+  assert.ok(!await page.evaluate(()=>/IMG_118[89]/.test(JSON.stringify([localStorage,sessionStorage]))));
+  await page.locator('#my-uploads-name-toggle').evaluate(el=>el.scrollIntoView({block:'start'}));
+  await page.screenshot({path:path.join(artifacts,'named-receipts.png')});
+  await toggleNames.uncheck();
+  assert.doesNotMatch(await page.locator('#my-uploads-list').textContent(),/IMG_118[89]/);
+  await toggleNames.check();
+  const noteRead=page.waitForResponse(res=>new URL(res.url()).pathname==='/upload-annotations');
+  await pendingPhoto.locator('.annotation-open').click();
+  assert.equal((await noteRead).status(),200,'the browser upload belongs to this library for Family notes');
+  const batchNote='The cousins met at the lakeside picnic.';
+  await pendingPhoto.getByLabel('Write a note').fill(batchNote);
+  await pendingPhoto.getByRole('button',{name:'Save note',exact:true}).click();
+  await pendingPhoto.getByText(batchNote).waitFor();
+  await pendingPhoto.locator('.annotation-dialog-heading button').click();
+  for(const item of receipts){
+    assert.equal(item.destination_library_id,'family-a');
+    assert.equal(item.approval_state,'awaiting_review');
+  }
+  assert.equal(await guide.isVisible(),false);
+  assert.equal(await reader.isVisible(),false);
+  assert.equal(storyCalls('POST','/uploads/story-selection').length,0);
+  assert.equal(storyCalls('POST','/story-workspace/preview').length,0);
+  assert.equal(storyCalls('POST','/memory-stories').length,0);
   await page.locator('#logout').click();
   await page.locator('#auth').waitFor({state:'visible'});
-  await signInOwner();
+  assert.ok(!await toggleNames.isChecked());
+  assert.doesNotMatch(await page.locator('body').textContent(),/IMG_118[89]/);
+  await signIn(ownerPhone,'#uploads-open');
   assert.equal(await page.locator('#invitation-welcome').isHidden(),true);
   await page.locator('#uploads-open').click();
   const photo=page.locator('.upload-card[data-upload-id="'+heicAsset+'"]');
   await photo.filter({hasText:'Invited relative'}).locator('button.primary').click();
   await page.waitForFunction(()=>document.querySelector('#upload-review-preview img')?.naturalWidth>0);
   await page.screenshot({path:path.join(artifacts,'phone-heic-review.png')});
+  assert.ok(await page.locator('#upload-review-notes').isVisible());
+  const readsBefore=requests.filter(([,url])=>url==='/upload-annotations').length;
+  assert.equal(await page.locator('#upload-review-notes-list').textContent(),'');
+  await page.locator('#upload-review-notes summary').click();
+  const reviewerNotes=page.locator('#upload-review-notes-list');
+  await reviewerNotes.getByText(batchNote).waitFor();
+  assert.equal(requests.filter(([,url])=>url==='/upload-annotations').length,readsBefore+1);
+  assert.equal(await reviewerNotes.locator('button,textarea,input').count(),0,'approval view is read-only');
+  const priorSize=page.viewportSize();
+  await page.setViewportSize({width:390,height:844});
+  const reviewDialog=page.locator('#upload-review-dialog');
+  await screenshotLargeText(page,reviewDialog,'owner-review-family-note-150.png','owner review with notes at 150% text');
+  await page.setViewportSize(priorSize);
+  await page.locator('#upload-review-dialog').screenshot({path:path.join(artifacts,'owner-review-family-note.png')});
+  await page.locator('#upload-review-notes summary').click();
+  await page.waitForFunction(()=>!document.getElementById('upload-review-notes-list').childElementCount);
   await page.locator('#upload-review-approve').click();
   await page.locator('#upload-review-dialog').waitFor({state:'hidden'});
   await page.waitForFunction(id=>document.querySelector(
@@ -153,7 +259,228 @@ let browser,sessionCookie;
     `#grid .asset[data-asset-id="${id}"] .asset-open`),video.asset_id);
   assert.equal(posts,2);
   assert.equal(await page.locator('video').count(),0);
+
+  await page.locator('#logout').click();
+  await page.locator('#auth').waitFor();
+  await page.setViewportSize({width:390,height:844});
+  await signIn(contributorPhone,'#my-uploads-open');
+  assert.equal(await page.locator('#owner-panel').isVisible(),false);
+  await page.locator('#my-uploads-open').click();
+  for(const id of [heicAsset,video.asset_id]){
+    await receipt(id).locator('.receipt-state').filter({hasText:'Added to a library'}).waitFor();
+    await pick(id).waitFor();
+    assert.ok(await pick(id).evaluate(node=>[...node.labels].some(label=>
+      label.getClientRects().length>0&&label.textContent.trim())),`approved receipt ${id} has an on-screen checkbox label`);
+  }
+  assert.equal(await uploadStoryPicks.isVisible(),false);
+  const receiptOrder=await page.locator('#my-uploads-list .receipt-card').evaluateAll(nodes=>nodes.map(node=>node.dataset.asset));
+  const videoReceipt=receipt(video.asset_id);
+  await videoReceipt.locator('.annotation-open').click();
+  await videoReceipt.getByText(batchNote).waitFor();
+  await videoReceipt.locator('.annotation-dialog').screenshot({path:path.join(artifacts,'approved-video-family-note.png')});
+  await videoReceipt.locator('.annotation-dialog-heading button').click();
+  assert.deepEqual(new Set(receiptOrder),new Set([heicAsset,video.asset_id]));
+  // Pick in the reverse of list order so a sort by receipt order cannot pass.
+  const ids=receiptOrder.toReversed();
+  const expectedItems=ids.map(id=>({id,kind:id===heicAsset?'image':'video'}));
+  const pickedIds=()=>page.locator('#upload-story-list li[data-asset]').evaluateAll(nodes=>nodes.map(node=>node.dataset.asset));
+  const pagePick=page.locator('#upload-story-page');
+  await pagePick.click();
+  assert.deepEqual(await pickedIds(),receiptOrder);
+  assert.equal(await toggleNames.isVisible(),false,'a new session cannot see names from the last session');
+  assert.match(await pagePick.textContent(),/Undo last page selection · 2/);
+  await pagePick.evaluate(button=>button.scrollIntoView({block:'center'}));
+  await page.screenshot({path:path.join(artifacts,'page-picks.png')});
+  await pagePick.click();
+  assert.deepEqual(await pickedIds(),[]);
+  await pick(ids[0]).check();
+  await uploadStoryPicks.waitFor();
+  assert.deepEqual(await pickedIds(),[ids[0]]);
+  await pagePick.click();
+  assert.deepEqual(await pickedIds(),ids,'append remaining receipts after the first manual pick');
+  assert.match(await pagePick.textContent(),/Undo last page selection · 1/);
+  await pagePick.click();
+  assert.deepEqual(await pickedIds(),[ids[0]],'undo preserves the earlier manual pick');
+  await page.locator('#upload-story-clear').click();
+  await uploadStoryPicks.waitFor({state:'hidden'});
+  assert.equal(await pick(ids[0]).isChecked(),false);
+  await pick(ids[0]).focus();
+  await page.keyboard.press('Space');
+  assert.equal(await pick(ids[0]).isChecked(),true);
+  await pick(ids[1]).check();
+  await uploadStoryPicks.waitFor();
+  assert.deepEqual(await pickedIds(),ids);
+  assert.equal(storyCalls('POST','/uploads/story-selection').length,0,'picking prepares a local selection');
+  assert.equal(storyCalls('POST','/story-workspace/preview').length,0);
+  assert.equal(storyCalls('POST','/memory-stories').length,0);
+  const myUploads=page.locator('#my-uploads-panel');
+  await page.locator('#my-uploads-list').evaluate(el=>el.scrollIntoView({block:'center'}));
+  for(const size of await uploadStoryPicks.locator('button').evaluateAll(nodes=>nodes.map(node=>{
+    const {width,height}=node.getBoundingClientRect();return Math.min(width,height);
+  })))assert.ok(size>=44,'the entire tile is a touch target');
+  assert.equal(await uploadStoryPicks.locator('#upload-story-list li button').count(),2);
+  await assertFits(page,myUploads,'My uploads at 390px');
+  await page.screenshot({path:path.join(artifacts,'upload-story-selection-390.png')});
+  await screenshotLargeText(page,myUploads,'upload-story-selection-390-150.png','My uploads at 390px and 150% text');
+  await page.setViewportSize({width:1200,height:900});
+  await page.locator('#my-uploads-list').evaluate(el=>el.scrollIntoView({block:'center'}));
+  await assertFits(page,myUploads,'My uploads at 1200px');
+  await page.screenshot({path:path.join(artifacts,'upload-story-selection-1200.png')});
+  await page.setViewportSize({width:390,height:844});
+
+  await page.locator('#upload-story-start').click();
+  await page.locator('#story-workspace[data-guide-step="frames"]').waitFor();
+  const handoffs=storyCalls('POST','/uploads/story-selection');
+  assert.equal(handoffs.length,1);
+  assert.equal(handoffs[0].status,200);
+  assert.deepEqual(handoffs[0].body,{library_id:'family-a',asset_ids:ids});
+  assert.deepEqual(handoffs[0].response,{library_id:'family-a',items:expectedItems});
+  const checked=page.locator('#story-selection input:checked');
+  assert.deepEqual(await checked.evaluateAll(nodes=>nodes.map(node=>node.value)),ids);
+  assert.equal(await reader.isVisible(),false);
+  assert.equal(await page.locator('#story-save-memory').isVisible(),false);
+  assert.equal(storyCalls('POST','/story-workspace/preview').length,0,'starting a story only opens frame selection');
+  assert.equal(storyCalls('POST','/memory-stories').length,0);
+  const frames=page.locator('#story-selection');
+  await frames.locator('.story-poster-missing[data-kind="video"]').waitFor();
+  await frames.locator('.story-frame-choice img:visible').first().evaluate(image=>image.decode());
+  assert.equal(await frames.locator('.story-poster-missing').count(),1);
+  assert.equal(await frames.locator('video').count(),0);
+  await assertFits(page,guide,'guided frames at 390px');
+  await page.screenshot({path:path.join(artifacts,'upload-story-frames-390.png')});
+
+  await page.locator('#story-guide-next').click();
+  await page.locator('#story-workspace[data-guide-step="words"]').waitFor();
+  const outlines=storyCalls('POST','/story-workspace/preview');
+  assert.equal(outlines.length,1,'explicit Next requests the outline');
+  assert.equal(outlines[0].status,200);
+  assert.equal(outlines[0].body.asset_ids,ids.join(','));
+  const title='The paper boat test story';
+  const authored='We folded a paper boat, then watched it circle the blue bowl twice.';
+  await page.locator('#story-workspace-title').fill(title);
+  await page.locator('#story-chapter-editor .story-poster-missing[data-kind="video"]').waitFor();
+  const words=page.locator('#story-chapter-editor textarea[maxlength="6000"]').first();
+  assert.equal(await words.inputValue(),'');
+  await words.fill(authored);
+  await page.locator('#story-guide-next').click();
+  await page.locator('#story-workspace[data-guide-step="review"]').waitFor();
+  const review=page.locator('#story-guide-review');
+  await review.getByRole('heading',{name:title,exact:true}).waitFor();
+  assert.equal(await review.locator('.story-guide-review-words').first().textContent(),authored);
+  await review.locator('.story-poster-missing[data-kind="video"]').waitFor();
+  assert.match(await review.locator('p.fine').first().innerText(),/2 moments · 1 chapter$/);
+  assert.equal(await review.locator('img:visible').count(),1);
+  assert.deepEqual(await review.locator('.story-chapter-strip img').evaluateAll(nodes=>nodes.map(node=>node.alt)),ids);
+  assert.equal(await reader.isVisible(),false);
+  assert.equal(storyCalls('POST','/story-workspace/preview').length,1,'review uses the explicit outline');
+  assert.equal(storyCalls('POST','/memory-stories').length,0,'review does not save');
+  await review.locator('.story-chapter-strip').evaluate(el=>el.scrollIntoView({block:'center'}));
+  await screenshotLargeText(page,guide,'upload-story-review-390-150.png','guided review at 390px and 150% text');
+
+  await page.locator('#story-save-memory').click();
+  await page.locator('#story-workspace:not([data-guide-step])').waitFor();
+  const saves=storyCalls('POST','/memory-stories');
+  assert.equal(saves.length,1);
+  assert.equal(saves[0].status,200);
+  const saved=saves[0].response;
+  assert.equal(saved.saved,true);
+  assert.equal(saved.title,title);
+  await page.locator('#story-workspace-close').click();
+  await guide.waitFor({state:'hidden'});
+  const savedCard=page.locator('.saved-memory-card').filter({hasText:title});
+  await savedCard.locator('.saved-memory-cover').click();
+  await reader.waitFor();
+  const reopens=storyCalls('GET',`/memory-stories/${saved.id}`);
+  assert.equal(reopens.length,1);
+  assert.equal(reopens[0].status,200);
+  assert.equal(reopens[0].library,'family-a');
+  const reopened=reopens[0].response;
+  assert.equal(reopened.id,saved.id);
+  assert.equal(reopened.title,title);
+  assert.equal(reopened.saved,true);
+  assert.deepEqual(reopened.items.map(({id,kind})=>({id,kind})),expectedItems);
+  assert.deepEqual(reopened.chapters.flatMap(chapter=>chapter.asset_ids),ids);
+  assert.equal(reopened.chapters[0].narration,authored);
+  assert.equal(await page.locator('#story-reader-text').textContent(),authored);
+  assert.equal(await reader.locator('video').count(),0,'opening the saved story does not autoplay the video');
+  await assertFits(page,reader,'saved story at 390px');
+  await page.screenshot({path:path.join(artifacts,'upload-story-reopened-390.png')});
+  // Ordinary members of this library can read the saved story, without
+  // receiving authorship or any of the contributor's upload history.
+  await page.locator('#story-reader-close').click();
+  await page.locator('#logout').click();
+  await page.locator('#auth').waitFor();
+  assert.equal(await page.locator('#upload-story-list li').count(),0);
+  await signIn('+12025550102','#my-uploads-open');
+  await savedCard.locator('.saved-memory-cover').click();
+  await reader.waitFor();
+  const shared=storyCalls('GET',`/memory-stories/${saved.id}`).at(-1);
+  assert.equal(shared.library,'family-a');
+  assert.equal(shared.response.can_edit,false);
+  assert.deepEqual(shared.response.chapters.flatMap(chapter=>chapter.asset_ids),ids);
+  assert.equal(await page.locator('#story-reader-text').textContent(),authored);
+  const clipFrame=reader.locator('#story-reader-frames button[data-kind="video"]');
+  await clipFrame.click();
+  const playClip=reader.locator('.story-video-open');
+  const missingPoster=reader.locator('.story-reader-preview-fallback');
+  await missingPoster.waitFor();
+  assert.equal(await missingPoster.textContent(),'No video cover available','A missing poster does not mean playback failed.');
+  assert.equal(await playClip.textContent(),'Open video');
+  const probePath='/assets/'+video.asset_id+'/playback';
+  const waiting=page.waitForResponse(r=>new URL(r.url()).pathname===probePath&&r.request().method()==='HEAD');
+  await playClip.click();
+  await page.locator('#viewer[open]').waitFor();
+  const initial=await waiting;
+  assert.equal(initial.status(),503,'the test starts without a prepared video provider');
+  await page.locator('#viewer-media button').waitFor();
+  const backToStory=page.locator('#viewer').getByRole('button',{name:'Back to story',exact:true});
+  await backToStory.click();
+  await page.locator('#viewer').waitFor({state:'hidden'});
+  assert.ok(await reader.isVisible(),'closing a video awaiting preparation returns to the same story');
+  assert.equal(await clipFrame.getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('#story-reader-text').textContent(),authored);
+  assert.ok(await playClip.evaluate(el=>el===document.activeElement));
+  const prepared=await rpc({command:'prepare-fixture-video',asset:video.asset_id});
+  const checking=page.waitForResponse(r=>new URL(r.url()).pathname===probePath&&r.request().method()==='HEAD');
+  await playClip.click();
+  const readback=await checking;
+  assert.equal(readback.status(),200);
+  assert.equal(Number(await readback.headerValue('content-length')),prepared.size);
+  const player=page.locator('#viewer-media video');
+  await player.waitFor({timeout:6500});
+  assert.ok(await player.evaluate(el=>el.controls&&el.paused&&!el.autoplay),'open without autoplay');
+  assert.ok(await player.evaluate(el=>el.canPlayType('video/mp4; codecs="avc1.42E01E"')),
+    'The generated video needs a browser with H.264 playback. Set PH_BROWSER_EXECUTABLE for Chromium.');
+  await page.waitForFunction(()=>document.querySelector('#viewer-media video')?.videoWidth===320);
+  await player.evaluate(async el=>{el.muted=true;await el.play();});
+  await page.waitForFunction(()=>document.querySelector('#viewer-media video')?.currentTime>0);
+  await player.evaluate(el=>el.pause());
+  assert.ok(await backToStory.isVisible());
+  assert.ok(requests.some(([m,url,status])=>m==='GET'&&url===probePath&&[200,206].includes(status)));
+  assert.ok(!requests.some(([,url])=>url==='/assets/'+video.asset_id+'/media'),'never request the original');
+  await page.screenshot({path:path.join(artifacts,'story-video-viewer.png')});
+  await page.keyboard.press('Escape');
+  await page.locator('#viewer').waitFor({state:'hidden'});
+  assert.ok(await reader.isVisible());
+  assert.equal(await clipFrame.getAttribute('aria-pressed'),'true');
+  assert.ok(await playClip.evaluate(el=>el===document.activeElement));
+  assert.equal(await page.locator('#viewer-media video').count(),0);
+  assert.equal(await page.locator('#close-viewer').textContent(),'Close');
+  assert.equal(storyCalls('GET','/memory-stories/'+saved.id).length,2,'the original reader remains open');
+  await page.screenshot({path:path.join(artifacts,'back-to-story.png')});
+  console.log('PASS back to the selected story frame after an unavailable clip and real prepared H.264 playback');
+  await page.locator('#story-reader-close').click();
+  await page.locator('#my-uploads-open').click();
+  await page.locator('#my-uploads-list .receipt-card').first().waitFor();
+  for(const id of ids)assert.equal(await receipt(id).count(),0);
+  assert.equal(await page.locator('input.receipt-story-pick').count(),0);
+  assert.equal(storyCalls('POST','/memory-stories').length,1);
   assert.deepEqual(errors,[]);assert.deepEqual(outside,[]);
-  console.log(JSON.stringify({engine:engine.name(),passed:['owner invitation and new contributor registration','mixed batch from two picker selections','mobile HEIC member upload and owner preview','HEIC gallery JPEG after approval','real resumable MP4 intake','private video review placeholder','no image decoder or autoplay','explicit owner approval'],artifacts}));
+  console.log(JSON.stringify({engine:engine.name(),passed:['owner invitation and new contributor registration','mixed batch from two picker selections','mobile HEIC member upload and owner preview','HEIC gallery JPEG after approval','real resumable MP4 intake','private video review placeholder','no image decoder or autoplay','explicit owner approval','library-bound batch notes before and after approval','explicit read-only owner notes','only approved receipts can be picked','ordered keyboard and touch receipt picks launch the guided frame step','phone, desktop and 150% text fit','explicitly saved and reopened ordered HEIC and MP4 story with exact contributor words','approved video placeholder across guide steps','family viewer reads the shared story without edit rights or access to the author uploads'],artifacts}));
   await context.close();
-})().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{if(browser)await browser.close();if(bridge.stdin.writable)bridge.stdin.end(JSON.stringify({command:'quit'})+'\n');});
+})().catch(async e=>{
+  console.error(e);
+  console.error('Story requests',storyRequests.map(({method,path,status})=>[method,path,status]));
+  if(page&&!page.isClosed())await page.screenshot({path:path.join(artifacts,'failure.png')}).catch(()=>{});
+  process.exitCode=1;
+}).finally(async()=>{if(browser)await browser.close();if(bridge.stdin.writable)bridge.stdin.end(JSON.stringify({command:'quit'})+'\n');});

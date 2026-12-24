@@ -149,7 +149,10 @@ function makePreparation(page){const history=historyByPage.get(page);if(!history
     fs.writeFileSync(path.join(generated,'clip.webm'),Buffer.from('synthetic unsupported video'));
     const form=page.locator('#web-upload-upload');
     await form.locator('#web-upload-folder').setInputFiles(generated);
-    await form.getByText('Selected 4 to send. Skipped 1 unsupported or oversized files.').waitFor();
+    await form.locator('#web-upload-queue-summary').filter({hasText:'4 selected'}).waitFor();
+    assert.equal(await form.locator('#web-upload-queue-files > li').count(),4);
+    assert.equal(await form.locator('#web-upload-exceptions-title').textContent(),'Skipped files · 1');
+    assert.equal(await form.locator('#web-upload-skipped-files bdi').textContent(),'clip.webm');
     assert.equal(uploadWrites.length,0,'selection itself does not write');
     await form.screenshot({path:path.join(artifacts,'web-folder-upload-desktop-en.png')});
     await page.setViewportSize({width:390,height:844});
@@ -172,7 +175,8 @@ function makePreparation(page){const history=historyByPage.get(page);if(!history
     const interrupted=uploadWrites.at(-1);
     assert.equal(interrupted.method,'PUT');assert.equal(interrupted.offset,'0');
     await form.getByRole('button',{name:'Resume upload'}).click();
-    await form.getByText('3 received for review. 1 rejected by the server.').waitFor();
+    await form.getByText('3 received for review. Check the file listed below.').waitFor();
+    assert.equal(await form.locator('#web-upload-rejections bdi').textContent(),'untitled.jpg');
     const creates=uploadWrites.filter(write=>write.payload).map(write=>write.payload);
     assert.equal(new Set(creates.map(create=>create.batch)).size,1);
     const large=creates.filter(create=>create.filename==='large.MP4');
@@ -181,7 +185,8 @@ function makePreparation(page){const history=historyByPage.get(page);if(!history
     assert.equal(large[0].request_id,large[1].request_id);
     assert.ok(creates.some(create=>create.filename==='small.mov'&&create.kind==='video'));
     assert.ok(creates.some(create=>create.filename==='small.png'&&create.kind==='image'));
-    assert.ok(creates.every(create=>!('destination_library_id'in create)&&!create.filename.includes('/')));
+    assert.ok(creates.every(create=>create.review_library_id==='family-a'&&
+      !('destination_library_id'in create)&&!create.filename.includes('/')));
     const resumed=uploadWrites.filter(write=>write.method==='PUT'&&write.url===interrupted.url);
     assert.deepEqual(resumed.map(write=>write.offset),['0','4194304']);
     assert.equal(uploadWrites.filter(write=>write.url.endsWith('/complete')&&write.status===200).length,3);
@@ -190,12 +195,17 @@ function makePreparation(page){const history=historyByPage.get(page);if(!history
       [...document.querySelectorAll('#my-uploads-list .receipt-card')].filter(card=>card.textContent.includes('Received · awaiting owner review')).length===3);
     const pendingItems=historyByPage.get(1).items.filter(item=>item.state==='awaiting_review');
     assert.deepEqual(pendingItems.map(item=>item.kind).sort(),['image','video','video']);
+    await page.locator('#my-uploads-filenames').check();
+    const labels=page.locator('#my-uploads-list .receipt-local-file bdi');
+    assert.deepEqual((await labels.allTextContents()).sort(),['large.MP4','small.mov','small.png']);
     let release;
     const held={reached:null,release:new Promise(resolve=>release=resolve)};
     const chunkWritten=new Promise(resolve=>held.reached=resolve);
     holdPhotoChunk=held;
     try{
       await form.locator('#web-upload-file').setInputFiles({name:'stop.png',mimeType:'image/png',buffer:png});
+      assert.ok(await page.locator('#my-uploads-filenames').isHidden());
+      assert.equal(await labels.count(),0);
       await form.getByRole('button',{name:'Send for review'}).click();
       await chunkWritten;
       const pausedTransfer=uploadWrites.at(-1).url;
@@ -203,7 +213,7 @@ function makePreparation(page){const history=historyByPage.get(page);if(!history
       await form.getByText('Upload paused. Resume in this tab or stop the batch.').waitFor();
       release();
       await form.getByRole('button',{name:'Stop batch'}).click();
-      await form.getByText('Batch stopped. 0 already received for review.').waitFor();
+      await form.getByText('Batch stopped. No files confirmed.').waitFor();
       assert.ok(uploadWrites.some(write=>write.url===pausedTransfer&&write.method==='DELETE'&&write.status===200));
       assert.ok(!uploadWrites.some(write=>write.url===pausedTransfer+'/complete'));
     }finally{release();holdPhotoChunk=null;}

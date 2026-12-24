@@ -135,6 +135,7 @@ class ClosedBoundary:
             # No library in the path: the upload is a pre-library action, so there is nothing
             # library-scoped for this pattern to bind. The capability is checked in the service.
             return True
+        if method == 'POST' and path == '/uploads/story-selection': return True
         if method == 'GET' and path == '/library-albums': return True
         if method == 'POST' and path == '/admin/albums': return True
         if method == 'PUT' and re.fullmatch(r'/admin/albums/[0-9]+',path): return True

@@ -43786,6 +43786,624 @@
       "authorization_changed": false,
       "schema_changed": false,
       "notes": "Let new or existing members use the same phone-bound invitation link. Require explicit redemption and verify the joined library against refreshed membership before offering uploads or browsing. Preserve prior authorization and response contracts. Recheck membership on a lost reply without resubmitting the code."
+    },
+    {
+      "feature": "family-stories-from-approved-uploads-20261224",
+      "source_commit": "ff81e9ea402e54525b61dd0320d7c6ba0ddb9010",
+      "base_commit": "f7c09a36bf48e42e8a2ab8b85e0e840951e8a8ba",
+      "files": [
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": "0ebfe60d9dca92196329fd464f21e012811bf0f4d9d2be98f520d887a15a62a1",
+          "sha256": "ee70e6a0daaef63682fe5dab26aac2f50478215e748086646ce4406d1bdea5ef"
+        },
+        {
+          "path": "docs/WEB_DEVELOPMENT.md",
+          "before_sha256": "f28cc9ac3a36efe46c28df1c324c16196b23db63ec9f30b2022728566afea0cb",
+          "sha256": "719b257c6f1947796ce94aa82a1cbfcf67f0e56fc5572469c252d9cc4b03ec31"
+        },
+        {
+          "path": "server/backend/app/access/boundary.py",
+          "before_sha256": "394f4d9ee210b4025c34432a7d691d13ce1effcf6fcbc877f12687d42f031623",
+          "sha256": "f219eec6678ff54e4acfc6eeab83025234263ef8ccaaed1a3ce94e2493713547"
+        },
+        {
+          "path": "server/backend/app/access/upload.py",
+          "before_sha256": "1ed2516dda9deee0fe8f61b0db87d6b49042c96e6f458749b883609f6d3fef15",
+          "sha256": "f8b9c8a7fe137fc545b205941e93e46bb9c931430cec93d5077aa717b972a13c"
+        },
+        {
+          "path": "server/backend/app/access/upload_transport.py",
+          "before_sha256": "96fb6d47a7401eb27443076e93ecbe0cdada2102b9ae8ffd5ec1f161bb954119",
+          "sha256": "56f216da0f9ab4e810ae0e763ed217c475238fe113889cf2f0a8f6f24f2f49bd"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "d98d8baba95bb3b27b0ba780222e47ef8aaa232043780e9f3b53f9c97b31e9ab",
+          "sha256": "f658bb89dc8bc0ae86d1b82ab1eafd5d1adb8eeb0cb1eda694d800f7316b5c47"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "57d69ca341516817fee89a282a5e81716d4fa38d41a9a950530dd45103c8eb03",
+          "sha256": "691c38b7b92258c391d4b358ceb8808b0465efd6ec409b8518b39dd9cee5d99c"
+        },
+        {
+          "path": "server/backend/app/ui/access/story-workspace.js",
+          "before_sha256": "e3527d0f6e99709978f92fd031a3c7fb5aaa3bf029b7b65bd2b62388de0730e1",
+          "sha256": "f63bf9067155add709aa211c3379421fdf5f434544d011f5073975cb7e2457a0"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "6228c1b9dc10d55fe6b145e47a69f461a4997a75b60cc9d17b5e4205d3c3ae22",
+          "sha256": "2c23fee29373ffed53d17a174fcc636fd389d90c3aee447556518e6f196ceb5c"
+        },
+        {
+          "path": "server/docs/security/route_capabilities.json",
+          "before_sha256": "38df99e240f28efd7c99c35dab405f7ed2aebde3f5341ee9e2ba03d53315fdd3",
+          "sha256": "d506a0d706672301a08f861b6de87b982e05cc463e46c1ff183ebc94826d154a"
+        },
+        {
+          "path": "server/tests/security/test_closed_application.py",
+          "before_sha256": "700288f0caea2dc8534ad275aaed85f8129e1dd1acacaafa9ffb953744e922f5",
+          "sha256": "b54723bafb839ffa17f71332b13f4b9bc1f0adb0343157bef5a2779d657348c5"
+        },
+        {
+          "path": "server/tests/security/test_upload_history.py",
+          "before_sha256": "e993170b0827e330c8d1604613154bcda3d93f1e34853b8b554607c3839d8c99",
+          "sha256": "56acb7a23fb5dd6de50beb1bfedfa9d587e850bec1da0d099366719a5f717ed9"
+        },
+        {
+          "path": "server/tests/security/test_upload_history_browser.cjs",
+          "before_sha256": "eee8836784c0a0ffbd64c265b84884a6e31cbdf219ec3ebb48e0070eb34d5189",
+          "sha256": "d4a257454097932b12d92c15d8d518e610684cbbe4e08e0b48dc85a9ea0e9dc1"
+        },
+        {
+          "path": "server/tests/security/test_video_upload_review_browser.cjs",
+          "before_sha256": "87ec69c30103f2915efc15faf676fa2e1d5a083c3d1cccc7abfe6a0095c9788c",
+          "sha256": "daf602b000959f70ad41d8eb035ede5949d264e287dc43bc03297b6dc6014193"
+        },
+        {
+          "path": "server/tests/security/upload_history_browser_bridge.py",
+          "before_sha256": "fffaeb2e8da3c907b15fe23db7072bb1eaedefb839e132cd32ece7c9c21a6652",
+          "sha256": "f576a9a712b59918d1edaf6adf1c2c153eb57856ff55eb5f154a2ca8bae68357"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": true,
+      "schema_changed": false,
+      "notes": "Revalidate up to 48 active personal upload receipts against current assignment and story write access in one read snapshot. Preserve selection order across pages, take the checked frames into the guided editor and require explicit save. Display a placeholder for unavailable video posters."
+    },
+    {
+      "feature": "family-web-upload-review-library-20261224",
+      "source_commit": "f708da7a5f3f7f83c98e6f26e8943cddf0605d80",
+      "base_commit": "9c96cbc9542d3ffdd542077631021d9a4092e13d",
+      "files": [
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": "ee70e6a0daaef63682fe5dab26aac2f50478215e748086646ce4406d1bdea5ef",
+          "sha256": "b72687e522234de104f8c60ae98f04d2055cad9c3ef528311d91c191b8f3bd36"
+        },
+        {
+          "path": "docs/WEB_DEVELOPMENT.md",
+          "before_sha256": "719b257c6f1947796ce94aa82a1cbfcf67f0e56fc5572469c252d9cc4b03ec31",
+          "sha256": "f5939bba9fd8ddb8fbae96714930a58c9ef5b23add3961664a9ed0c3b4cc9c5f"
+        },
+        {
+          "path": "server/backend/app/access/resumable.py",
+          "before_sha256": "2eb272a103cee93ea0d2368361a2cdbc954d91cd84e0a1b1ccaaf35be733537c",
+          "sha256": "8beab0cd0986a8e66ef31239b35966da88ee9c4e306eab94368612db55eadaee"
+        },
+        {
+          "path": "server/backend/app/access/upload.py",
+          "before_sha256": "f8b9c8a7fe137fc545b205941e93e46bb9c931430cec93d5077aa717b972a13c",
+          "sha256": "f02711231ef2dffc8eef013d49150846fc8da067b39fea172712e8c48d318772"
+        },
+        {
+          "path": "server/backend/app/access/upload_review.py",
+          "before_sha256": "1e088d4e58f5ed5ba2af91bb8c1a631f152be8b31e9fdc9940dfaca7809ed462",
+          "sha256": "90003d3b38a43cd90fe9cd0a5d4430f7a1e0fef4a33ceb8b7b88f55766f41a95"
+        },
+        {
+          "path": "server/backend/app/access/upload_transport.py",
+          "before_sha256": "56f216da0f9ab4e810ae0e763ed217c475238fe113889cf2f0a8f6f24f2f49bd",
+          "sha256": "558772d99a387146b49281656657ec50ec1bac51ecac27d4ab0c74194ad76beb"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "f658bb89dc8bc0ae86d1b82ab1eafd5d1adb8eeb0cb1eda694d800f7316b5c47",
+          "sha256": "5affe91e42a28d42f98410e5bc20cafa8d0776df3766810a7f17692a35f6e465"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "691c38b7b92258c391d4b358ceb8808b0465efd6ec409b8518b39dd9cee5d99c",
+          "sha256": "7b9db8659ae61bbd9740eedcb471133b860010c672b093eefbe85240a293fb47"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "2c23fee29373ffed53d17a174fcc636fd389d90c3aee447556518e6f196ceb5c",
+          "sha256": "5d2e53f461c8e2d12825e6e577e7012a95efea3232e5b67210e4bb3037bed3b6"
+        },
+        {
+          "path": "server/tests/security/test_resumable_upload.py",
+          "before_sha256": "0d206644df11dccbb73de99dbe7140fc32a3ca0d0f24283fff4acd4b1c547436",
+          "sha256": "ce12f2818983b405506687ea89d02239421be97e911ce32ab334be14714110af"
+        },
+        {
+          "path": "server/tests/security/test_upload_auto_approval.py",
+          "before_sha256": "a355adf4c1d2701cec411cdd381bf82313e69b2af5ae7e35d9b7ed08c94714cc",
+          "sha256": "fa68e16d678dee5fc934db9f1bd047fd2ec698742bb7c723c20b5a4d776c73c1"
+        },
+        {
+          "path": "server/tests/security/test_upload_history.py",
+          "before_sha256": "56acb7a23fb5dd6de50beb1bfedfa9d587e850bec1da0d099366719a5f717ed9",
+          "sha256": "e9a8ff79575da70aee3acd0cac2055d8c40aecb42fc17cdc5472ace2be91e4bd"
+        },
+        {
+          "path": "server/tests/security/test_upload_resume_browser.cjs",
+          "before_sha256": "4f8cf868b6900ceb7195a08c62f3acd1f7e10cebd819e1171252abdbdceab6f9",
+          "sha256": "7c4ecd55303d4337999568bbf684c1a347ca5e997f414535e2d9a150830419b6"
+        },
+        {
+          "path": "server/tests/security/test_upload_review.py",
+          "before_sha256": "f18009767f76a3ce19e279cac4208a45226f53e2bb9a9caee38c865e6d7c56cb",
+          "sha256": "6819f77c88cde18cb303fa6d921d5281b1c3137c0c0cd36e5ce1c699cf350fa8"
+        },
+        {
+          "path": "server/tests/security/test_video_upload_review_browser.cjs",
+          "before_sha256": "daf602b000959f70ad41d8eb035ede5949d264e287dc43bc03297b6dc6014193",
+          "sha256": "06b4a92b82ea2d4c109ed5c25e407d47285dfe7cc053f169e578095c673ae42a"
+        },
+        {
+          "path": "server/tests/security/upload_review_browser_bridge.py",
+          "before_sha256": "baa72cf467960060feb96f944872eba271e2bd07b99eab47b42aa8bd9c96460a",
+          "sha256": "479d345a49d22cd7ab39e96bb6d5740e1ebe7f9549c995cc007fab8d1e2b0b34"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": true,
+      "schema_changed": false,
+      "notes": "Request manual Web review for the selected library and return note eligibility on scoped history reads. Filter each owner inbox by destination before counting or paging. Preserve native auto approval policies and require explicit recovery of old unbound transfers."
+    },
+    {
+      "feature": "family-owner-upload-review-20261224",
+      "source_commit": "50a7ccfffcf483f096dc8f19ba05eaaf9db7080d",
+      "base_commit": "56d0ee5828b67f019a6179a77afff3e22773e7e5",
+      "files": [
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": "b72687e522234de104f8c60ae98f04d2055cad9c3ef528311d91c191b8f3bd36",
+          "sha256": "37dcc2b7e77ec3225c4e4296c2bbffd54a0121fc9dd16ad3cf47de86d70b61f2"
+        },
+        {
+          "path": "docs/WEB_DEVELOPMENT.md",
+          "before_sha256": "f5939bba9fd8ddb8fbae96714930a58c9ef5b23add3961664a9ed0c3b4cc9c5f",
+          "sha256": "c34f6f70d0ef41fbb9f5bbaca1a604e9e20bf964e9ee9bf67c44b730376a6972"
+        },
+        {
+          "path": "server/backend/app/access/upload_review.py",
+          "before_sha256": "90003d3b38a43cd90fe9cd0a5d4430f7a1e0fef4a33ceb8b7b88f55766f41a95",
+          "sha256": "c81393afeea9f95e928e02ae34fca430000624eb89e99bbf230b65d15e6adf27"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "5affe91e42a28d42f98410e5bc20cafa8d0776df3766810a7f17692a35f6e465",
+          "sha256": "d062f7eb389e468160280900369eb252d207e5e4bf48b9264c3d92f2d7ee7383"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "7b9db8659ae61bbd9740eedcb471133b860010c672b093eefbe85240a293fb47",
+          "sha256": "3ab2c9b0dabf11650388bf1773fc2facb704a090c33439799ce6064da57efff2"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "5d2e53f461c8e2d12825e6e577e7012a95efea3232e5b67210e4bb3037bed3b6",
+          "sha256": "429602c05870106cf57f0f84984f2a2550421a41f20c267d75347ebc7714703b"
+        },
+        {
+          "path": "server/tests/security/test_upload_review.py",
+          "before_sha256": "6819f77c88cde18cb303fa6d921d5281b1c3137c0c0cd36e5ce1c699cf350fa8",
+          "sha256": "ff2559e73e24b53e81e853f3f3608c6669177bda8005eb7fedf29385f0e45fd7"
+        },
+        {
+          "path": "server/tests/security/test_upload_review_browser.cjs",
+          "before_sha256": "f76c661db4da8113af276b1bf87ca2e28539d6ebffad6ab5fd2335cb9800ef18",
+          "sha256": "6ffe0948555a99543302599eb1391cc8dea45a4ce9fea324865c7d71eb0315cc"
+        },
+        {
+          "path": "server/tests/security/test_video_upload_review_browser.cjs",
+          "before_sha256": "06b4a92b82ea2d4c109ed5c25e407d47285dfe7cc053f169e578095c673ae42a",
+          "sha256": "bc044f1976e6c341603e594ad5b770a869ea72f6cb6f4f168a5f4f06f49a76b6"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Review a page one item at a time with explicit decisions and optional gallery navigation. Preserve the per-item plan on retry and authorize the owner separately when reading Family notes."
+    },
+    {
+      "feature": "family-upload-exceptions-20261224",
+      "source_commit": "0305a1e51b662cca4560bd2bc0c30d3d50279a0c",
+      "base_commit": "4aa168245252c464a6f0a7fcbc942855b4ffb9b5",
+      "files": [
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": "37dcc2b7e77ec3225c4e4296c2bbffd54a0121fc9dd16ad3cf47de86d70b61f2",
+          "sha256": "fda1b3bac6f30cb0d6de53468ff1c0e58f6258248f718b2426690f0629fd6744"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "d062f7eb389e468160280900369eb252d207e5e4bf48b9264c3d92f2d7ee7383",
+          "sha256": "e2862e95f25545210669432053bf1af28b0aaf364d6661f3ccb31480a3a9fadd"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "3ab2c9b0dabf11650388bf1773fc2facb704a090c33439799ce6064da57efff2",
+          "sha256": "70fd43062ed14794df5b632a9f987ada29fa00437bfd8c60419565b568ccba4f"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "429602c05870106cf57f0f84984f2a2550421a41f20c267d75347ebc7714703b",
+          "sha256": "e446e82ae8d362a444530a4d869f3a25a4cd12f3345fbf3f2ebe0628de36ac50"
+        },
+        {
+          "path": "server/tests/security/test_iphone_batch_browser.cjs",
+          "before_sha256": "80b1c02c6aed93851d2a200e7f3b87667a5ecfd939613d8876a2ee051cf03cf2",
+          "sha256": "470dc047c6363c08e7eaba82175ece0b44cc25c2d8ee622cc209f8fdeeae1a75"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Show skipped items with per-file advice and a separate rejection list for the current batch. Keep at most 100 skipped names in memory, discard them on account change and preserve earlier uploads."
+    },
+    {
+      "feature": "family-file-pause-20261224",
+      "source_commit": "22c03d1f9cab8dc3a3b8b68dceed51498482c7a7",
+      "base_commit": "2553295e9b491f8c3f55154f97f477feabb971bb",
+      "files": [
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": "fda1b3bac6f30cb0d6de53468ff1c0e58f6258248f718b2426690f0629fd6744",
+          "sha256": "8831ff1a680d6630816d87cdb5a18db239a475246cced05c8f3a9d442c35b1ae"
+        },
+        {
+          "path": "docs/WEB_DEVELOPMENT.md",
+          "before_sha256": "c34f6f70d0ef41fbb9f5bbaca1a604e9e20bf964e9ee9bf67c44b730376a6972",
+          "sha256": "aa100b47605a384273829f064ffa3d9fd0b72d056d3d3fa60a3f861f39e5ed3f"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "e2862e95f25545210669432053bf1af28b0aaf364d6661f3ccb31480a3a9fadd",
+          "sha256": "7fe414acdd7479ef8a4bcac22ef8c3a8592b246073cb5c3c990c6a958f72c087"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "70fd43062ed14794df5b632a9f987ada29fa00437bfd8c60419565b568ccba4f",
+          "sha256": "38ae4d2f18f6999acdf5ed38d051654a02a4f5333b22b44c30593c5110a64af0"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "e446e82ae8d362a444530a4d869f3a25a4cd12f3345fbf3f2ebe0628de36ac50",
+          "sha256": "25487cc1ce6814ed2e07ca4f6729cbd56fb5c03d17994b95e477bee4318a3f1a"
+        },
+        {
+          "path": "server/tests/security/test_upload_resume_browser.cjs",
+          "before_sha256": "7c4ecd55303d4337999568bbf684c1a347ca5e997f414535e2d9a150830419b6",
+          "sha256": "4d3fbfd136c5d04fc04f11afe9e42b55200fb4091a4f70100271446bb9586152"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Cancel the active local reader immediately on pause or sign-out and distinguish local checks, confirmed bytes and final review receipts. Keep the digest, resume and request contracts unchanged."
+    },
+    {
+      "feature": "family-language-continuity-20261224",
+      "source_commit": "a013da9482c3e5204a46b2ea0ed2da1c92f89930",
+      "base_commit": "56390b9898494d4eda880d53fb43563d72f8861a",
+      "files": [
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": "8831ff1a680d6630816d87cdb5a18db239a475246cced05c8f3a9d442c35b1ae",
+          "sha256": "470ac8676db9f37995a841c1f36c83a2001a3e4b1f28fb7d5c6c963d69c0f15f"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "7fe414acdd7479ef8a4bcac22ef8c3a8592b246073cb5c3c990c6a958f72c087",
+          "sha256": "fc8a949dd86d103dfd738502565cdc5c33874b7b48516da614372168d5a2b151"
+        },
+        {
+          "path": "server/tests/security/test_iphone_batch_browser.cjs",
+          "before_sha256": "470dc047c6363c08e7eaba82175ece0b44cc25c2d8ee622cc209f8fdeeae1a75",
+          "sha256": "ff6f8063873eec096d9d568f57317e6ed68c57a7fd8956490a3a0923d043d81b"
+        },
+        {
+          "path": "server/tests/security/test_upload_history_browser.cjs",
+          "before_sha256": "d4a257454097932b12d92c15d8d518e610684cbbe4e08e0b48dc85a9ea0e9dc1",
+          "sha256": "030ea771861daf99ba87036e68231064c957697d217bbeaefe0246921f6013a6"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Keep selections and the active transfer in the same session and library when the language changes. Translate the tray and reload only open receipts. Keep account, library and permission resets."
+    },
+    {
+      "feature": "family-story-page-order-20261224",
+      "source_commit": "b190b65dbc39b6ac57f72c3fd055dc9763806dfa",
+      "base_commit": "96b8117f5aba0ff6002c485a4e29705a3045c9f3",
+      "files": [
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": "470ac8676db9f37995a841c1f36c83a2001a3e4b1f28fb7d5c6c963d69c0f15f",
+          "sha256": "c1c6c1b7ccde18a2804935c8a04fcf3b167063cfe2a168f5ee8288f2eafed812"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "fc8a949dd86d103dfd738502565cdc5c33874b7b48516da614372168d5a2b151",
+          "sha256": "2d202ab46415f1edce4955dcc0d18ab7f69826782c45d0eebd7277792a9ec032"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "38ae4d2f18f6999acdf5ed38d051654a02a4f5333b22b44c30593c5110a64af0",
+          "sha256": "c123845175fc6f4c6fec82dcb09751171053eb7680722342bd1fd84319129553"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "25487cc1ce6814ed2e07ca4f6729cbd56fb5c03d17994b95e477bee4318a3f1a",
+          "sha256": "4e6386c7acc494b1126294cf6c6da53907f0b37c78287bf6b6e8fac4b6bf3dd1"
+        },
+        {
+          "path": "server/tests/security/test_upload_history_browser.cjs",
+          "before_sha256": "030ea771861daf99ba87036e68231064c957697d217bbeaefe0246921f6013a6",
+          "sha256": "80427f3e4a7e69d9d9f565493149d1f1c1194d7a41b1fc471285aca7900a584e"
+        },
+        {
+          "path": "server/tests/security/test_video_upload_review_browser.cjs",
+          "before_sha256": "bc044f1976e6c341603e594ad5b770a869ea72f6cb6f4f168a5f4f06f49a76b6",
+          "sha256": "cb1eaf253e35a4314973efa9a50cc209a2216232508adf8324d0f527d6431928"
+        },
+        {
+          "path": "server/tests/security/upload_history_browser_bridge.py",
+          "before_sha256": "f576a9a712b59918d1edaf6adf1c2c153eb57856ff55eb5f154a2ca8bae68357",
+          "sha256": "12d42558ed97a1317adb06bf748c5cd8ba4ad50b8b3ea6b50065478cfeec92a5"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Add approved receipts on the current page in visible order. Keep earlier taps on undo and revalidate the full selection before opening the editor."
+    },
+    {
+      "feature": "family-sharing-roadmap-20261224",
+      "source_commit": "1ab647fc996df41e2c460241a94d750e13a69cbc",
+      "base_commit": "ed7abc66a21862e7fb5c70095d9daafb865c52cc",
+      "files": [
+        {
+          "path": "README.md",
+          "before_sha256": "8a9fb1dd15f8306c6813b6d9e32ff99cf0cf6a49af00da2500d5fbc2546b9fba",
+          "sha256": "c516a38fe93829f6e3e4d8907477135bdc300d93458f31677cd94958fe41885e"
+        },
+        {
+          "path": "docs/PROJECT_STATUS.md",
+          "before_sha256": "44d9c09827a6093ffacc7b1335da0e56a87dda44b18e6c464c772050d0739fa5",
+          "sha256": "e605f2565020e0998371ef79d14c1b963b7bdee77dbf088adaf3e77bffd93eb3"
+        },
+        {
+          "path": "docs/ROADMAP.md",
+          "before_sha256": "84051d3d64e26e269fe16a3ce8a0fe84ddd6dad88d583e05f2ac4e78e0280792",
+          "sha256": "cabf1b79d2b7206c2d797d279eafe1ac2997850dd7c123bc78ba61560134e05d"
+        },
+        {
+          "path": "docs/product-roadmap/data.js",
+          "before_sha256": "2f27b43e5982766beef35f94b28e86b976d484ea9992b114217928876df879d2",
+          "sha256": "547aed326ccc1f28d485e509793c9b204819cbd2564450b334af62b7f06423aa"
+        },
+        {
+          "path": "docs/product-roadmap/roadmap.md",
+          "before_sha256": "696f853216aafee36c33b9a5e46d6afffd0c770c47e640bf9934c9ae21d911f3",
+          "sha256": "9ead5e70b554dc22b6b98c4f6c6d1c4d1230dee3387102bfde01e36d5bc51877"
+        },
+        {
+          "path": "docs/product-roadmap/styles.css",
+          "before_sha256": "1be73d6dcda53c3576fc1633cd1decac55c1172509afd80c2ee5936cd947798b",
+          "sha256": "dcef15cacfc81b55e7356ae9afd1337b23b3bbedcdaa30f020e839477eb6f85d"
+        },
+        {
+          "path": "tools/test_product_roadmap_browser.cjs",
+          "before_sha256": "8bb178da71bc536f82e4aa920dcddb1972bdcb3e6a81c8b5461c7f313f3ec520",
+          "sha256": "73d1e88ed46fc0987cacd2f7cfdfa13978f5ee160737f4b4e52e23c2a488c6b0"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Show invitation, upload, review and story readiness separately from household verification. Wrap filters before labels clip."
+    },
+    {
+      "feature": "jude-conditional-toolbar-targets-20261224",
+      "source_commit": "a5967063956c2bc69884ab572244c310b77fc0db",
+      "base_commit": "ca14262e530f89f92144068b649cb2bb32a8dba1",
+      "files": [
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "8f614f6847a300fe55181b46f84cfd66b9312f4e6f5119c6bf2e51fc66e362c0",
+          "sha256": "61508aadb2ce3c35fc17f47eae48ac1b0805ba98b960da6eeb78994782fe52a2"
+        }
+      ],
+      "runtime_changed": false,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Assert the exact set and touch dimensions of the normal page controls and the same-day question controls."
+    },
+    {
+      "feature": "family-receipt-labels-20261224",
+      "source_commit": "fcc65423bd04a513016122606d451b2585a3b10c",
+      "base_commit": "a263cbbfa18745c51e9e1d4cfb66c306dd0bd3d0",
+      "files": [
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": "c1c6c1b7ccde18a2804935c8a04fcf3b167063cfe2a168f5ee8288f2eafed812",
+          "sha256": "1c6ee7b2b1c787ba801c820444db2e0b0e9e9f9afbbdb894d3e6eea4f5a21e0c"
+        },
+        {
+          "path": "docs/WEB_DEVELOPMENT.md",
+          "before_sha256": "aa100b47605a384273829f064ffa3d9fd0b72d056d3d3fa60a3f861f39e5ed3f",
+          "sha256": "b22c0a0f28d5cb0b6e590e0568f2fee09007ac7d4584e02db501eea25cb07b9c"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "2d202ab46415f1edce4955dcc0d18ab7f69826782c45d0eebd7277792a9ec032",
+          "sha256": "d5c2ccc6e12ed5bd7733e7f97a8a8d76a63a4d809b4ffef47474aa7c34578040"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "c123845175fc6f4c6fec82dcb09751171053eb7680722342bd1fd84319129553",
+          "sha256": "9d07886dffee692c4e9e81f0c9556caa242047fa666fcdcd72af59b8233d5095"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "4e6386c7acc494b1126294cf6c6da53907f0b37c78287bf6b6e8fac4b6bf3dd1",
+          "sha256": "03b8a4a05001b899686e03c82986d87f37c8158841e0ca30ef0bbbadb59e0252"
+        },
+        {
+          "path": "server/tests/security/test_iphone_batch_browser.cjs",
+          "before_sha256": "ff6f8063873eec096d9d568f57317e6ed68c57a7fd8956490a3a0923d043d81b",
+          "sha256": "c86104bad6b09c2ddb2a6e3f46a9b2419d2bb800b6d3171ac6df5b75d8a3e6d4"
+        },
+        {
+          "path": "server/tests/security/test_upload_preparation_browser.cjs",
+          "before_sha256": "46960e566bc9977b151c887fe9a84a87528fcff136b8b38127d8b1609362eb44",
+          "sha256": "15b30f4100ea35d95e2cfa16ceb27516b9f7945a55174cd097dd51fc13f66754"
+        },
+        {
+          "path": "server/tests/security/test_video_upload_review_browser.cjs",
+          "before_sha256": "cb1eaf253e35a4314973efa9a50cc209a2216232508adf8324d0f527d6431928",
+          "sha256": "558528fe0b742f900ec752f8ed1d53d2a319f7604a89e2c02d1e8e644813a03e"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Optionally match local basenames and queue positions to this batch on fresh personal receipts. Clear labels at the panel boundary and separate duplicates from files needing attention."
+    },
+    {
+      "feature": "shared-story-video-return-20261224",
+      "source_commit": "b0f14b9a9812f9c31b72fa5fe49c69ec64977e96",
+      "base_commit": "6c441920ccd91c63efe5f62c3243f034ecbcb382",
+      "files": [
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": "1c6ee7b2b1c787ba801c820444db2e0b0e9e9f9afbbdb894d3e6eea4f5a21e0c",
+          "sha256": "825e99f6bfc2a872cfc665ee76ae7aab362b01267b3838e3c114d188c8609136"
+        },
+        {
+          "path": "docs/WEB_DEVELOPMENT.md",
+          "before_sha256": "b22c0a0f28d5cb0b6e590e0568f2fee09007ac7d4584e02db501eea25cb07b9c",
+          "sha256": "e3b3fc6bb067b0d8dd3aa77025c5106f48598928e5d70aacbf82cc3347eba726"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "d5c2ccc6e12ed5bd7733e7f97a8a8d76a63a4d809b4ffef47474aa7c34578040",
+          "sha256": "00257379a0411a76ce92b87ff1f112614c3063f2ba95bc4312487a78430b13db"
+        },
+        {
+          "path": "server/backend/app/ui/access/story-workspace.js",
+          "before_sha256": "f63bf9067155add709aa211c3379421fdf5f434544d011f5073975cb7e2457a0",
+          "sha256": "88cc5739ca465fab41b56717b97d6b93b2beb3fd7a5a254cb77cbbcb55fd3502"
+        },
+        {
+          "path": "server/tests/security/test_video_upload_review_browser.cjs",
+          "before_sha256": "558528fe0b742f900ec752f8ed1d53d2a319f7604a89e2c02d1e8e644813a03e",
+          "sha256": "102cfd03890ce43b1eb6026e360559c2caa31c9d26be2a9bb558fd46f68c4452"
+        },
+        {
+          "path": "server/tests/security/upload_review_browser_bridge.py",
+          "before_sha256": "479d345a49d22cd7ab39e96bb6d5740e1ebe7f9549c995cc007fab8d1e2b0b34",
+          "sha256": "96e189ad76de362defc20113faedc2cf31903fe303b75c0f6950f696c7a1ced4"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Open the selected clip over the reader. Preserve the original story frame, protect the private playback route and restore keyboard focus on close."
+    },
+    {
+      "feature": "family-upload-screen-focus-20261224",
+      "source_commit": "658a9727e2b2622a154919c1343da1a1cd7cc70e",
+      "base_commit": "7f91a4b9d46f69eae80e752f090ae29407ce5179",
+      "files": [
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": "825e99f6bfc2a872cfc665ee76ae7aab362b01267b3838e3c114d188c8609136",
+          "sha256": "320eb4c88452010937a39827da08c64f5fa75800d4198e2a765c874ea80f6060"
+        },
+        {
+          "path": "docs/PROJECT_STATUS.md",
+          "before_sha256": "e605f2565020e0998371ef79d14c1b963b7bdee77dbf088adaf3e77bffd93eb3",
+          "sha256": "32f534bc57746220147c00a503e77a11c9859a1638144dc035e06eb9c55f6c64"
+        },
+        {
+          "path": "docs/WEB_DEVELOPMENT.md",
+          "before_sha256": "e3b3fc6bb067b0d8dd3aa77025c5106f48598928e5d70aacbf82cc3347eba726",
+          "sha256": "dba68e1ca65bf0feb0c4a1c4971e4a610fb3b5a86e08376af0379e557d67fe1e"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "00257379a0411a76ce92b87ff1f112614c3063f2ba95bc4312487a78430b13db",
+          "sha256": "867696a901c9f3473e69e43cadf9f37c2848a95bf4ef2345d5a64a8d093a75fc"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "9d07886dffee692c4e9e81f0c9556caa242047fa666fcdcd72af59b8233d5095",
+          "sha256": "d67b5c1a50b10872550cb2c2f0c5ac862558a7e92d58496ad2ab2dea391c2f03"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "03b8a4a05001b899686e03c82986d87f37c8158841e0ca30ef0bbbadb59e0252",
+          "sha256": "60e2058e5c9f35b626d751589e74393ac55a58a567729def5bd8020f8057f274"
+        },
+        {
+          "path": "server/tests/security/test_upload_history_browser.cjs",
+          "before_sha256": "80427f3e4a7e69d9d9f565493149d1f1c1194d7a41b1fc471285aca7900a584e",
+          "sha256": "add0b9db2d80a6c0cf4cfa378276e8f78839c684e009c3b786f8bad2c1afcab2"
+        },
+        {
+          "path": "server/tests/security/test_upload_resume_browser.cjs",
+          "before_sha256": "4d3fbfd136c5d04fc04f11afe9e42b55200fb4091a4f70100271446bb9586152",
+          "sha256": "d37abb35d30a8b47cf0238a725fc9188fd219f192f98fc71a167d0d0ae430e13"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Offer a time-limited screen wake request during a visible transfer and keep upload controls reachable by keyboard behind the story tray. No change to server authority or upload storage."
+    },
+    {
+      "feature": "search-eligibility-ancestors-20261224",
+      "source_commit": "ab83f74f5bc471ec80b5ffac23d4d256b9c9c631",
+      "base_commit": "55779e6210cc1f4a3d1014011c45513ee42da5e1",
+      "files": [
+        {
+          "path": "server/backend/app/access/semantic_eligibility.py",
+          "before_sha256": "185b66c8aed84a7e04be2c570119ba65fa47cc0ec2d1b8bed39776c0fc4b6d93",
+          "sha256": "d8417f0904d0177b0e57d5354ff84ea555ccbea94731f9bef5775754b5cf741f"
+        },
+        {
+          "path": "server/tests/security/test_semantic_cached_sql_grammar.py",
+          "before_sha256": "9d673f899eae9ff50b1b3a3670c57eef8a2e40931332f21b6a462a4317620cc0",
+          "sha256": "6a0f234c1bae348805f9d5f3e75806ab7ebcf50b50f015d1ce8c7bdc75f6884d"
+        },
+        {
+          "path": "server/tests/security/test_semantic_eligibility.py",
+          "before_sha256": "3e289e6739ddeea889e1a4fe0f328a2956251a6958fedb925f5d34ac83baf483",
+          "sha256": "6537fa02fe3b708afade650545a779b1b31d77c385e0ff1f4d6f315df5ca2316"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Ignore unrelated directory entry changes above private Search roots while checking path identity, owner, mode and reparse status. Preserve full protected directory and file checks. Exercise warm result parity, directory replacement and metadata changes."
     }
   ]
 }

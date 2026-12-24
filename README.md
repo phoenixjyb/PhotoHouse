@@ -6,6 +6,15 @@
 
 [Use Jude / 使用小贾](docs/JUDE_ASSISTANT.md) · [Release status / 交付进展](docs/PROJECT_STATUS.md)
 
+[Share with family / 邀请家人分享](docs/FAMILY_CONTRIBUTIONS.md)
+
+Invite a relative, resume a video upload, review photos and turn approved
+uploads into a story. The family sharing guide covers the latest source.
+Windows deployment and an iPhone trial are still pending.
+
+家庭分享指南介绍如何邀请亲友、断点续传视频、审核照片，以及把通过审核的内容编成故事。
+这些改进还需部署到 Windows，并用 iPhone 实机试用。
+
 The December 12 Windows release includes mobile reader controls and keeps
 Jude’s latest reply in view. The guide also covers local changes awaiting
 release, including voice paging and returning to the same result after a preview.

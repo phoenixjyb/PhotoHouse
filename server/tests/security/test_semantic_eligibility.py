@@ -189,6 +189,34 @@ class SemanticEligibilityTests(unittest.TestCase):
         with self.assertRaises(SemanticEligibilityUnavailable):
             store.read_and_validate(hashes, artifacts, library_id="family-a")
 
+    def test_direct_policy_directory_change_still_refuses(self):
+        hashes, artifacts, document = self.make_document(2)
+        digest = self.write(document)
+        original = self.base.stat()
+
+        def touch_directory(_amount):
+            os.utime(self.base, ns=(original.st_atime_ns, original.st_mtime_ns - 5_000_000_000))
+
+        with self.assertRaises(SemanticEligibilityUnavailable):
+            self.validate(hashes, artifacts, digest, charge=touch_directory)
+
+    def test_replaced_ancestor_of_same_policy_directory_is_detected(self):
+        from app.access.semantic_eligibility import _ancestor_snapshot
+
+        outer = self.base / "outer"
+        outer.mkdir(mode=0o700)
+        private = outer / "private"
+        private.mkdir(mode=0o700)
+        before = _ancestor_snapshot(private)
+        self.assertIsNotNone(before)
+        previous = self.base / "previous"
+        outer.rename(previous)
+        outer.mkdir(mode=0o700)
+        (previous / "private").rename(private)
+        after = _ancestor_snapshot(private)
+        self.assertIsNotNone(after)
+        self.assertNotEqual(before[-2], after[-2])
+
     def test_read_checks_cancellation_and_charges_each_bounded_chunk_before_read(self):
         hashes, artifacts, document = self.make_document(3)
         digest = self.write(document)

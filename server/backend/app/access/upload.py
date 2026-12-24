@@ -287,7 +287,7 @@ class UploadRuntime:
             # after DB failure remains reviewable, and canonical files are never deleted.
             temporary.unlink()
 
-    def history(self, token, *, page=1):
+    def history(self, token, *, page=1, notes_for=None):
         """Own receipts only, with current library access checked in one snapshot.
 
         This read never stats incoming files, prepares media or retries jobs. Receipt
@@ -300,24 +300,32 @@ class UploadRuntime:
 
         if type(page) is not int or not 1 <= page <= 100000:
             raise ValueError('Invalid page')
+        if notes_for is not None:
+            from .provisioning import _library, PlanRejected
+            try:
+                _library(notes_for)
+            except PlanRejected:
+                raise TransportError(400, 'Invalid request') from None
         with self.access.connection_factory() as connection:
             service = AccessService(connection, clock=self.access.clock)
             with service._transaction():
                 account = service._session(token)['account_id']
                 if not service._may_submit(account):
                     raise AccessDenied('Access denied')
+                if notes_for is not None:
+                    service._require(token, notes_for, 'library.read')
                 total = connection.execute('SELECT count(*) FROM access_uploads WHERE account_id=?',
                                            (account,)).fetchone()[0]
                 if not 0 <= total <= 2147483647:
                     raise TransportError(503, 'Upload history unavailable')
                 rows = connection.execute('''SELECT u.asset_id,u.created_at,u.bytes,u.state,
-                    a.status,a.mime,scope.library_id FROM access_uploads u
+                    a.status,a.mime,scope.library_id,u.destination_library_id FROM access_uploads u
                     JOIN assets a ON a.id=u.asset_id
                     LEFT JOIN access_asset_libraries scope ON scope.asset_id=a.id
                     WHERE u.account_id=? ORDER BY u.id DESC LIMIT 10 OFFSET ?''',
                     (account, (page-1)*10)).fetchall()
                 items = []
-                for asset, created, size, receipt, status, mime, mapped in rows:
+                for asset, created, size, receipt, status, mime, mapped, destination in rows:
                     if (type(asset) is not int or not 1 <= asset <= 2**63-1
                             or type(created) is not int or not 0 <= created <= 253402300799
                             or not valid_receipt_media(mime, size)):
@@ -332,6 +340,59 @@ class UploadRuntime:
                                 state, library = 'available', mapped
                             except AccessDenied:
                                 pass
-                    items.append(dict(asset_id=str(asset), created_at=created, bytes=size,
-                                      kind='video' if mime.startswith('video/') else 'image', state=state, library_id=library))
+                    item = dict(asset_id=str(asset), created_at=created, bytes=size,
+                                kind='video' if mime.startswith('video/') else 'image',
+                                state=state, library_id=library)
+                    if notes_for is not None:
+                        # A pending upload is never a library asset. Only advertise
+                        # the matching notes action, never another destination.
+                        item['notes_available'] = destination == notes_for and (
+                            state == 'awaiting_review' or library == notes_for)
+                    items.append(item)
                 return dict(page=page, page_size=10, total=total, items=items)
+
+    def story_selection(self, token, library_id, asset_ids):
+        """Resolve own approved receipts to ordered story references in one snapshot."""
+        from .library import _integer
+        from .resumable import valid_receipt_media
+        from .service import AccessService
+        from .story_outline import MAX_ITEMS
+        from .transport import TransportError
+
+        if (type(library_id) is not str or not 1 <= len(library_id) <= 128
+                or any(ord(char) < 32 for char in library_id)
+                or type(asset_ids) is not list or not 1 <= len(asset_ids) <= MAX_ITEMS
+                or any(type(value) is not str for value in asset_ids)):
+            raise TransportError(400, 'Invalid request')
+        ids = [_integer(value, 2**63 - 1) for value in asset_ids]
+        if len(set(ids)) != len(ids) or any(str(asset) != value for asset, value in zip(ids, asset_ids)):
+            raise TransportError(400, 'Invalid request')
+
+        with self.access.connection_factory() as connection:
+            service = AccessService(connection, clock=self.access.clock)
+            with service._transaction():
+                account = service._session(token)['account_id']
+                if not service._may_submit(account):
+                    raise TransportError(403, 'Access denied')
+                try:
+                    service._require(token, library_id, 'story.write')
+                except AccessDenied:
+                    raise TransportError(403, 'Access denied') from None
+
+                # The current assignment takes precedence over the originally requested
+                # destination. Older manually approved receipts may lack an approval mode.
+                placeholders = ','.join('?' for _ in ids)
+                rows = connection.execute(f'''SELECT u.asset_id,a.mime,u.bytes FROM access_uploads u
+                    JOIN assets a ON a.id=u.asset_id
+                    JOIN access_asset_libraries scope ON scope.asset_id=a.id
+                    WHERE u.account_id=? AND scope.library_id=? AND u.state='assigned'
+                    AND (a.status IS NULL OR a.status='active')
+                    AND a.id IN ({placeholders})''', (account, library_id, *ids)).fetchall()
+                if len(rows) != len(ids) or any(not valid_receipt_media(mime, size)
+                                                for _, mime, size in rows):
+                    raise TransportError(403, 'Access denied')
+                kinds = {asset: 'video' if mime.startswith('video/') else 'image'
+                         for asset, mime, _ in rows}
+                return {'library_id': library_id,
+                        'items': [{'id': value, 'kind': kinds[asset]}
+                                  for value, asset in zip(asset_ids, ids)]}

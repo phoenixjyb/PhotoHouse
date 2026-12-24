@@ -48,6 +48,32 @@ class SemanticCachedSQLGrammarEndpointTests(unittest.TestCase):
         self.assertTrue(any(bridge_calls))
         self.assertEqual(second.json(), first.json())
 
+    def test_warm_search_survives_a_sibling_write_above_the_private_policy_folder(self):
+        from app.access.semantic_search import SemanticSearchReads
+
+        private = self.bulk_directory / 'private'
+        private.mkdir(mode=0o700)
+        self.policy_path = private / 'eligibility.json'
+        self.select_policy(self.document)
+        first = self.query()
+        self.assertEqual(first.status_code, 200, first.text)
+
+        # Interleave a real, unrelated directory entry with the policy read.
+        # Leave the reader, cache, and policy bytes untouched.
+        sibling = self.bulk_directory / 'other-upload.tmp'
+        original = SemanticSearchReads._charge_policy_bytes
+
+        def charge(reader, amount):
+            original(reader, amount)
+            if not sibling.exists():
+                sibling.write_bytes(b'unrelated')
+
+        with patch.object(SemanticSearchReads, '_charge_policy_bytes', charge):
+            second = self.query()
+        self.assertTrue(sibling.exists())
+        self.assertEqual(second.status_code, 200, second.text)
+        self.assertEqual(second.json(), first.json())
+
     def test_cold_store_miss_falls_back_to_full_artifact_parser(self):
         from app.access import semantic_search
 

@@ -210,6 +210,37 @@ class UploadAutoApprovalTests(unittest.TestCase):
         self.assertEqual(1, len(self.rows('SELECT * FROM access_uploads')))
         self.assertEqual(1, len(self.rows('SELECT * FROM access_provisioning_receipts')))
 
+    def test_browser_requests_manual_review_even_with_automatic_import_policy(self):
+        self.assertEqual(200, self.set_policy(self.fixture.owner_token, 'family-a').status_code)
+        data = promotion_fixture.png(640, 489)
+        digest = hashlib.sha256(data).hexdigest()
+        headers = self.headers(self.fixture.member_token)
+        body = {'request_id': 'a' * 32, 'batch': 'b' * 32, 'filename': 'photo.png',
+                'bytes': len(data), 'sha256': digest, 'kind': 'image', 'review_library_id': 'family-a'}
+        created = self.client.post('/upload-sessions', headers=headers, json=body)
+        self.assertEqual(201, created.status_code, created.text)
+        self.assertEqual('family-a', created.json()['destination_library_id'])
+        url = '/upload-sessions/' + created.json()['upload_id']
+        part = self.client.put(url, headers={**headers, 'Content-Type': 'application/octet-stream',
+            'Upload-Offset': '0', 'X-Chunk-SHA256': digest}, content=data)
+        self.assertEqual(200, part.status_code)
+        self.assertEqual('family-a', part.json()['destination_library_id'])
+        for invalid in ('family-b', '', None, 1):
+            refused = self.client.post(url + '/complete', headers=headers,
+                                       json={'review_library_id': invalid})
+            self.assertIn(refused.status_code, (400, 409))
+        self.assertEqual([], self.rows('SELECT * FROM access_uploads'))
+        receipt = self.client.post(url + '/complete', headers=headers, json={'review_library_id': 'family-a'})
+        self.assertEqual(200, receipt.status_code, receipt.text)
+        self.assertEqual('awaiting_review', receipt.json()['approval_state'])
+        for repeated in ({'review_library_id': 'family-a'}, {}):
+            self.assertEqual(receipt.json(), self.client.post(
+                url + '/complete', headers=headers, json=repeated).json())
+        self.assertEqual([('family-a', 'incoming', None)], [tuple(r) for r in self.rows(
+            'SELECT destination_library_id,state,approval_mode FROM access_uploads')])
+        self.assertEqual([], self.rows('SELECT * FROM access_provisioning_receipts'))
+        self.assertEqual(5, len(self.rows("SELECT * FROM tasks WHERE state='awaiting_review'")))
+
     def test_lost_resumable_completion_reply_is_idempotent_after_auto_approval(self):
         self.assertEqual(200, self.set_policy(self.fixture.owner_token, 'family-a').status_code)
         data = promotion_fixture.png(640, 484)

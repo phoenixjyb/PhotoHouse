@@ -1,5 +1,33 @@
 # Current project status
 
+## December 24 source update
+
+**Merged into main.** [PR #166](https://github.com/phoenixjyb/PhotoHouse/pull/166)
+keeps Jude’s bilingual Search context across reopens.
+[PR #167](https://github.com/phoenixjyb/PhotoHouse/pull/167) adds contributor
+invitations and resumable uploads. [PR #168](https://github.com/phoenixjyb/PhotoHouse/pull/168)
+adds HEIC stills and multi-file selection. [PR #169](https://github.com/phoenixjyb/PhotoHouse/pull/169)
+adds private invitation links and guides relatives through joining.
+
+**Local tests.** A contributor uploaded a generated HEIC photo and MP4 to one
+library and added a Family note. The owner reviewed the files. The contributor
+saved a story using both and reopened it in the selected order. A second
+account could read it without gaining edit access. A separate test selected
+48 photos across five upload pages and checked all six pages in the editor.
+The contributor could undo a page of picks and keep earlier choices. See the
+[bilingual contributor guide](FAMILY_CONTRIBUTIONS.md).
+
+Edge and WebKit on macOS played a prepared test clip from a shared story
+and returned to the same frame. The fixture supplied the prepared file.
+Chromium and WebKit each completed a generated 129 MiB transfer after
+interruption, with one receipt. The 16 GiB boundary used a virtual file.
+Screen-on requests used a simulated device, including refusal and release.
+
+**Still to verify.** The Windows server was offline during this work. The next
+trial needs a signed-in iPhone, a real interruption and resume, the optional
+screen control where available, and playback after owner approval and Windows
+video preparation. The dated Windows records below cover earlier builds.
+
 ## December 13 review
 
 **Windows.** The last verified API and Web release was

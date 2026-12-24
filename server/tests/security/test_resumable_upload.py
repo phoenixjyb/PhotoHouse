@@ -55,6 +55,34 @@ class ResumableUploadTests(unittest.TestCase):
         self.mutate("UPDATE access_uploads SET state='assigned'")
         self.assertEqual(received,self.complete(row).json())
 
+    def test_browser_resume_recognizes_older_unbound_transfer_without_retargeting(self):
+        row, body = self.create()
+        self.assertEqual(200, self.append(row, self.data[:16]).status_code)
+        resumed, _ = self.create(review_library_id='family-a')
+        self.assertEqual(row['upload_id'], resumed['upload_id'])
+        self.assertEqual(16, resumed['offset'])
+        self.assertNotIn('destination_library_id', resumed)
+        self.assertEqual(200, self.append(resumed, self.data[16:], 16).status_code)
+        url = '/upload-sessions/' + row['upload_id'] + '/complete'
+        self.assertEqual(409, self.client.post(url, headers=self.headers,
+                         json={'review_library_id': 'family-a'}).status_code)
+        done = self.complete(row)
+        self.assertEqual(200, done.status_code)
+        self.assertEqual(done.json(), self.create(review_library_id='family-a')[0])
+        self.assertEqual(1, len(self.f.rows('SELECT * FROM access_uploads WHERE destination_library_id IS NULL')))
+        self.assertEqual(409, self.client.post('/upload-sessions', headers=self.headers,
+            json={**body, 'filename': 'different.png', 'review_library_id': 'family-a'}).status_code)
+
+    def test_manual_destination_requires_membership_and_never_overrides_another_target(self):
+        stored, body = self.create(review_library_id='family-a')
+        self.assertEqual('family-a', stored['destination_library_id'])
+        self.assertEqual(stored, self.create(review_library_id='family-a')[0])
+        for change in ({'review_library_id': None}, {'review_library_id': '  '},
+                       {'destination_library_id': 'family-a'}, {'review_library_id': 'family-b'}):
+            self.assertIn(self.client.post('/upload-sessions', headers=self.headers, json={**body, **change}).status_code,
+                          (400, 401, 403, 404))
+        self.assertEqual(1, len(self.f.rows('SELECT * FROM access_upload_transfers')))
+
     def test_duplicate_chunk_conflicts_and_get_reports_confirmed_offset(self):
         row,_=self.create();self.assertEqual(self.append(row).status_code,200)
         self.assertEqual(self.append(row).status_code,409)

@@ -39,7 +39,10 @@ SOURCE = ''' FROM access_uploads u JOIN assets a ON a.id=u.asset_id
     WHERE p.state='active' AND m.status='approved'
     AND (m.expires_at IS NULL OR m.expires_at>?)
     AND (a.status IS NULL OR a.status='active')'''
-PENDING = " AND u.state='incoming' AND scope.asset_id IS NULL"
+# Match the same destination rule as _item before counting and paginating.
+# Older incoming files without a requested library keep their review path.
+PENDING = """ AND u.state='incoming' AND scope.asset_id IS NULL
+    AND (u.destination_library_id IS NULL OR u.destination_library_id=m.library_id)"""
 
 
 @dataclass(frozen=True)
@@ -260,7 +263,7 @@ class UploadReviewRuntime:
                 self._owner(access, token, library)
                 return automatic_photo_progress(db, library)
 
-    def review(self, token, library, asset):
+    def review(self, token, library, asset, version=1):
         with self._database(read_only=True)() as db:
             access = self._service(db)
             with access._transaction():
@@ -271,12 +274,17 @@ class UploadReviewRuntime:
                 library_id=library, operator_account_id=actor, asset_ids=[asset])
             with access._transaction():
                 self._owner(access, token, library)
-                self._item(access, library, asset)
+                current = self._item(access, library, asset)
             expected = envelope['plan']['expected']
-            return dict(asset_id=str(asset), library_id=library,
+            result = dict(asset_id=str(asset), library_id=library,
                 plan=json.dumps(envelope, separators=(',', ':')),
                 current_readers=expected['current_readers'],
                 current_original_readers=expected['current_original_readers'])
+            if version == 2:
+                # The notes endpoint authorizes a new read on explicit request.
+                # Unbound legacy uploads have no library-scoped notes action.
+                result['notes_available'] = current[10] == library
+            return result
 
     def approve(self, token, library, asset, raw):
         try:
@@ -399,10 +407,10 @@ async def upload_preview(asset_id: str, request: Request):
 @router.post('/admin/uploads/{asset_id}/review')
 async def review_upload(asset_id: str, request: Request):
     token, _ = credentials_from_request(request, allow_query=True)
-    query = _query(request, {'library'})
+    query = _query(request, {'library', 'version'})
     await _body(request, set())
     result = await run_in_threadpool(_call, _review_runtime(request), 'review', token,
-        query['library'], _integer(asset_id, 2**63-1))
+        query['library'], _integer(asset_id, 2**63-1), _integer(query.get('version', '1'), 2))
     return JSONResponse(result)
 
 
