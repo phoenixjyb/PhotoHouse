@@ -44286,6 +44286,47 @@
       "authorization_changed": false,
       "schema_changed": false,
       "notes": "Optionally match local basenames and queue positions to this batch on fresh personal receipts. Clear labels at the panel boundary and separate duplicates from files needing attention."
+    },
+    {
+      "feature": "shared-story-video-return-20261224",
+      "source_commit": "b0f14b9a9812f9c31b72fa5fe49c69ec64977e96",
+      "base_commit": "6c441920ccd91c63efe5f62c3243f034ecbcb382",
+      "files": [
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": "1c6ee7b2b1c787ba801c820444db2e0b0e9e9f9afbbdb894d3e6eea4f5a21e0c",
+          "sha256": "825e99f6bfc2a872cfc665ee76ae7aab362b01267b3838e3c114d188c8609136"
+        },
+        {
+          "path": "docs/WEB_DEVELOPMENT.md",
+          "before_sha256": "b22c0a0f28d5cb0b6e590e0568f2fee09007ac7d4584e02db501eea25cb07b9c",
+          "sha256": "e3b3fc6bb067b0d8dd3aa77025c5106f48598928e5d70aacbf82cc3347eba726"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "d5c2ccc6e12ed5bd7733e7f97a8a8d76a63a4d809b4ffef47474aa7c34578040",
+          "sha256": "00257379a0411a76ce92b87ff1f112614c3063f2ba95bc4312487a78430b13db"
+        },
+        {
+          "path": "server/backend/app/ui/access/story-workspace.js",
+          "before_sha256": "f63bf9067155add709aa211c3379421fdf5f434544d011f5073975cb7e2457a0",
+          "sha256": "88cc5739ca465fab41b56717b97d6b93b2beb3fd7a5a254cb77cbbcb55fd3502"
+        },
+        {
+          "path": "server/tests/security/test_video_upload_review_browser.cjs",
+          "before_sha256": "558528fe0b742f900ec752f8ed1d53d2a319f7604a89e2c02d1e8e644813a03e",
+          "sha256": "102cfd03890ce43b1eb6026e360559c2caa31c9d26be2a9bb558fd46f68c4452"
+        },
+        {
+          "path": "server/tests/security/upload_review_browser_bridge.py",
+          "before_sha256": "479d345a49d22cd7ab39e96bb6d5740e1ebe7f9549c995cc007fab8d1e2b0b34",
+          "sha256": "96e189ad76de362defc20113faedc2cf31903fe303b75c0f6950f696c7a1ced4"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Open the selected clip over the reader. Preserve the original story frame, protect the private playback route and restore keyboard focus on close."
     }
   ]
 }
