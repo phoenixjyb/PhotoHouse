@@ -43963,6 +43963,62 @@
       "authorization_changed": true,
       "schema_changed": false,
       "notes": "Request manual Web review for the selected library and return note eligibility on scoped history reads. Filter each owner inbox by destination before counting or paging. Preserve native auto approval policies and require explicit recovery of old unbound transfers."
+    },
+    {
+      "feature": "family-owner-upload-review-20261224",
+      "source_commit": "50a7ccfffcf483f096dc8f19ba05eaaf9db7080d",
+      "base_commit": "56d0ee5828b67f019a6179a77afff3e22773e7e5",
+      "files": [
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": "b72687e522234de104f8c60ae98f04d2055cad9c3ef528311d91c191b8f3bd36",
+          "sha256": "37dcc2b7e77ec3225c4e4296c2bbffd54a0121fc9dd16ad3cf47de86d70b61f2"
+        },
+        {
+          "path": "docs/WEB_DEVELOPMENT.md",
+          "before_sha256": "f5939bba9fd8ddb8fbae96714930a58c9ef5b23add3961664a9ed0c3b4cc9c5f",
+          "sha256": "c34f6f70d0ef41fbb9f5bbaca1a604e9e20bf964e9ee9bf67c44b730376a6972"
+        },
+        {
+          "path": "server/backend/app/access/upload_review.py",
+          "before_sha256": "90003d3b38a43cd90fe9cd0a5d4430f7a1e0fef4a33ceb8b7b88f55766f41a95",
+          "sha256": "c81393afeea9f95e928e02ae34fca430000624eb89e99bbf230b65d15e6adf27"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "5affe91e42a28d42f98410e5bc20cafa8d0776df3766810a7f17692a35f6e465",
+          "sha256": "d062f7eb389e468160280900369eb252d207e5e4bf48b9264c3d92f2d7ee7383"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "7b9db8659ae61bbd9740eedcb471133b860010c672b093eefbe85240a293fb47",
+          "sha256": "3ab2c9b0dabf11650388bf1773fc2facb704a090c33439799ce6064da57efff2"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "5d2e53f461c8e2d12825e6e577e7012a95efea3232e5b67210e4bb3037bed3b6",
+          "sha256": "429602c05870106cf57f0f84984f2a2550421a41f20c267d75347ebc7714703b"
+        },
+        {
+          "path": "server/tests/security/test_upload_review.py",
+          "before_sha256": "6819f77c88cde18cb303fa6d921d5281b1c3137c0c0cd36e5ce1c699cf350fa8",
+          "sha256": "ff2559e73e24b53e81e853f3f3608c6669177bda8005eb7fedf29385f0e45fd7"
+        },
+        {
+          "path": "server/tests/security/test_upload_review_browser.cjs",
+          "before_sha256": "f76c661db4da8113af276b1bf87ca2e28539d6ebffad6ab5fd2335cb9800ef18",
+          "sha256": "6ffe0948555a99543302599eb1391cc8dea45a4ce9fea324865c7d71eb0315cc"
+        },
+        {
+          "path": "server/tests/security/test_video_upload_review_browser.cjs",
+          "before_sha256": "06b4a92b82ea2d4c109ed5c25e407d47285dfe7cc053f169e578095c673ae42a",
+          "sha256": "bc044f1976e6c341603e594ad5b770a869ea72f6cb6f4f168a5f4f06f49a76b6"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Review a page one item at a time with explicit decisions and optional gallery navigation. Preserve the per-item plan on retry and authorize the owner separately when reading Family notes."
     }
   ]
 }
