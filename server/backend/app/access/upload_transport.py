@@ -98,10 +98,12 @@ async def own_uploads(request: Request):
     upload = runtime(request, allow_query=True)
     token, _mode = credentials_from_request(request, allow_query=True)
     pairs = list(request.query_params.multi_items())
-    if len(pairs) != len(dict(pairs)) or set(dict(pairs)) - {'page'}:
+    if len(pairs) != len(dict(pairs)) or set(dict(pairs)) - {'page', 'notes_for'}:
         raise TransportError(400, 'Invalid request')
-    page = _integer(dict(pairs).get('page', '1'), 100000)
-    return JSONResponse(await run_in_threadpool(upload.history, token, page=page))
+    query = dict(pairs)
+    page = _integer(query.get('page', '1'), 100000)
+    return JSONResponse(await run_in_threadpool(upload.history, token, page=page,
+                                                notes_for=query.get('notes_for')))
 
 
 @router.get('/upload-preparation')
@@ -213,9 +215,11 @@ async def append_transfer(upload_id: str, request: Request):
 async def complete_transfer(upload_id: str, request: Request):
     upload=runtime(request)
     transfer=Transfers(upload,on_received=auto_approval(request,upload));token,_=credentials_from_request(request)
-    await _body(request,set())
+    body = await _body(request, set(), optional_fields={'review_library_id'})
     if not _TRANSFER_SLOTS.acquire(blocking=False): raise TransportError(429,'Upload busy')
-    try: result=await run_in_threadpool(transfer.complete,token,upload_id)
+    try:
+        result = await run_in_threadpool(transfer.complete, token, upload_id,
+                                         review_library_id=body.get('review_library_id'))
     finally: _TRANSFER_SLOTS.release()
     return JSONResponse(result)
 

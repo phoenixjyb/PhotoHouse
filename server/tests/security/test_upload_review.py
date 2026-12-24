@@ -248,6 +248,29 @@ class UploadReviewTests(unittest.TestCase):
                          {item['id'] for item in second_page.json()['items']},
                          {str(item['asset_id']) for item in uploaded})
 
+    def test_shared_member_inbox_counts_and_rows_exclude_other_destinations(self):
+        f = self.fixture
+        f.mutate("""INSERT INTO access_memberships
+            (account_id,library_id,status,role,revision,expires_at,originals,approved_by)
+            VALUES (?,'family-b','approved','viewer',1,NULL,0,?)""",
+            (f.member_id, f.other_id))
+        a = f.uploads.store(f.member_token, promotion_base.png(641, 480),
+                            'one.png', '1' * 32, 'family-a')['asset_id']
+        b = f.uploads.store(f.member_token, promotion_base.png(642, 480),
+                            'two.png', '2' * 32, 'family-b')['asset_id']
+        legacy = self._upload()['asset_id']
+        for library, token, expected, hidden in (
+                ('family-a', f.owner_token, a, b), ('family-b', f.other_token, b, a)):
+            with self.subTest(library=library):
+                response = self.client.get('/admin/uploads?library=' + library,
+                                           headers=self._headers(token))
+                self.assertEqual(200, response.status_code)
+                data = response.json()
+                self.assertTrue(data['can_review'])
+                self.assertEqual(2, data['total'])
+                self.assertEqual({str(expected), str(legacy)}, {row['id'] for row in data['items']})
+                self.assertIn(self._review(hidden, token, library).status_code, (401, 403, 404))
+
     def test_member_nonoperator_sees_empty_list_and_cannot_review_or_approve(self):
         uploaded = self._upload()
         listing = self.client.get('/admin/uploads?library=family-a&page=1',

@@ -17,6 +17,20 @@ invited library opens with the role and shortcuts to browse or add photos or
 videos. Member uploads still require owner approval. Links expire with the
 invitation after 24 hours and can be cancelled by the owner.
 
+The Web uploader sends the selected `review_library_id` on session creation and
+again on completion. The server persists the destination, checks it before
+writing and completing the file, and skips automatic approval for this explicit
+review request. Native callers that use `destination_library_id` and complete
+with an empty object retain the existing owner policy. Older servers refuse
+the new create request before receiving any file bytes. A matching old recovery
+pointer can still resolve the original unbound transfer without redirecting it.
+
+The review inbox filters the requested destination before counting and paging.
+Legacy unbound submissions retain their original review path. `GET /uploads`
+accepts an optional `notes_for` library to return a `notes_available` flag on
+each personal receipt. The original response stays unchanged if omitted. Notes
+are fetched only when opened, with a fresh rights check.
+
 My uploads can pass up to 48 approved owner or contributor uploads from the
 current library to the guided story editor in selection order. The temporary
 selection spans history pages and is cleared when the panel closes, the browser

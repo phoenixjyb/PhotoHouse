@@ -22,7 +22,8 @@
    then tap **Add photos or videos** again to add more. Check the filenames,
    count and total size. Tap **Remove** beside a file or **Clear selection**
    to start over. These controls only change your selection.
-4. Tap **Send for review** and keep the page visible. The first progress bar
+4. Check the library shown above the file picker. Tap **Send for review**
+   and keep the page visible. The first progress bar
    counts finished files. The second shows the current file being checked and
    sent. Your family can see the photos after the owner approves them.
 5. If you paused in the open tab, tap **Resume upload**. If you locked the phone,
@@ -40,6 +41,19 @@ send the MOV separately if you want to include motion.
 Each MP4 or MOV can be up to **16 GiB**.
 For long videos, use reliable Wi-Fi and keep the same copy in Files. Exporting
 a video again can change its bytes and start another transfer.
+
+### Leave a Family note
+
+Open **My uploads** in the library you sent the files to. Tap **Family notes**
+on a receipt, including one awaiting review. When the library accepts notes,
+you can write a memory or add a recording. Choose whether it belongs to that
+one photo or video, or to all items in that upload. A group note can be read
+alongside any approved item from that upload. The reviewer can see notes
+before approval. Local transcription and suggestions require separate consent.
+
+Uploads without a selected library do not have a notes button. If you resume
+one of those older transfers, the app asks you to confirm its original review
+rules before it sends more data. Stopping the batch leaves received items intact.
 
 ### Make a story from your uploads
 
@@ -72,7 +86,7 @@ clears the temporary selection.
    可以一次多选，也可以分几次添加。
    提交前核对文件名、数量和总大小。轻点文件旁的**移除**可取消单个选择，
    也可以**清空所选文件**重新选择。手机里的原文件会保留。
-4. 轻点**提交审核**，让页面保持在前台。第一条进度条显示已处理的文件数，
+4. 核对选取按钮上方的相册库名称，轻点**提交审核**，让页面保持在前台。第一条进度条显示已处理的文件数，
    第二条显示当前文件的检查和上传进度。主人审核后，家人才能在共享相册里看到。
 5. 暂停后可在原页面点**继续上传**。如果锁屏、切换应用或关闭了页面，
    用原浏览器和原账号打开同一个相册库，重新选择**文件名和内容都相同**的文件，
@@ -86,6 +100,17 @@ clears the temporary selection.
 
 MP4、MOV 视频每个最多 **16 GiB**。长视频建议使用稳定的 Wi-Fi，保留同一份
 视频以便续传。重新导出可能改变文件内容，需要从头上传。
+
+### 给家人留言
+
+进入提交时选择的相册库，打开**我的上传**，在记录上轻点**家庭留言**。
+即使还在等待审核，只要相册库已开启留言功能，就可以写下回忆或添加录音。
+你可以只给一张照片或一个视频留言，也可以给整批内容留言。
+其中任何一项通过审核后，能查看该项的家人也能看到整批留言。
+审核人可在审核前看到留言。本地转写和建议需要你另行同意。
+
+没有指定相册库的旧上传不显示留言按钮。续传这些文件时，页面会先请你确认
+是否沿用原来的审核方式。停止本批上传后，已收到的文件仍会保留。
 
 ### 用自己上传的照片和视频讲故事
 

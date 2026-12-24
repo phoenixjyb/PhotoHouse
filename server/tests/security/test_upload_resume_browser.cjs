@@ -39,6 +39,7 @@ function rpc(body){
 const MiB=1024*1024,chunk=4*MiB,limit=16*1024*MiB;
 const errors=[],outside=[],creates=[],puts=[],completions=[];
 let busy=false,dropPut=false,dropComplete=false,boundary=null;
+let createLegacy=false;
 const expectStatus=(page,pattern)=>page.locator('#web-upload-status').filter({hasText:pattern}).waitFor();
 // Isolated WebKit interception can drop Set-Cookie even on a successful
 // test login. Model that context's cookie jar in the pipe, never a real token.
@@ -54,15 +55,26 @@ async function intercept(route){
   const raw=req.postDataBuffer()||Buffer.alloc(0);
   const failure=status=>route.fulfill({status,contentType:'application/json',body:'{}'});
   if(boundary&&pathname.startsWith('/upload-sessions')){
-    const item={upload_id:'b'.repeat(32),offset:limit-chunk,chunk_bytes:chunk,bytes:limit,state:'uploading',asset_id:null};
+    const item={upload_id:'b'.repeat(32),offset:limit-chunk,chunk_bytes:chunk,bytes:limit,state:'uploading',asset_id:null,
+      destination_library_id:'family-a'};
     if(pathname==='/upload-sessions')boundary.body=req.postDataJSON();
     else if(method==='PUT'){
       boundary.offset=headers['upload-offset'];boundary.length=raw.length;item.offset=limit;
-    }else if(pathname.endsWith('/complete'))Object.assign(item,{offset:limit,state:'complete',asset_id:'99999'});
+    }else if(pathname.endsWith('/complete')){
+      assert.deepEqual(req.postDataJSON(),{review_library_id:'family-a'});
+      Object.assign(item,{offset:limit,state:'complete',asset_id:'99999',approval_state:'awaiting_review'});
+    }
     return route.fulfill({status:200,json:item});
   }
   if(busy&&method==='PUT'){busy=false;return failure(429);}
-  const response=await rpc({method,path:pathname+url.search,headers,body:raw.toString('base64')});
+  let input=raw;
+  if(createLegacy&&pathname==='/upload-sessions'){
+    createLegacy=false;
+    const legacy=req.postDataJSON();
+    delete legacy.review_library_id;
+    input=Buffer.from(JSON.stringify(legacy));
+  }
+  const response=await rpc({method,path:pathname+url.search,headers,body:input.toString('base64')});
   if(webkit&&response.headers['set-cookie']){
     const cookie=response.headers['set-cookie'];
     const prefix=/^(__Host-ph_session=[A-Za-z0-9_-]{43});/.exec(cookie);
@@ -151,6 +163,7 @@ async function runBoundary(page){
   await page.locator('#web-upload-status').filter({hasText:/已收到 1|1 received/}).waitFor({timeout:360000});
   assert.equal(await page.evaluate(()=>window.checkedBytes),limit);
   assert.equal(boundary.body.bytes,limit);
+  assert.equal(boundary.body.review_library_id,'family-a');
   assert.equal(boundary.body.sha256,expected.digest('hex'));
   assert.equal(boundary.offset,String(limit-chunk));
   assert.equal(boundary.length,chunk);
@@ -193,6 +206,7 @@ async function runBoundary(page){
     await expectStatus(page,/相册正忙|PhotoHouse is busy/);
     await expectStatus(page,/上传中断|Upload interrupted/);
     assert.equal(creates[0].body.sha256,expected);assert.equal(creates[0].body.kind,'video');
+    assert.equal(creates[0].body.review_library_id,'family-a');
     assert.deepEqual(puts,[[0,chunk]]);
     const saved=await page.evaluate(()=>localStorage.getItem('photohouse.upload.v1'));
     assert.equal(JSON.parse(saved).length,1);
@@ -243,6 +257,34 @@ async function runBoundary(page){
     await page.locator('#web-upload-cancel').click();
     await expectStatus(page,/已停止|Batch stopped/);
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('photohouse.upload.v1')).length),1);
+    // Recreate a pre-upgrade request on the same test server. No current
+    // pointer may accept a response missing its selected library.
+    const legacy={name:'Previous.mov',mimeType:'video/quicktime',buffer:video};
+    const beforeLegacy=puts.length;
+    createLegacy=true;
+    await choose(page,legacy);await send(page);
+    await expectStatus(page,/上传中断|Upload interrupted/);
+    const original=creates.at(-1);
+    assert.equal(original.result.destination_library_id,undefined);
+    assert.equal(puts.length,beforeLegacy);
+    // Model the old browser's exact opaque key, never an unscoped file name.
+    const pointers=await page.evaluate(()=>JSON.parse(localStorage.getItem('photohouse.upload.v1')));
+    const pointer=pointers.find(row=>row.requestId===original.body.request_id);
+    assert.ok(pointer);
+    pointer.key=createHash('sha256').update(JSON.stringify(
+      [pointer.scope,legacy.name,'video',video.length,original.body.sha256])).digest('hex');
+    await page.evaluate(rows=>localStorage.setItem('photohouse.upload.v1',JSON.stringify(rows)),pointers);
+    await page.close();
+    page=await uploadPage(context);
+    await choose(page,legacy);await send(page);
+    await expectStatus(page,/旧上传|older transfer/);
+    assert.equal(puts.length,beforeLegacy);
+    assert.equal(creates.at(-1).result.upload_id,original.result.upload_id);
+    await send(page);
+    await expectStatus(page,/已收到 1|1 received/);
+    assert.equal(puts.length,beforeLegacy+1);
+    assert.equal(creates.at(-1).result.upload_id,original.result.upload_id);
+    console.log('PASS new pointer refuses unbound response, old transfer requires explicit resume');
     await page.locator('#logout').click();
     await page.locator('#phone').fill('+12025550100');
     await page.locator('#password').fill('Synthetic family passphrase!');

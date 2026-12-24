@@ -1546,6 +1546,7 @@ body:has(#assistant-form[data-voice-dock])::after{content:"";display:block;heigh
 #my-uploads-panel,#web-upload-upload,#invite-form,#invite-roles,#invitation-result,
 :is(#web-upload-upload,#invite-form,#invitation-result) :is(button,input){scroll-margin-block-start:var(--memory-navigation-offset,140px)}
 #web-upload-upload,#invite-form,#invitation-result{max-width:40rem;margin:.85rem 0;min-width:0;font-size:1rem;overflow-wrap:anywhere}
+#web-upload-destination{font-size:.9375rem;font-weight:600;color:var(--accent);margin:.15rem 0 .7rem;line-height:1.45}
 #web-upload-upload .fine,#invite-form .fine,#invite-phone-help{display:block;font-size:.875rem;line-height:1.5;color:var(--muted);margin:.5rem 0}
 .upload-choices,.upload-actions{display:flex;align-items:stretch;flex-wrap:wrap;gap:.625rem}
 .upload-choice{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:.6rem;flex:1 1 auto;min-height:3.25rem;margin:0;padding:.8rem 1rem;border:1px solid var(--control-line);border-radius:.8rem;background:var(--surface);color:var(--accent);font-size:1rem;font-weight:600;line-height:1.35}

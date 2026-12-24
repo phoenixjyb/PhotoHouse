@@ -120,6 +120,28 @@ class UploadHistoryTests(unittest.TestCase):
         self.assertEqual(403, self.get(headers={**cookie, 'Origin': 'https://other.test'}).status_code)
         self.assertEqual(401, self.get(headers={**cookie, **self.headers}).status_code)
 
+    def test_note_action_is_opt_in_and_requires_the_current_original_destination(self):
+        unbound = self.accepted()
+        asset = self.accepted(b'bound')
+        self.mutate("UPDATE access_uploads SET destination_library_id='family-a' WHERE asset_id=?", (asset,))
+        self.assertTrue(all('notes_available' not in i for i in self.get().json()['items']))
+        def history():
+            response = self.get('/uploads?page=1&notes_for=family-a')
+            self.assertEqual(200, response.status_code)
+            return {item['asset_id']: item for item in response.json()['items']}
+        items = history()
+        self.assertFalse(items[unbound]['notes_available'])
+        self.assertTrue(items[asset]['notes_available'])
+        self.assertIsNone(items[asset]['library_id'])
+        self.assertIn(self.get('/uploads?notes_for=family-b').status_code, (401, 403))
+        self.assertEqual(400, self.get('/uploads?notes_for=').status_code)
+        self.assertEqual(400, self.get('/uploads?notes_for=family-a&notes_for=family-a').status_code)
+        self.mutate("UPDATE access_uploads SET state='assigned' WHERE asset_id=?", (asset,))
+        self.mutate("INSERT INTO access_asset_libraries VALUES (?,'family-a')", (asset,))
+        self.assertTrue(history()[asset]['notes_available'])
+        self.mutate("UPDATE assets SET status='suppressed' WHERE id=?", (asset,))
+        self.assertFalse(history()[asset]['notes_available'])
+
     def test_query_allowlist_and_upload_post_query_remain_closed(self):
         for suffix in ('?page=0', '?page=-1', '?page=100001', '?page=x', '?page=1&page=2', '?account_id=other', '?library=family-a', '?token=secret'):
             self.assertEqual(400, self.get('/uploads' + suffix).status_code, suffix)

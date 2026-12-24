@@ -142,6 +142,8 @@
     webUploadLabel:'Add photos or videos',webUploadFolderLabel:'Add a folder',
     webUploadHelp:'Choose up to 100 items. Photos (HEIC, HEIF, JPEG, PNG) up to 25 MiB each. Videos (MOV, MP4) up to 16 GiB each. An owner reviews them before sharing.',
     webUploadGuide:'Keep this page open. If the upload stops, choose the same files in this browser to resume.',
+    webUploadDestination:'For review in {library}',
+    webUploadLegacy:'This older transfer has no selected library. Resume to finish under the original review rules, or stop the batch.',
     webUploadPending:'My uploads · Resume',
     webUploadRecovery:'Unfinished upload found. Choose the same files and tap Send for review. We’ll check what’s already arrived.',
     webUploadTemporary:'This browser can’t remember your progress after you leave. Keep this tab open to resume.',
@@ -175,6 +177,8 @@
     webUploadLabel:'添加照片或视频',webUploadFolderLabel:'添加文件夹',
     webUploadHelp:'一次最多选 100 项。照片（HEIC、HEIF、JPEG、PNG）每张不超过 25 MiB，视频（MOV、MP4）每个不超过 16 GiB。相册主人审核后，家人才能看到。',
     webUploadGuide:'上传时请保持页面打开。锁屏或中断后，用同一浏览器重新选择相同文件即可续传。',
+    webUploadDestination:'提交至「{library}」审核',
+    webUploadLegacy:'这份旧上传没有指定相册库。点“继续上传”沿用原审核方式，或停止本批上传。',
     webUploadPending:'我的上传 · 待续传',
     webUploadRecovery:'上次上传尚未完成。请重新选择相同的文件，轻点「提交审核」，系统会核对进度并续传。',
     webUploadTemporary:'当前浏览器无法在离开页面后保留进度。若要续传，请保持本页面打开。',
@@ -419,6 +423,9 @@
     const {plan,operation,status:message,progress,skipped,recovery}=webUploadState;
     const file=$('web-upload-file'),folder=$('web-upload-folder');
     $('web-upload-upload').hidden=!window.crypto?.subtle;
+    const destination=$('web-upload-destination');
+    destination.hidden=!state.library||!state.profile||state.locked||plan?.current?.legacy===true;
+    destination.textContent=destination.hidden?'':webUploadText('webUploadDestination',{library:currentLibraryName()});
     $('web-upload-folder-field').hidden=!('webkitdirectory' in folder);
     file.disabled=folder.disabled=Boolean(operation||plan?.batch);
     const send=$('web-upload-send');
@@ -588,18 +595,24 @@
   }
   async function pinWebUpload(plan,attempt,file,kind,check){
     const scope=await uploadScope();
-    const key=await uploadFingerprint([scope,file.name,kind,file.size,attempt.digest]);
+    const identity=[scope,file.name,kind,file.size,attempt.digest];
+    const key=await uploadFingerprint([...identity,'library-review']);
+    const legacyKey=await uploadFingerprint(identity);
     check();
     let rows;
     try{rows=readUploadPointers();}catch{ /* In-tab recovery still works. */ }
-    const matches=row=>row.scope===scope&&row.key===key;
-    const prior=plan.pointers.find(matches)??rows?.find(matches);
+    const find=fingerprint=>{
+      const matches=row=>row.scope===scope&&row.key===fingerprint;
+      return plan.pointers.find(matches)??rows?.find(matches);
+    };
+    const prior=find(key)??find(legacyKey);
     if(prior){attempt.requestId=prior.requestId;attempt.batch=prior.batch;}
-    const row={scope,key,batch:attempt.batch,requestId:attempt.requestId,until:Date.now()+UPLOAD_TTL};
+    attempt.allowLegacy=prior?.key===legacyKey;
+    const row={scope,key:prior?.key??key,batch:attempt.batch,requestId:attempt.requestId,until:Date.now()+UPLOAD_TTL};
     plan.pointers.push(row);
     webUploadState.recovery='webUploadTemporary';
     if(rows)try{
-      writeUploadPointers([...rows.filter(item=>item.key!==key),row]);
+      writeUploadPointers([...rows.filter(item=>item.key!==row.key),row]);
       webUploadState.recovery=null;
     }catch{ /* The pointer remains available while this tab holds the batch. */ }
   }
@@ -622,8 +635,24 @@
       signal.addEventListener('abort',cancel,{once:true});
     });
   }
-  function readWebUploadReceipt(data,attempt,file){
-    if(!preparationKeys(data,'upload_id,bytes,offset,chunk_bytes,state,asset_id')||
+  function readWebUploadReceipt(data,attempt,file,path){
+    // Only a matching pre-existing pointer can resume a legacy unbound upload.
+    // A new submission must echo this exact library on every response.
+    const legacy=attempt.legacy===true||(attempt.legacy===undefined&&attempt.allowLegacy&&
+      path==='/upload-sessions'&&data&&!Object.hasOwn(data,'destination_library_id'));
+    let keys='upload_id,bytes,offset,chunk_bytes,state,asset_id';
+    if(!legacy){
+      keys+=',destination_library_id';
+      if(data?.destination_library_id!==attempt.library)throw new Error('Unexpected upload library');
+      if(path.endsWith('/complete')){
+        keys+=',approval_state';
+        if(data.approval_state==='manual'){
+          keys+=',library_id';
+          if(data.library_id!==attempt.library)throw new Error('Unexpected approved library');
+        }else if(data.approval_state!=='awaiting_review')throw new Error('Unexpected review state');
+      }
+    }
+    if(!preparationKeys(data,keys)||
         typeof data.upload_id!=='string'||!/^[0-9a-f]{32}$/.test(data.upload_id)||
         (attempt.id&&data.upload_id!==attempt.id)||data.bytes!==file.size||
         data.chunk_bytes!==WEB_UPLOAD_CHUNK||!Number.isInteger(data.offset)||
@@ -632,6 +661,7 @@
           !/^[1-9][0-9]{0,18}$/.test(data.asset_id)):data.asset_id!==null)){
       throw new Error('Invalid upload receipt');
     }
+    attempt.legacy=Boolean(legacy);
     attempt.id=data.upload_id;
     if(data.state==='complete')attempt.assetId=data.asset_id;
     return data;
@@ -653,7 +683,7 @@
         try{
           const data=await request(path,{...options,epoch,signal:controller.signal});
           check();
-          return readWebUploadReceipt(data,attempt,file);
+          return readWebUploadReceipt(data,attempt,file,path);
         }catch(error){
           check();
           // The server refuses a busy slot before a write. Other failures
@@ -697,7 +727,7 @@
           check();
           const entry=plan.files[plan.index],{file,kind}=entry;
           rowStatus(plan.index,'webUploadCurrent');
-          const attempt=plan.current??={requestId:webUploadRequestId(),batch:plan.batch,id:null,digest:null,rejected:false};
+          const attempt=plan.current??={requestId:webUploadRequestId(),batch:plan.batch,id:null,digest:null,rejected:false,library};
           if(!attempt.rejected){
             if(!attempt.digest){
               const report=offset=>progress('webUploadChecking',offset);
@@ -714,7 +744,7 @@
             // Reposting this exact identity returns the server's committed
             // offset or its original completion receipt, including after reload.
             // Keep uploads unassigned until the existing owner review.
-            const body={request_id:attempt.requestId,batch:attempt.batch,filename:file.name,
+            const body={request_id:attempt.requestId,batch:attempt.batch,filename:file.name,review_library_id:library,
               bytes:file.size,sha256:attempt.digest,kind};
             let result=await transfer('/upload-sessions',{method:'POST',body},attempt,file);
             const path='/upload-sessions/'+attempt.id;
@@ -722,6 +752,11 @@
               forgetWebUploadAttempt(plan,attempt);
               plan.current=null;
               throw new Error('Transfer cancelled');
+            }
+            if(attempt.legacy&&result.state==='uploading'&&!attempt.legacyOffered){
+              attempt.legacyOffered=true;
+              webUploadStatus('webUploadLegacy');
+              return;
             }
             while(result.state==='uploading'&&result.offset<file.size){
               progress('webUploadWorking',result.offset);
@@ -735,7 +770,8 @@
             if(result.state!=='complete'){
               progress('webUploadFinishing',file.size);
               try{
-                const completed=await transfer(path+'/complete',{method:'POST',body:{}},attempt,file);
+                const finish=attempt.legacy?{}:{review_library_id:library};
+                const completed=await transfer(path+'/complete',{method:'POST',body:finish},attempt,file);
                 if(completed.state!=='complete')throw new Error('Invalid completion receipt');
               }catch(error){
                 if(error.status!==415)throw error;
@@ -779,11 +815,12 @@
       }
     }
   }
-  function receiptPageValid(data,page){
+  function receiptPageValid(data,page,withNotes){
     const keys=(value,names)=>value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).sort().join(',')===names.split(',').sort().join(',');
     if(!keys(data,'page,page_size,total,items')||data.page!==page||data.page_size!==10||!Number.isInteger(data.total)||data.total<0||data.total>2147483647||!Array.isArray(data.items)||data.items.length!==Math.min(10,Math.max(0,data.total-(page-1)*10)))return false;
+    const fields='asset_id,created_at,bytes,kind,state,library_id'+(withNotes?',notes_available':'');
     const ids=new Set();return data.items.every(item=>{
-      if(!keys(item,'asset_id,created_at,bytes,kind,state,library_id')||typeof item.asset_id!=='string'||!/^[1-9][0-9]{0,18}$/.test(item.asset_id)||BigInt(item.asset_id)>9223372036854775807n||ids.has(item.asset_id)||!['image','video'].includes(item.kind)||!Number.isInteger(item.created_at)||item.created_at<0||item.created_at>253402300799||!Number.isInteger(item.bytes)||item.bytes<1||item.bytes>(item.kind==='video'?17179869184:268435456))return false;
+      if(!keys(item,fields)||(withNotes&&typeof item.notes_available!=='boolean')||typeof item.asset_id!=='string'||!/^[1-9][0-9]{0,18}$/.test(item.asset_id)||BigInt(item.asset_id)>9223372036854775807n||ids.has(item.asset_id)||!['image','video'].includes(item.kind)||!Number.isInteger(item.created_at)||item.created_at<0||item.created_at>253402300799||!Number.isInteger(item.bytes)||item.bytes<1||item.bytes>(item.kind==='video'?17179869184:268435456))return false;
       ids.add(item.asset_id);return item.state==='available'?typeof item.library_id==='string'&&item.library_id.trim().length>0&&[...item.library_id].length<=128&&!/[\x00-\x1f\x7f]/.test(item.library_id)&&!['.','..'].includes(item.library_id):['awaiting_review','unavailable'].includes(item.state)&&item.library_id===null;
     });
   }
@@ -1182,8 +1219,16 @@
     const current=()=>!stale(epoch)&&account===state.profile?.account_id&&load===myUploadsState.load&&$('my-uploads-panel').open;
     myUploadsState.busy=true;uploadStory.sync();$('my-uploads-refresh').disabled=true;$('my-uploads-list').querySelector('.annotation-dialog[open]')?.close();$('my-uploads-list').replaceChildren();$('my-uploads-pages').hidden=true;$('my-uploads-status').textContent=t('loading');
     try{
-      const data=await request(`/uploads?page=${page}`,{epoch});if(!current())return;
-      if(!receiptPageValid(data,page))throw new Error('Invalid upload history');
+      const path=`/uploads?page=${page}`;
+      let data,withNotes=Boolean(state.library);
+      try{data=await request(withNotes?path+'&notes_for='+encodeURIComponent(state.library):path,{epoch});}
+      catch(error){
+        if(!current()||!withNotes||error.status!==400)throw error;
+        withNotes=false;
+        data=await request(path,{epoch});
+      }
+      if(!current())return;
+      if(!receiptPageValid(data,page,withNotes))throw new Error('Invalid upload history');
       myUploadsState.total=data.total;
       for(const item of data.items){
         const card=document.createElement('article');card.className='receipt-card';card.dataset.asset=item.asset_id;
@@ -1203,7 +1248,7 @@
             await openAsset({id:item.asset_id,kind:item.kind});
           });card.append(button);
         }
-        if(state.library&&((item.state==='available'&&state.library===item.library_id)||item.state==='awaiting_review'))
+        if(item.notes_available===true&&state.library&&((item.state==='available'&&state.library===item.library_id)||item.state==='awaiting_review'))
           attachAnnotationDialog(card,{...item,library_id:state.library},epoch,account);
         if(available&&item.library_id===state.library){
           const heading=document.createElement('div'),body=document.createElement('div');

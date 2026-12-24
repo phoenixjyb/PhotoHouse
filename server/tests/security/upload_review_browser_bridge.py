@@ -3,6 +3,8 @@ import base64
 import io
 import json
 import sys
+import tempfile
+from pathlib import Path
 from datetime import datetime, timezone
 from contextlib import closing
 
@@ -11,6 +13,7 @@ from PIL import Image
 from test_promotion import PromotionTests
 from test_access_foundation import NOW
 from app.access.runtime import RuntimeConfiguration
+from app.access.original_deletions import OriginalDeletionJournal
 from app.photo_delivery import PhotoCache
 
 fixture = PromotionTests()
@@ -46,9 +49,19 @@ try:
     image.save(fixture.originals/'900.jpg')
     with closing(fixture.connection()) as db:
         db.execute('UPDATE assets SET path=? WHERE id=900', (str(fixture.originals/'900.jpg'),)); db.commit()
+    # Exercise saving contributor notes through the real journal-bound runtime.
+    guard = tempfile.TemporaryDirectory(prefix='family-review-journal-', dir=Path(tempfile.gettempdir()).resolve())
+    fixture.addCleanup(guard.cleanup)
+    journal = Path(guard.name).resolve()/'deletions.sqlite'
+    namespace = 'd0000000-0000-4000-8000-000000000098'
+    selected = OriginalDeletionJournal.initialize(journal, namespace)
+    with closing(fixture.connection()) as db:
+        selected.bind(db)
     client = TestClient(RuntimeConfiguration(fixture.path, 'https://photohouse.test',
         (fixture.originals,), fixture.root/'derived',
         incoming_root=fixture.incoming, upload_review_enabled=True,
+        annotation_intake_enabled=True,
+        original_deletion_journal_path=journal, original_deletion_namespace=namespace,
         # Resource admission is tested separately; this tiny synthetic image uses the real decoder.
         photo_cache=PhotoCache(fixture.root/'preview-cache', guard_factory=lambda _: lambda *a, **kw: None)).build_app(clock=fixture.access.clock),
         base_url='https://photohouse.test', client=('192.0.2.20', 23456))
@@ -57,7 +70,6 @@ try:
         message = json.loads(line)
         if message.get('command') == 'quit': break
         if message.get('command') == 'phone-fixtures':
-            from pathlib import Path
             import pillow_heif
             with Image.new('RGB', (720, 480), '#ab293a') as photo:
                 photo.paste('#dbc076', (0, 0, 720, 225))

@@ -39,7 +39,10 @@ SOURCE = ''' FROM access_uploads u JOIN assets a ON a.id=u.asset_id
     WHERE p.state='active' AND m.status='approved'
     AND (m.expires_at IS NULL OR m.expires_at>?)
     AND (a.status IS NULL OR a.status='active')'''
-PENDING = " AND u.state='incoming' AND scope.asset_id IS NULL"
+# Match the same destination rule as _item before counting and paginating.
+# Older incoming files without a requested library keep their review path.
+PENDING = """ AND u.state='incoming' AND scope.asset_id IS NULL
+    AND (u.destination_library_id IS NULL OR u.destination_library_id=m.library_id)"""
 
 
 @dataclass(frozen=True)

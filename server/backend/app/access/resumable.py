@@ -162,10 +162,14 @@ class Transfers:
 
     def create(self, token, body):
         expected = {'request_id','batch','filename','bytes','sha256','kind'}
-        if type(body) is not dict or set(body) not in (expected, expected | {'destination_library_id'}):
+        if type(body) is not dict or set(body) not in (
+                expected, expected | {'destination_library_id'}, expected | {'review_library_id'}):
             raise TransportError(400,'Invalid request')
-        destination=body.get('destination_library_id')
-        if 'destination_library_id' in body and destination is None:
+        # Browsers ask explicitly for owner review at both creation and completion.
+        # Old servers reject this shape before accepting gigabytes of file data.
+        review = 'review_library_id' in body
+        destination = body.get('review_library_id' if review else 'destination_library_id')
+        if (review or 'destination_library_id' in body) and destination is None:
             raise TransportError(400,'Invalid destination')
         if destination is not None:
             from .provisioning import _library, PlanRejected
@@ -189,9 +193,14 @@ class Transfers:
                                (account,body['request_id'])).fetchone()
                 if old:
                     row=dict(zip(FIELDS.split(','),old))
-                    if (any(row[key]!=body[key] for key in expected)
-                            or row['destination_library_id'] != destination):
+                    if any(row[key]!=body[key] for key in expected):
                         raise TransportError(409,'Upload request changed')
+                    if row['destination_library_id'] != destination:
+                        # A previous Web build may already have committed a part or
+                        # the entire file without a destination. Report the original
+                        # receipt unchanged. Never redirect it or create another copy.
+                        if not (review and row['destination_library_id'] is None):
+                            raise TransportError(409,'Upload request changed')
                     return self.result(row)
                 other=db.execute('''SELECT 1 FROM access_upload_transfers
                     WHERE account_id=? AND batch=? AND destination_library_id IS NOT ?
@@ -292,12 +301,19 @@ class Transfers:
                 path.unlink()
             return self.result(row)
 
-    def complete(self,token,identifier):
+    def complete(self, token, identifier, *, review_library_id=None):
+        def check_destination(row):
+            if review_library_id is not None and (
+                    type(review_library_id) is not str or not review_library_id
+                    or row['destination_library_id'] != review_library_id):
+                raise TransportError(409, 'Upload destination changed')
+
         with self.lock(token,identifier) as path:
             with self.upload.access.connection_factory() as db:
                 access=self.service(db)
                 with access._transaction():
                     row=self.row(db,token,identifier,access)
+                    check_destination(row)
                     if row['state'] != 'complete' and row['destination_library_id'] is not None:
                         access._member(token,row['destination_library_id'])
             if row['state']=='complete': return self.completed_result(token,row)
@@ -312,6 +328,7 @@ class Transfers:
                 access=self.service(db)
                 with access._transaction(write=True):
                     row=self.row(db,token,identifier,access)
+                    check_destination(row)
                     if row['destination_library_id'] is not None:
                         access._member(token,row['destination_library_id'])
                     from .service import incoming_label
@@ -336,7 +353,7 @@ class Transfers:
                     row.update(state='complete',asset_id=asset)
             # A hardlink was published (or account-private content reused). Never remove it.
             path.unlink()
-            if (newly_recorded and row['destination_library_id'] is not None
+            if (newly_recorded and review_library_id is None and row['destination_library_id'] is not None
                     and self.on_received is not None):
                 self.on_received(token,row['destination_library_id'],asset)
             return self.completed_result(token,row)

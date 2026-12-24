@@ -136,6 +136,7 @@ let browser,page,sessionCookie;
   await page.locator('#invitation-welcome').screenshot({path:path.join(artifacts,'phone-welcome.png')});
   await page.locator('#welcome-upload').click();
   await page.locator('#my-uploads-panel[open] #web-upload-upload').waitFor();
+  await page.locator('#web-upload-destination').filter({hasText:/For review in .*Family/}).waitFor();
   const picker=page.locator('#web-upload-file');
   await picker.setInputFiles({
     name:'IMG_1188.HEIC',mimeType:'image/heic',buffer:Buffer.from(fixture.heic,'base64')});
@@ -162,6 +163,19 @@ let browser,page,sessionCookie;
     assert.equal(await pick(id).count(),0,`pending upload ${id} offers no story pick`);
   }
   assert.equal(await uploadStoryPicks.isVisible(),false);
+  const pendingPhoto=receipt(heicAsset);
+  const noteRead=page.waitForResponse(res=>new URL(res.url()).pathname==='/upload-annotations');
+  await pendingPhoto.locator('.annotation-open').click();
+  assert.equal((await noteRead).status(),200,'the browser upload belongs to this library for Family notes');
+  const batchNote='The cousins met at the lakeside picnic.';
+  await pendingPhoto.getByLabel('Write a note').fill(batchNote);
+  await pendingPhoto.getByRole('button',{name:'Save note',exact:true}).click();
+  await pendingPhoto.getByText(batchNote).waitFor();
+  await pendingPhoto.locator('.annotation-dialog-heading button').click();
+  for(const item of receipts){
+    assert.equal(item.destination_library_id,'family-a');
+    assert.equal(item.approval_state,'awaiting_review');
+  }
   assert.equal(await guide.isVisible(),false);
   assert.equal(await reader.isVisible(),false);
   assert.equal(storyCalls('POST','/uploads/story-selection').length,0);
@@ -224,6 +238,11 @@ let browser,page,sessionCookie;
   }
   assert.equal(await uploadStoryPicks.isVisible(),false);
   const receiptOrder=await page.locator('#my-uploads-list .receipt-card').evaluateAll(nodes=>nodes.map(node=>node.dataset.asset));
+  const videoReceipt=receipt(video.asset_id);
+  await videoReceipt.locator('.annotation-open').click();
+  await videoReceipt.getByText(batchNote).waitFor();
+  await videoReceipt.locator('.annotation-dialog').screenshot({path:path.join(artifacts,'approved-video-family-note.png')});
+  await videoReceipt.locator('.annotation-dialog-heading button').click();
   assert.deepEqual(new Set(receiptOrder),new Set([heicAsset,video.asset_id]));
   // Pick in the reverse of list order so a sort by receipt order cannot pass.
   const ids=receiptOrder.toReversed();
