@@ -69,6 +69,9 @@ let browser,page,sessionCookie;
   await context.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url());
     if(url.origin!=='https://photohouse.test'){outside.push(url.origin);return route.abort();}
+    // WebKit intercepts browser-owned blob URLs too. Never forward a local
+    // file preview to the HTTP test bridge as if it were a server route.
+    if(url.protocol==='blob:')return route.continue();
     const headers=await request.allHeaders();delete headers['content-length'];
     if(!headers['sec-fetch-site'])headers['sec-fetch-site']='same-origin';
     // Keep the synthetic session in this bridge when WebKit omits managed
@@ -146,6 +149,29 @@ let browser,page,sessionCookie;
     name:'IMG_1188.HEIC',mimeType:'image/heic',buffer:Buffer.from(fixture.heic,'base64')});
   await picker.setInputFiles({
     name:'IMG_1189.MP4',mimeType:'video/mp4',buffer:Buffer.from(fixture.mp4,'base64')});
+  assert.deepEqual(await page.locator('.upload-queue-name').allTextContents(),['IMG_1188.HEIC','IMG_1189.MP4']);
+  const preview=page.locator('#picked-preview');
+  await page.locator('.upload-pick-preview').last().tap();
+  const clip=preview.locator('video');
+  await clip.waitFor({timeout:5000});
+  assert.ok(await clip.evaluate(el=>el.controls&&el.paused&&el.playsInline&&el.src.startsWith('blob:')));
+  await clip.evaluate(async el=>{el.muted=true;await el.play();});
+  await page.waitForFunction(()=>document.querySelector('#picked-preview video')?.currentTime>0);
+  await clip.evaluate(el=>el.pause());
+  await page.screenshot({path:path.join(artifacts,'local-movie-preview.png')});
+  const url=await clip.evaluate(el=>el.src);
+  await preview.locator('#picked-previous').tap();
+  assert.equal(await clip.count(),0);
+  assert.equal(await page.evaluate(async src=>{
+    const player=document.createElement('video');
+    return new Promise(resolve=>{
+      player.onloadedmetadata=()=>resolve(false);
+      player.onerror=()=>resolve(true);
+      player.src=src;
+    });
+  },url),true,'leaving the local video releases its URL');
+  await preview.locator('#picked-close').tap();
+  assert.equal(await preview.locator('video,canvas').count(),0);
   assert.deepEqual(await page.locator('.upload-queue-name').allTextContents(),['IMG_1188.HEIC','IMG_1189.MP4']);
   assert.equal(requests.filter(([,url])=>url.startsWith('/upload-sessions')).length,0);
   await page.locator('#web-upload-upload').screenshot({path:path.join(artifacts,'phone-selection.png')});

@@ -166,6 +166,10 @@
     webUploadUnreadable:'PhotoHouse couldn’t read this file. Try a fresh copy that opens on your device.',
     webUploadQueue:'{count} selected · {size} total',
     webUploadQueueMore:'Scroll the list to review more files.',
+    pickedPreview:'Preview',pickedPreviewFile:'Preview {name}',pickedPreviewTitle:'Preview on this device',
+    pickedPrevious:'Previous',pickedNext:'Next',pickedLoading:'Opening on this device…',
+    pickedUnavailable:'This device can’t preview the file. You can still send it for review.',
+    pickedRemove:'Remove {name} from this selection',
     webUploadRemove:'Remove',webUploadRemoveFile:'Remove {name}',webUploadClear:'Clear selection',
     webUploadFormat:'Unsupported format, name or empty file ({count}).',
     webUploadSize:'Over the size limit ({count}). Choose a smaller copy.',
@@ -227,6 +231,10 @@
     webUploadUnreadable:'相册无法读取这个文件。请换一份能在本机打开的副本。',
     webUploadQueue:'已选 {count} 个文件 · 共 {size}',
     webUploadQueueMore:'滚动列表可查看其余文件。',
+    pickedPreview:'预览',pickedPreviewFile:'预览{name}',pickedPreviewTitle:'本机预览',
+    pickedPrevious:'上一项',pickedNext:'下一项',pickedLoading:'正在本机打开…',
+    pickedUnavailable:'这台设备无法预览该文件，仍可提交审核。',
+    pickedRemove:'从本次选择中移除{name}',
     webUploadRemove:'移除',webUploadRemoveFile:'移除 {name}',webUploadClear:'清空所选文件',
     webUploadFormat:'有 {count} 个文件为空，或格式、名称不受支持。',
     webUploadSize:'有 {count} 个文件超过大小限制。请选择较小的副本。',
@@ -396,6 +404,7 @@
     }
   }
   function clearMyUploads(){
+    pickedPreview.close();
     if(webUploadState.plan?.batch)webUploadState.plan.forgetNames=true;
     clearReceiptNames();
     uploadStory.beginPage();
@@ -413,6 +422,9 @@
   function webUploadText(key,values){
     return t(key).replace(/\{([a-z]+)\}/g,(_,name)=>String(values[name]));
   }
+  function uploadDisplayName(file){
+    return file.name.replace(/[\u202a-\u202e\u2066-\u2069]/g,'')||t('webUploadUnnamed');
+  }
   function renderWebUploadQueue(){
     const plan=webUploadState.plan;
     const files=plan?.files||[];
@@ -420,11 +432,30 @@
     const rows=document.createDocumentFragment();
     for(const [index,entry] of files.entries()){
       const row=document.createElement('li');
-      const info=document.createElement('div');
+      const info=document.createElement(plan.batch?'div':'button');
       const name=document.createElement('strong');
-      name.dir='auto';name.className='upload-queue-name';name.textContent=entry.file.name;
+      const label=uploadDisplayName(entry.file);
+      name.dir='auto';name.className='upload-queue-name';name.textContent=label;
       const meta=document.createElement('small');
       meta.textContent=uploadSize(entry.file.size);
+      if(!plan.batch){
+        info.type='button';info.className='upload-pick-preview';
+        info.setAttribute('aria-label',webUploadText('pickedPreviewFile',{name:label}));
+        info.addEventListener('click',()=>pickedPreview.open(entry));
+        // Keep the camera number and extension visible even in a long batch.
+        const suffix=label.match(/\d{0,4}\.(?:jpe?g|png|heic|heif|mp4|mov)$/i)?.[0];
+        if(suffix&&label.length>16){
+          const stem=document.createElement('span'),ending=document.createElement('bdi');
+          stem.textContent=label.slice(0,-suffix.length);
+          ending.dir='ltr';ending.textContent=suffix;
+          name.classList.add('upload-split-name');name.replaceChildren(stem,ending);
+        }else if(suffix){
+          const dot=label.lastIndexOf('.');
+          name.replaceChildren(label.slice(0,dot),document.createElement('wbr'),label.slice(dot));
+        }
+        const icon=$(entry.kind==='video'?'media-video-icon':'media-photo-icon');
+        meta.prepend(icon.content.cloneNode(true),t('pickedPreview')+' · ');
+      }
       info.append(name,meta);row.append(info);
       if(plan.batch){
         const result=document.createElement('span');
@@ -435,9 +466,9 @@
         row.append(result);
       }else{
         const remove=document.createElement('button');
-        remove.type='button';remove.className='quiet';
+        remove.type='button';remove.className='quiet upload-pick-remove';
         remove.textContent=t('webUploadRemove');
-        remove.setAttribute('aria-label',webUploadText('webUploadRemoveFile',{name:entry.file.name}));
+        remove.setAttribute('aria-label',webUploadText('webUploadRemoveFile',{name:label}));
         remove.addEventListener('click',()=>removeWebUploadSelection(entry));
         row.append(remove);
       }
@@ -480,7 +511,7 @@
       }
     }
   }
-  function removeWebUploadSelection(entry){
+  function removeWebUploadSelection(entry,{focus=true}={}){
     const {plan,operation}=webUploadState;
     if(!plan||operation||plan.batch)return;
     const index=entry?plan.files.indexOf(entry):0;
@@ -492,9 +523,133 @@
     }
     renderWebUploadQueue();
     webUploadStatus(null);
+    if(!focus)return;
     const rows=$('web-upload-queue-files').children;
-    (rows[Math.min(index,rows.length-1)]?.querySelector('button')||$('web-upload-file')).focus();
+    (rows[Math.min(index,rows.length-1)]?.querySelector('.upload-pick-remove')||$('web-upload-file')).focus();
   }
+  // Preview only the File the sender tapped. No upload, digest, persisted name
+  // or gallery permission is involved. Navigation cancels outstanding reads.
+  const pickedPreview=(()=>{
+    const dialog=$('picked-preview'),stage=$('picked-preview-stage'),status=$('picked-preview-status');
+    const previous=$('picked-previous'),next=$('picked-next'),remove=$('picked-remove');
+    const name=$('picked-preview-name'),position=$('picked-preview-position'),done=$('picked-close');
+    let active=null,decoding=null;
+
+    function discardVideo(ticket){
+      const {video,url}=ticket;
+      if(!video)return;
+      ticket.video=ticket.url=null;
+      video.pause();video.removeAttribute('src');video.load();video.remove();
+      URL.revokeObjectURL(url);
+    }
+    function release(){
+      if(!active)return;
+      const ticket=active;
+      active=null;ticket.controller.abort();
+      discardVideo(ticket);
+      const canvas=stage.querySelector('canvas');
+      if(canvas)canvas.width=canvas.height=0;
+      stage.replaceChildren(status);
+      status.textContent=name.textContent=position.textContent='';
+      remove.removeAttribute('aria-label');
+    }
+    function close(restore=false){
+      const index=active?.index;
+      release();
+      if(dialog.open)dialog.close();
+      if(restore&&index!==undefined){
+        const row=$('web-upload-queue-files').children[index];
+        (row?.querySelector('.upload-pick-preview')||$('web-upload-file')).focus();
+      }
+    }
+    async function load(ticket,entry){
+      const {file,kind}=entry,signal=ticket.controller.signal;
+      const check=()=>{
+        if(signal.aborted||active!==ticket||!dialog.open)throw new DOMException('Closed','AbortError');
+      };
+      const header=await readUploadSlice(file,0,12,check,signal);
+      check();
+      const atom=String.fromCharCode(...header.slice(4,8));
+      if(kind==='video'){
+        // A playlist or a renamed text file must never select a remote source.
+        if(!['ftyp','moov','wide','free','mdat'].includes(atom))throw new Error('Unsupported video');
+        const video=document.createElement('video');
+        video.controls=true;video.playsInline=true;video.preload='metadata';
+        video.setAttribute('aria-label',name.textContent);
+        video.addEventListener('loadedmetadata',()=>{
+          if(active===ticket)status.hidden=true;
+        },{once:true});
+        video.addEventListener('error',()=>{
+          if(active===ticket){
+            discardVideo(ticket);status.textContent=t('pickedUnavailable');status.hidden=false;
+          }
+        },{once:true});
+        const type=/\.mov$/i.test(file.name)?'video/quicktime':'video/mp4';
+        ticket.url=URL.createObjectURL(file.slice(0,file.size,type));
+        ticket.video=video;
+        video.src=ticket.url;
+        stage.append(video);
+        return;
+      }
+      const jpeg=header[0]===255&&header[1]===216&&header[2]===255;
+      const png=header[0]===137&&String.fromCharCode(...header.slice(1,4))==='PNG';
+      if(!jpeg&&!png&&atom!=='ftyp')throw new Error('Unsupported image');
+      // Keep image CSP unchanged. Decode one local still at a time, discard a
+      // late bitmap on navigation and retain only a screen-sized canvas.
+      if(decoding)await decoding.catch(()=>{});
+      check();
+      decoding=createImageBitmap(file);
+      let bitmap;
+      try{
+        bitmap=await decoding;
+        check();
+        const canvas=document.createElement('canvas');
+        const scale=Math.min(1,1440/Math.max(bitmap.width,bitmap.height));
+        canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+        canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+        canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
+        canvas.setAttribute('role','img');canvas.setAttribute('aria-label',name.textContent);
+        status.hidden=true;stage.append(canvas);
+      }finally{bitmap?.close();decoding=null;}
+    }
+    function show(index){
+      const {plan,operation}=webUploadState;
+      if(state.locked||!state.profile||!$('my-uploads-panel').open||operation||plan?.batch||!plan?.files[index])return;
+      release();
+      const entry=plan.files[index],file=entry.file;
+      const ticket=active={index,controller:new AbortController()};
+      name.textContent=uploadDisplayName(file);
+      position.textContent=webUploadText('receiptFileNumber',{index:index+1,count:plan.files.length})+' · '+uploadSize(file.size);
+      remove.setAttribute('aria-label',webUploadText('pickedRemove',{name:name.textContent}));
+      previous.disabled=index===0;next.disabled=index===plan.files.length-1;
+      status.hidden=false;status.textContent=t('pickedLoading');
+      if(!dialog.open)dialog.showModal();
+      name.scrollTop=0;
+      name.tabIndex=name.scrollHeight>name.clientHeight+1?0:-1;
+      dialog.scrollTop=0;
+      load(ticket,entry).catch(()=>{
+        if(active===ticket){status.textContent=t('pickedUnavailable');status.hidden=false;}
+      });
+    }
+    previous.addEventListener('click',()=>{if(active)show(active.index-1);});
+    next.addEventListener('click',()=>{if(active)show(active.index+1);});
+    remove.addEventListener('click',()=>{
+      if(!active)return;
+      const {index}=active,plan=webUploadState.plan;
+      removeWebUploadSelection(plan.files[index],{focus:false});
+      if(!plan.files.length){close(true);return;}
+      show(Math.min(index,plan.files.length-1));done.focus();
+    });
+    done.addEventListener('click',()=>close(true));
+    dialog.addEventListener('cancel',event=>{event.preventDefault();close(true);});
+    dialog.addEventListener('close',()=>{if(!dialog.open)close();});
+    dialog.addEventListener('click',event=>{
+      if(event.target!==dialog)return;
+      const box=dialog.getBoundingClientRect();
+      if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)close(true);
+    });
+    return {open:entry=>show(webUploadState.plan?.files.indexOf(entry)),close};
+  })();
   // A relative can opt in during one foreground transfer. Never restore this
   // choice on resume or keep a late grant after the user leaves the panel.
   const uploadScreen=(()=>{
@@ -626,7 +781,7 @@
     const rows=new Map();
     plan.files.forEach(({file,kind,receipt},i)=>{
       if(!receipt)return;
-      const name=file.name.replace(/[\u202a-\u202e\u2066-\u2069]/g,'');
+      const name=uploadDisplayName(file);
       rows.set(receipt,{name,kind,bytes:file.size,index:i+1,count:plan.files.length});
     });
     if(rows.size)myUploadsState.labels={account,library,rows};
@@ -661,6 +816,7 @@
     }
   }
   function clearWebUpload({skipped=null,rejections=[]}={}){
+    pickedPreview.close();
     clearReceiptNames();
     webUploadState.operation?.controller.abort();
     Object.assign(webUploadState,{operation:null,plan:null,progress:null,skipped,recovery:null,rejections});
@@ -671,6 +827,7 @@
   }
   function selectWebMedia(input){
     if(webUploadState.operation||webUploadState.plan?.batch||!input.files.length)return;
+    pickedPreview.close();
     clearReceiptNames();
     const files=webUploadState.plan?.files||[];
     if(['webUploadDone','webUploadStopped'].includes(webUploadState.status?.key)){
@@ -890,7 +1047,7 @@
   }
   async function runWebUpload(cancel=false){
     const plan=webUploadState.plan;
-    if(!plan||webUploadState.operation||state.locked||state.busy||!state.library||
+    if(!plan||$('picked-preview').open||webUploadState.operation||state.locked||state.busy||!state.library||
         !state.csrf||!state.profile||!$('my-uploads-panel').open)return;
     plan.batch??=webUploadRequestId();
     const controller=new AbortController(),operation={controller,cancel};

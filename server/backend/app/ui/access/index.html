@@ -734,6 +734,24 @@
     </section>
     <section id="memory-groups" class="memory-groups" aria-label="共享回忆"></section>
     <details id="viewer-descriptions" class="ai-descriptions"><summary data-i18n="aiAndLegacy">AI descriptions and earlier caption edits</summary><div id="captions"></div><p class="fine" data-i18n="captionNote">Generated descriptions may be inaccurate. Original downloads require separate permission.</p></details><a id="original" class="quiet" hidden data-i18n="download">Download original</a></dialog>
+  <dialog id="picked-preview" aria-labelledby="picked-preview-title" aria-describedby="picked-preview-info">
+    <div class="picked-heading">
+      <h2 id="picked-preview-title" data-i18n="pickedPreviewTitle">Preview on this device</h2>
+      <button id="picked-close" type="button" class="quiet" data-i18n="close" autofocus>Close</button>
+    </div>
+    <div id="picked-preview-stage">
+      <p id="picked-preview-status" role="status"></p>
+    </div>
+    <div id="picked-preview-info" aria-live="polite" aria-atomic="true">
+      <bdi id="picked-preview-name"></bdi>
+      <span id="picked-preview-position" class="fine"></span>
+    </div>
+    <div class="picked-actions">
+      <button id="picked-previous" type="button" class="quiet" data-i18n="pickedPrevious">Previous</button>
+      <button id="picked-next" type="button" class="quiet" data-i18n="pickedNext">Next</button>
+      <button id="picked-remove" type="button" class="quiet" data-i18n="webUploadRemove">Remove</button>
+    </div>
+  </dialog>
   <dialog id="album-editor" aria-label="Album editor"></dialog>
   <dialog id="transfer-review" aria-labelledby="transfer-review-title"><button id="transfer-review-close" class="quiet close" type="button" data-i18n="cancel">Cancel</button><h2 id="transfer-review-title" data-i18n="reviewMove">Review move</h2><p id="transfer-review-copy" class="fine"></p><div id="transfer-review-summary" class="transfer-summary"></div><p id="transfer-review-status" role="status" aria-live="assertive"></p><div class="transfer-review-actions"><button id="transfer-review-confirm" class="primary" type="button" data-i18n="confirmMove">Confirm move</button><button id="transfer-review-cancel" class="quiet" type="button" data-i18n="cancel">Cancel</button></div></dialog>
   <dialog id="upload-review-dialog" aria-labelledby="upload-review-title" aria-describedby="upload-review-meta upload-review-copy upload-review-status">
