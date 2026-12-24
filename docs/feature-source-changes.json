@@ -44173,6 +44173,52 @@
       "authorization_changed": false,
       "schema_changed": false,
       "notes": "Add approved receipts on the current page in visible order. Keep earlier taps on undo and revalidate the full selection before opening the editor."
+    },
+    {
+      "feature": "family-sharing-roadmap-20261224",
+      "source_commit": "1ab647fc996df41e2c460241a94d750e13a69cbc",
+      "base_commit": "ed7abc66a21862e7fb5c70095d9daafb865c52cc",
+      "files": [
+        {
+          "path": "README.md",
+          "before_sha256": "8a9fb1dd15f8306c6813b6d9e32ff99cf0cf6a49af00da2500d5fbc2546b9fba",
+          "sha256": "c516a38fe93829f6e3e4d8907477135bdc300d93458f31677cd94958fe41885e"
+        },
+        {
+          "path": "docs/PROJECT_STATUS.md",
+          "before_sha256": "44d9c09827a6093ffacc7b1335da0e56a87dda44b18e6c464c772050d0739fa5",
+          "sha256": "e605f2565020e0998371ef79d14c1b963b7bdee77dbf088adaf3e77bffd93eb3"
+        },
+        {
+          "path": "docs/ROADMAP.md",
+          "before_sha256": "84051d3d64e26e269fe16a3ce8a0fe84ddd6dad88d583e05f2ac4e78e0280792",
+          "sha256": "cabf1b79d2b7206c2d797d279eafe1ac2997850dd7c123bc78ba61560134e05d"
+        },
+        {
+          "path": "docs/product-roadmap/data.js",
+          "before_sha256": "2f27b43e5982766beef35f94b28e86b976d484ea9992b114217928876df879d2",
+          "sha256": "547aed326ccc1f28d485e509793c9b204819cbd2564450b334af62b7f06423aa"
+        },
+        {
+          "path": "docs/product-roadmap/roadmap.md",
+          "before_sha256": "696f853216aafee36c33b9a5e46d6afffd0c770c47e640bf9934c9ae21d911f3",
+          "sha256": "9ead5e70b554dc22b6b98c4f6c6d1c4d1230dee3387102bfde01e36d5bc51877"
+        },
+        {
+          "path": "docs/product-roadmap/styles.css",
+          "before_sha256": "1be73d6dcda53c3576fc1633cd1decac55c1172509afd80c2ee5936cd947798b",
+          "sha256": "dcef15cacfc81b55e7356ae9afd1337b23b3bbedcdaa30f020e839477eb6f85d"
+        },
+        {
+          "path": "tools/test_product_roadmap_browser.cjs",
+          "before_sha256": "8bb178da71bc536f82e4aa920dcddb1972bdcb3e6a81c8b5461c7f313f3ec520",
+          "sha256": "73d1e88ed46fc0987cacd2f7cfdfa13978f5ee160737f4b4e52e23c2a488c6b0"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Show invitation, upload, review and story readiness separately from household verification. Wrap filters before labels clip."
     }
   ]
 }
