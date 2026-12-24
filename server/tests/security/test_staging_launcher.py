@@ -37,6 +37,9 @@ class StagingLauncherTests(unittest.TestCase):
         staging_app.serve(config, photo_cache=self.root/'photo-cache',
                           server_run=lambda app, **options: captured.append(app))
         app = captured[0]
+        self.assertIsNotNone(app.state.media_runtime.photo_cache)
+        self.assertIs(app.state.upload_runtime.photo_cache, app.state.media_runtime.photo_cache)
+        self.assertIs(app.state.upload_review_runtime.upload, app.state.upload_runtime)
         self.assertIs(app.state.upload_review_runtime.photo_cache, app.state.media_runtime.photo_cache)
         self.assertEqual(app.state.upload_review_runtime.upload.original_roots, config.original_roots)
 

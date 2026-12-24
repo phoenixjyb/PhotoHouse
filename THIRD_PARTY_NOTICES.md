@@ -7,7 +7,7 @@ their own inventory.
 
 ## Python API and development profile
 
-The hash-locked profile installed 27 packages. Upstream license and attribution
+The development profile now includes the photo worker lock. Upstream license and attribution
 files copied from those distributions are retained in `third_party/licenses/python/`.
 `docs/python-license-notices.json` records their exact hashes.
 
@@ -29,7 +29,8 @@ files copied from those distributions are retained in `third_party/licenses/pyth
 | Mako | 1.4.1 | MIT |
 | MarkupSafe | 3.0.3 | BSD-3-Clause |
 | packaging | 25.0 | See retained upstream notice |
-| pillow | 12.3.0 | MIT-CMU |
+| pillow | 13.0.0 | MIT-CMU (unchanged notice) |
+| pillow-heif | 1.9.0 | BSD-3-Clause source, GPLv2 upstream binary wheels |
 | pluggy | 1.6.0 | MIT |
 | pydantic | 2.12.5 | MIT |
 | pydantic_core | 2.41.5 | MIT |
@@ -41,6 +42,10 @@ files copied from those distributions are retained in `third_party/licenses/pyth
 | typing-inspection | 0.4.4 | MIT |
 | typing_extensions | 4.16.0 | PSF-2.0 |
 | uvicorn | 0.52.4 | BSD-3-Clause |
+
+The [upstream wheel notice](third_party/licenses/python/pillow-heif-1.9.0/LICENSES_bundled.txt)
+identifies libheif, libde265 and x265. PhotoHouse installs the codec from
+the separate photo lock. The source archive contains no native wheels.
 
 ## Gradle Wrapper
 

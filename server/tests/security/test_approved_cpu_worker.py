@@ -16,6 +16,14 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import run_approved_cpu_worker as worker
 
 
+def generate_heic(path):
+    from pillow_heif import from_pillow
+
+    image = Image.new('RGB', (1280, 960), (24, 100, 180))
+    image.paste((210, 40, 30), (300, 140, 740, 610))
+    from_pillow(image).save(path)
+
+
 class ApprovedCpuWorkerTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -242,6 +250,59 @@ class ApprovedCpuWorkerTests(unittest.TestCase):
         self.db.execute('UPDATE tasks SET payload_json=?', ('{"asset_id":2}',)); self.db.commit()
         self.assertIsNone(worker.claim_one(self.dbpath))
         self.assertEqual(self.db.execute('SELECT state FROM tasks').fetchone()[0], 'pending')
+
+    def test_heic_decoder_probe_requires_module_and_pinned_version(self):
+        with patch.object(worker, 'find_spec', return_value=None), patch.object(worker, 'version') as installed:
+            self.assertFalse(worker.heic_decoder_available())
+        installed.assert_not_called()
+        with patch.object(worker, 'find_spec', side_effect=(object(), None)), \
+             patch.object(worker, 'version') as installed:
+            self.assertFalse(worker.heic_decoder_available())
+        installed.assert_not_called()
+        with patch.object(worker, 'find_spec', return_value=object()), patch.object(worker, 'version') as installed:
+            installed.side_effect = worker.PackageNotFoundError('pillow-heif')
+            self.assertFalse(worker.heic_decoder_available())
+            installed.side_effect = None
+            installed.return_value = '1.8.0'
+            self.assertFalse(worker.heic_decoder_available())
+            installed.return_value = '1.9.0'
+            self.assertTrue(worker.heic_decoder_available())
+
+    def test_heic_thumb_and_phash_remain_pending_without_decoder(self):
+        self.db.execute("UPDATE assets SET mime='image/heic'")
+        self.task('thumb')
+        self.task('phash')
+        with patch.object(worker, 'heic_decoder_available', return_value=False), \
+             patch.object(worker, 'run_child') as launch:
+            self.assertEqual(self.run_cpu_worker(self.args())['approved_claimable'], 0)
+            self.assertEqual(self.run_cpu_worker(self.args(execute=True))['attempted'], 0)
+        launch.assert_not_called()
+        self.assertEqual(self.db.execute('SELECT state,retry_count FROM tasks ORDER BY id').fetchall(),
+                         [('pending', 0), ('pending', 0)])
+
+    def test_approved_heic_publishes_thumbnails_and_hash_from_intact_source(self):
+        if not worker.heic_decoder_available():
+            self.skipTest('Pinned HEIC decoder required for generated fixture')
+        source = self.originals / 'synthetic.heic'
+        generate_heic(source)
+        original = source.read_bytes()
+        receipt = (len(original), hashlib.sha256(original).hexdigest())
+        self.db.execute("UPDATE assets SET path=?,file_size=?,hash_sha256=?,mime='image/heic' WHERE id=1",
+                        (str(source), *receipt))
+        self.db.execute('UPDATE access_uploads SET bytes=?,sha256=? WHERE asset_id=1', receipt)
+        self.task('thumb')
+        self.task('phash')
+        for completed in (1, 1, 0):
+            self.assertEqual(self.run_cpu_worker(self.args(execute=True))['completed'], completed)
+        for edge, height in ((256, 192), (1024, 768)):
+            with Image.open(self.derived / 'thumbnails' / str(edge) / '1.jpg') as image:
+                image.load()
+                self.assertEqual((image.format, image.size), ('JPEG', (edge, height)))
+        value = self.db.execute('SELECT perceptual_hash FROM assets WHERE id=1').fetchone()[0]
+        self.assertRegex(value, r'^[0-9a-f]{16}$')
+        self.assertEqual(self.db.execute('SELECT state,retry_count FROM tasks ORDER BY id').fetchall(),
+                         [('finished', 0), ('finished', 0)])
+        self.assertEqual(source.read_bytes(), original)
 
     def test_thumb_runs_bounded_child_and_publishes_expected_variants(self):
         self.task('thumb')

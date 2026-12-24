@@ -132,24 +132,31 @@
   Object.assign(words.en,{tagReviewTitle:'Review suggested tags',tagReviewHelp:'Review suggestions for uploads already added to this library. The original and polished words stay visible; accepted tags can be found in memory search.',tagReviewEmpty:'No tags are waiting for review in this library.',tagReviewAccept:'Accept tag',tagReviewReject:'Reject tag',tagReviewSuggested:'Suggested tag',tagReviewSaved:'Tag decision saved.',tagReviewConflict:'This suggestion changed. Review the refreshed list.',tagReviewUncertain:'The decision could not be confirmed. Refresh before trying again.',tagReviewUnavailable:'Suggested tags could not load. Try Refresh.'});
   Object.assign(words.zh,{tagReviewTitle:'审核建议标签',tagReviewHelp:'审核已加入此相册库的上传内容所生成的标签建议。原文和润色文字仍可查看；接受的标签可在回忆搜索中找到。',tagReviewEmpty:'此相册库没有待审核的标签。',tagReviewAccept:'接受标签',tagReviewReject:'拒绝标签',tagReviewSuggested:'建议标签',tagReviewSaved:'标签审核结果已保存。',tagReviewConflict:'此建议已更新，请查看刷新的列表。',tagReviewUncertain:'暂时无法确认审核结果，请先刷新再重试。',tagReviewUnavailable:'暂时无法加载建议标签，请点击刷新。'});
   const myUploadsState={page:1,total:0,load:0,busy:false,preparationController:null,preparationLoad:0};
-  const webUploadState={plan:null,operation:null,status:null,progress:null,skipped:null,recovery:null};
+  const webUploadState={plan:null,operation:null,status:null,progress:null,skipped:null,recovery:null,heicErrors:[]};
   const WEB_UPLOAD_PHOTO_LIMIT=25*1024*1024, WEB_UPLOAD_VIDEO_LIMIT=16*1024**3;
   const WEB_UPLOAD_FILE_COUNT=100, WEB_UPLOAD_CHUNK=4*1024*1024;
   Object.assign(words.en,{
     myUploadsHelp:'Only you can see your upload history. Refresh to check for an update.',
     myUploadsEmpty:'No uploads yet. Send photos or videos here or from the PhotoHouse phone app.',
-    webUploadLabel:'Choose photos or videos',webUploadFolderLabel:'Choose a folder',
-    webUploadHelp:'Up to 100 files. JPEG or PNG up to 25 MiB each. MP4 or MOV up to 16 GiB each. An owner reviews uploads before sharing.',
-    webUploadGuide:'Keep this page open. After a lock or interruption, choose the same files here in the same browser.',
+    webUploadLabel:'Add photos or videos',webUploadFolderLabel:'Add a folder',
+    webUploadHelp:'Choose up to 100 items. Photos (HEIC, HEIF, JPEG, PNG) up to 25 MiB each. Videos (MOV, MP4) up to 16 GiB each. An owner reviews them before sharing.',
+    webUploadGuide:'Keep this page open. If the upload stops, choose the same files in this browser to resume.',
     webUploadPending:'My uploads · Resume',
     webUploadRecovery:'Unfinished upload found. Choose the same files and tap Send for review. We’ll check what’s already arrived.',
     webUploadTemporary:'This browser can’t remember your progress after you leave. Keep this tab open to resume.',
     webUploadSend:'Send for review',webUploadResume:'Resume upload',webUploadPause:'Pause upload',webUploadCancel:'Stop batch',
     webUploadSelected:'Selected {count} to send. Skipped {skipped} unsupported or oversized files.',
-    webUploadReady:'Ready to send · {count} selected',
-    webUploadFormat:'Unsupported format or name ({count}). For HEIC photos, choose a JPEG copy.',
+    webUploadQueue:'{count} selected · {size} total',
+    webUploadQueueMore:'Scroll the list to review more files.',
+    webUploadRemove:'Remove',webUploadRemoveFile:'Remove {name}',webUploadClear:'Clear selection',
+    webUploadFormat:'Unsupported format, name or empty file ({count}).',
     webUploadSize:'Over the size limit ({count}). Choose a smaller copy.',
-    webUploadCountLimit:'This selection contains more than 100 eligible files. Choose fewer files or a smaller folder.',
+    webUploadCountLimit:'Skipped {count} beyond the 100-file limit. Remove files before adding more.',
+    webUploadBatchProgress:'{done} of {total} finished · {left} remaining',
+    webUploadWaiting:'Waiting',webUploadCurrent:'Current file',webUploadReceived:'Received for review',
+    webUploadRejected:'Rejected by the server',webUploadDuplicate:'Already received',
+    webUploadHeicRejected:'This HEIC/HEIF photo could not be read. Try a JPEG copy.',
+    webUploadHeicUnavailable:'HEIC/HEIF processing is temporarily unavailable. Resume later, or stop the batch and add a JPEG copy.',
     webUploadChecking:'Checking file {number} of {total} · {percent}%',
     webUploadWorking:'Uploading file {number} of {total} · {percent}%',
     webUploadFinishing:'Verifying file {number} of {total} on the server…',
@@ -157,24 +164,32 @@
     webUploadInterrupted:'Upload interrupted. Resume in this tab or stop the batch.',
     webUploadPaused:'Upload paused. Resume in this tab or stop the batch.',
     webUploadDone:'{received} received for review. {rejected} rejected by the server.',
+    webUploadDuplicates:'{count} repeated selections were already received.',
     webUploadStopped:'Batch stopped. {received} already received for review.',
     webUploadStopUnknown:'The stop could not be confirmed. Try stopping again or resume to check the transfer.',
   });
   Object.assign(words.zh,{
     myUploadsHelp:'只有你能查看自己的上传记录，点击刷新查看最新状态。',
     myUploadsEmpty:'暂无上传记录。可在此处或通过 PhotoHouse 手机应用发送照片和视频。',
-    webUploadLabel:'选择照片或视频',webUploadFolderLabel:'选择文件夹',
-    webUploadHelp:'每次最多 100 个文件。JPEG、PNG 照片每张最多 25 MiB，MP4、MOV 视频每个最多 16 GiB。相册主人审核后，家人才能看到。',
+    webUploadLabel:'添加照片或视频',webUploadFolderLabel:'添加文件夹',
+    webUploadHelp:'一次最多选 100 项。照片（HEIC、HEIF、JPEG、PNG）每张不超过 25 MiB，视频（MOV、MP4）每个不超过 16 GiB。相册主人审核后，家人才能看到。',
     webUploadGuide:'上传时请保持页面打开。锁屏或中断后，用同一浏览器重新选择相同文件即可续传。',
     webUploadPending:'我的上传 · 待续传',
     webUploadRecovery:'上次上传尚未完成。请重新选择相同的文件，轻点「提交审核」，系统会核对进度并续传。',
     webUploadTemporary:'当前浏览器无法在离开页面后保留进度。若要续传，请保持本页面打开。',
     webUploadSend:'提交审核',webUploadResume:'继续上传',webUploadPause:'暂停上传',webUploadCancel:'停止本批上传',
     webUploadSelected:'已选择 {count} 个文件。已跳过 {skipped} 个不支持或过大的文件。',
-    webUploadReady:'已选择 {count} 个文件，可以提交了',
-    webUploadFormat:'有 {count} 个文件的格式或名称不受支持。HEIC 照片请改选 JPEG 副本。',
+    webUploadQueue:'已选 {count} 个文件 · 共 {size}',
+    webUploadQueueMore:'滚动列表可查看其余文件。',
+    webUploadRemove:'移除',webUploadRemoveFile:'移除 {name}',webUploadClear:'清空所选文件',
+    webUploadFormat:'有 {count} 个文件为空，或格式、名称不受支持。',
     webUploadSize:'有 {count} 个文件超过大小限制。请选择较小的副本。',
-    webUploadCountLimit:'本次选择超过 100 个可上传的文件，请减少文件数量或选择更小的文件夹。',
+    webUploadCountLimit:'最多可选择 100 个文件，已跳过超出的 {count} 个。请移除部分文件后再添加。',
+    webUploadBatchProgress:'已处理 {done}/{total} 个 · 剩余 {left} 个',
+    webUploadWaiting:'等待上传',webUploadCurrent:'当前文件',webUploadReceived:'已收到，待审核',
+    webUploadRejected:'服务器拒绝了此文件',webUploadDuplicate:'已收到此文件',
+    webUploadHeicRejected:'无法读取这张 HEIC/HEIF 照片。请尝试上传 JPEG 副本。',
+    webUploadHeicUnavailable:'暂时无法处理 HEIC/HEIF 照片。请稍后续传，或停止本批上传后添加 JPEG 副本。',
     webUploadChecking:'正在检查第 {number} 个文件，共 {total} 个 · {percent}%',
     webUploadWorking:'正在上传第 {number} 个文件，共 {total} 个 · {percent}%',
     webUploadFinishing:'服务器正在核对第 {number} 个文件，共 {total} 个…',
@@ -182,6 +197,7 @@
     webUploadInterrupted:'上传中断。请在当前标签页继续上传，或停止本批上传。',
     webUploadPaused:'上传已暂停。请在当前标签页继续上传，或停止本批上传。',
     webUploadDone:'已收到 {received} 个待审核文件。服务器拒绝了 {rejected} 个。',
+    webUploadDuplicates:'有 {count} 个重复选择的文件已收到。',
     webUploadStopped:'已停止本批上传。已收到 {received} 个待审核文件。',
     webUploadStopUnknown:'暂时无法确认是否已停止。请重试停止操作，或继续上传以检查当前进度。',
   });
@@ -330,8 +346,72 @@
   }
   function uploadSize(bytes){
     if(bytes<1024)return bytes+' B';
-    const unit=bytes>=1024**3?3:bytes>=1024**2?2:1;
-    return (bytes/1024**unit).toFixed(1)+' '+['B','KiB','MiB','GiB'][unit];
+    const unit=bytes>=1024**4?4:bytes>=1024**3?3:bytes>=1024**2?2:1;
+    return (bytes/1024**unit).toFixed(1)+' '+['B','KiB','MiB','GiB','TiB'][unit];
+  }
+  function webUploadText(key,values){
+    return t(key).replace(/\{([a-z]+)\}/g,(_,name)=>String(values[name]));
+  }
+  function renderWebUploadQueue(){
+    const plan=webUploadState.plan;
+    const files=plan?.files||[];
+    const list=$('web-upload-queue-files'),scroll=list.scrollTop;
+    const rows=document.createDocumentFragment();
+    for(const [index,entry] of files.entries()){
+      const row=document.createElement('li');
+      const info=document.createElement('div');
+      const name=document.createElement('strong');
+      name.dir='auto';name.className='upload-queue-name';name.textContent=entry.file.name;
+      const meta=document.createElement('small');
+      meta.textContent=uploadSize(entry.file.size);
+      info.append(name,meta);row.append(info);
+      if(plan.batch){
+        const result=document.createElement('span');
+        result.className='upload-queue-result';
+        const key=entry.result||(index===plan.index?'webUploadCurrent':'webUploadWaiting');
+        result.classList.toggle('upload-queue-heic-rejection',key==='webUploadHeicRejected');
+        result.textContent=t(key);
+        row.append(result);
+      }else{
+        const remove=document.createElement('button');
+        remove.type='button';remove.className='quiet';
+        remove.textContent=t('webUploadRemove');
+        remove.setAttribute('aria-label',webUploadText('webUploadRemoveFile',{name:entry.file.name}));
+        remove.addEventListener('click',()=>removeWebUploadSelection(entry));
+        row.append(remove);
+      }
+      rows.append(row);
+    }
+    list.replaceChildren(rows);list.scrollTop=scroll;
+    list.classList.toggle('upload-queue-scroll',files.length>3);
+    $('web-upload-queue-more').hidden=files.length<=3;
+    const bytes=files.reduce((total,{file})=>total+file.size,0);
+    $('web-upload-queue-summary').textContent=files.length?
+      webUploadText('webUploadQueue',{count:files.length,size:uploadSize(bytes)}):'';
+    const errors=$('web-upload-heic-errors');
+    errors.replaceChildren();
+    for(const filename of webUploadState.heicErrors){
+      const item=document.createElement('li'),name=document.createElement('bdi');
+      name.textContent=filename;
+      item.append(name,' · ',t('webUploadHeicRejected'));
+      errors.append(item);
+    }
+    errors.hidden=!webUploadState.heicErrors.length;
+  }
+  function removeWebUploadSelection(entry){
+    const {plan,operation}=webUploadState;
+    if(!plan||operation||plan.batch)return;
+    const index=entry?plan.files.indexOf(entry):0;
+    if(index<0)return;
+    plan.files.splice(index,entry?1:plan.files.length);
+    if(!plan.files.length){
+      webUploadState.plan=null;
+      webUploadState.skipped=null;
+    }
+    renderWebUploadQueue();
+    webUploadStatus(null);
+    const rows=$('web-upload-queue-files').children;
+    (rows[Math.min(index,rows.length-1)]?.querySelector('button')||$('web-upload-file')).focus();
   }
   function renderWebUpload(){
     const {plan,operation,status:message,progress,skipped,recovery}=webUploadState;
@@ -346,7 +426,19 @@
     $('web-upload-pause').hidden=!operation||operation.cancel;
     $('web-upload-pause').disabled=Boolean(operation?.controller.signal.aborted);
     $('web-upload-cancel').hidden=!plan?.batch||Boolean(operation);
-    const selected=plan?.files[plan.index]?.file;
+    $('web-upload-queue').hidden=!plan;
+    $('web-upload-clear').hidden=Boolean(plan?.batch);
+    $('web-upload-batch').hidden=!plan?.batch;
+    const batchStatus=$('web-upload-batch-status'),batch=$('web-upload-batch-progress');
+    if(plan?.batch){
+      const total=plan.files.length,done=plan.index;
+      batch.max=total;batch.value=done;
+      batchStatus.textContent=webUploadText('webUploadBatchProgress',{done,total,left:total-done});
+    }else{
+      batchStatus.textContent='';
+      batch.removeAttribute('value');
+    }
+    const selected=plan?.batch&&plan.files[plan.index]?.file;
     $('web-upload-details').hidden=!selected;
     $('web-upload-name').textContent=selected?selected.name:'';
     $('web-upload-size').textContent=selected?uploadSize(selected.size):'';
@@ -361,32 +453,34 @@
     const issues=$('web-upload-skipped');
     issues.hidden=!skipped;
     issues.textContent=skipped?[
-      skipped.format?t('webUploadFormat').replace('{count}',skipped.format):'',
-      skipped.size?t('webUploadSize').replace('{count}',skipped.size):'',
+      skipped.format?webUploadText('webUploadFormat',{count:skipped.format}):'',
+      skipped.size?webUploadText('webUploadSize',{count:skipped.size}):'',
+      skipped.count?webUploadText('webUploadCountLimit',{count:skipped.count}):'',
     ].filter(Boolean).join(' '):'';
-    $('web-upload-status').textContent=message?t(message.key).replace(/\{([a-z]+)\}/g,(_,key)=>String(message.values[key])):'';
+    const status=$('web-upload-status');
+    status.textContent=message?webUploadText(message.key,message.values):'';
+    if(message?.values.duplicates)status.append(' ',webUploadText('webUploadDuplicates',{count:message.values.duplicates}));
   }
   function webUploadStatus(key,values={}){
     webUploadState.status=key?{key,values}:null;
     if(Number.isInteger(values.percent))webUploadState.progress=values.percent;
     renderWebUpload();
   }
-  function clearWebUpload(){
+  function clearWebUpload(heicErrors=[]){
     webUploadState.operation?.controller.abort();
-    Object.assign(webUploadState,{operation:null,plan:null,progress:null,skipped:null,recovery:null});
+    Object.assign(webUploadState,{operation:null,plan:null,progress:null,skipped:null,recovery:null,heicErrors});
     $('web-upload-file').value='';
     $('web-upload-folder').value='';
+    renderWebUploadQueue();
     webUploadStatus(null);
   }
   function selectWebMedia(input){
     if(webUploadState.operation||webUploadState.plan?.batch)return;
-    $(input.id==='web-upload-file'?'web-upload-folder':'web-upload-file').value='';
-    webUploadState.plan=null;
-    webUploadState.skipped=null;
-    const files=[];
-    let size=0,format=0;
+    const files=webUploadState.plan?.files||[];
+    let size=0,format=0,count=0;
     for(const file of input.files){
-      const kind=/\.(?:mp4|mov)$/i.test(file.name)?'video':/\.(?:jpe?g|png)$/i.test(file.name)?'image':null;
+      const still=/\.(?:jpe?g|png|heic|heif)$/i.test(file.name)||/^image\/(?:heic|heif)$/i.test(file.type);
+      const kind=/\.(?:mp4|mov)$/i.test(file.name)?'video':still?'image':null;
       const limit=kind==='video'?WEB_UPLOAD_VIDEO_LIMIT:WEB_UPLOAD_PHOTO_LIMIT;
       if(!kind||!Number.isSafeInteger(file.size)||file.size<1||
           Array.from(file.name).length>200||/[\x00-\x1f/\\]/.test(file.name)){
@@ -394,17 +488,18 @@
         continue;
       }
       if(file.size>limit){size++;continue;}
-      if(files.length===WEB_UPLOAD_FILE_COUNT){
-        input.value='';
-        webUploadStatus('webUploadCountLimit');
-        return;
-      }
+      if(files.length===WEB_UPLOAD_FILE_COUNT){count++;continue;}
+      // Picker metadata alone cannot identify a file. Check the digest when sending.
       files.push({file,kind});
     }
-    if(files.length)webUploadState.plan={files,batch:null,index:0,current:null,receipts:new Set(),rejected:0,pointers:[]};
-    const skipped=size+format;
-    if(skipped)webUploadState.skipped={size,format};
-    webUploadStatus(skipped?'webUploadSelected':files.length?'webUploadReady':null,{count:files.length,skipped});
+    input.value='';
+    webUploadState.heicErrors=[];
+    if(files.length&&!webUploadState.plan){
+      webUploadState.plan={files,batch:null,index:0,current:null,receipts:new Set(),rejected:0,duplicates:0,pointers:[]};
+    }
+    webUploadState.skipped=size+format+count?{size,format,count}:null;
+    renderWebUploadQueue();
+    webUploadStatus(size+format?'webUploadSelected':null,{count:files.length,skipped:size+format});
   }
   function webUploadRequestId(){return crypto.randomUUID().replaceAll('-','');}
   function webUploadHex(bytes){
@@ -493,15 +588,18 @@
     const scope=await uploadScope();
     const key=await uploadFingerprint([scope,file.name,kind,file.size,attempt.digest]);
     check();
-    try{
-      const rows=readUploadPointers();
-      const prior=rows.find(row=>row.scope===scope&&row.key===key);
-      if(prior){attempt.requestId=prior.requestId;attempt.batch=prior.batch;}
-      const row={scope,key,batch:attempt.batch,requestId:attempt.requestId,until:Date.now()+UPLOAD_TTL};
-      plan.pointers.push(row);
+    let rows;
+    try{rows=readUploadPointers();}catch{ /* In-tab recovery still works. */ }
+    const matches=row=>row.scope===scope&&row.key===key;
+    const prior=plan.pointers.find(matches)??rows?.find(matches);
+    if(prior){attempt.requestId=prior.requestId;attempt.batch=prior.batch;}
+    const row={scope,key,batch:attempt.batch,requestId:attempt.requestId,until:Date.now()+UPLOAD_TTL};
+    plan.pointers.push(row);
+    webUploadState.recovery='webUploadTemporary';
+    if(rows)try{
       writeUploadPointers([...rows.filter(item=>item.key!==key),row]);
       webUploadState.recovery=null;
-    }catch{webUploadState.recovery='webUploadTemporary';}
+    }catch{ /* The pointer remains available while this tab holds the batch. */ }
   }
   function forgetWebUploads(pointers){
     try{
@@ -509,6 +607,10 @@
         p.key===item.key&&p.scope===item.scope&&p.requestId===item.requestId&&p.batch===item.batch));
       writeUploadPointers(rows);
     }catch{ /* Transfers and cancellation remain usable without persistent storage. */ }
+  }
+  function forgetWebUploadAttempt(plan,attempt){
+    forgetWebUploads(plan.pointers.filter(row=>row.requestId===attempt.requestId));
+    plan.pointers=plan.pointers.filter(row=>row.requestId!==attempt.requestId);
   }
   function waitForUploadRetry(seconds,signal){
     webUploadStatus('webUploadRetry',{seconds});
@@ -578,6 +680,12 @@
       if(previous?.key===key&&previous.values.percent===percent&&previous.values.number===plan.index+1)return;
       webUploadStatus(key,{number:plan.index+1,total:plan.files.length,percent});
     };
+    const rowStatus=(index,key)=>{
+      const result=$('web-upload-queue-files').children[index].querySelector('.upload-queue-result');
+      result.classList.toggle('upload-queue-heic-rejection',key==='webUploadHeicRejected');
+      result.textContent=t(key);
+    };
+    renderWebUploadQueue();
     renderWebUpload();
     try{
       if(cancel){
@@ -585,7 +693,8 @@
       }else{
         for(;plan.index<plan.files.length;plan.index++,plan.current=null){
           check();
-          const {file,kind}=plan.files[plan.index];
+          const entry=plan.files[plan.index],{file,kind}=entry;
+          rowStatus(plan.index,'webUploadCurrent');
           const attempt=plan.current??={requestId:webUploadRequestId(),batch:plan.batch,id:null,digest:null,rejected:false};
           if(!attempt.rejected){
             if(!attempt.digest){
@@ -608,7 +717,7 @@
             let result=await transfer('/upload-sessions',{method:'POST',body},attempt,file);
             const path='/upload-sessions/'+attempt.id;
             if(result.state==='cancelled'){
-              forgetWebUploads(plan.pointers.filter(row=>row.requestId===attempt.requestId));
+              forgetWebUploadAttempt(plan,attempt);
               plan.current=null;
               throw new Error('Transfer cancelled');
             }
@@ -629,25 +738,37 @@
               }catch(error){
                 if(error.status!==415)throw error;
                 attempt.rejected=true;
+                attempt.heicRejected=error.code==='heic_unsupported';
               }
             }
           }
           if(attempt.rejected&&!(await cancelFile(attempt,file))){
             plan.rejected++;
-            forgetWebUploads(plan.pointers.filter(row=>row.requestId===attempt.requestId));
-          }else plan.receipts.add(attempt.assetId);
+            entry.result=attempt.heicRejected?'webUploadHeicRejected':'webUploadRejected';
+            forgetWebUploadAttempt(plan,attempt);
+          }else if(plan.receipts.has(attempt.assetId)){
+            plan.duplicates++;
+            entry.result='webUploadDuplicate';
+          }else{
+            plan.receipts.add(attempt.assetId);
+            entry.result='webUploadReceived';
+          }
+          rowStatus(plan.index,entry.result);
         }
       }
       check();
       forgetWebUploads(plan.pointers);
-      clearWebUpload();
-      webUploadStatus(cancel?'webUploadStopped':'webUploadDone',{received:plan.receipts.size,rejected:plan.rejected});
+      clearWebUpload(plan.files.filter(entry=>entry.result==='webUploadHeicRejected').map(entry=>entry.file.name));
+      webUploadStatus(cancel?'webUploadStopped':'webUploadDone',{
+        received:plan.receipts.size,rejected:plan.rejected,duplicates:plan.duplicates,
+      });
       myUploadsState.page=1;
       void webUploadHint();
       void loadMyUploads();
     }catch(error){
       if(!current())return;
       if(error.status===401||error.status===403)await failure(error,epoch);
+      else if(error.code==='heic_decoder_unavailable')webUploadStatus('webUploadHeicUnavailable');
       else webUploadStatus(controller.signal.aborted?'webUploadPaused':cancel?'webUploadStopUnknown':'webUploadInterrupted');
     }finally{
       if(current()){
@@ -1075,6 +1196,7 @@
   function translate() {
     document.documentElement.lang = state.language === 'zh' ? 'zh-CN' : 'en';
     document.querySelectorAll('[data-i18n]').forEach(node => {node.textContent=t(node.dataset.i18n);});
+    renderWebUploadQueue();
     renderWebUpload();
     renderInviteRole();
     $('assistant-text').placeholder=t('assistantComposerPlaceholder');
@@ -1200,11 +1322,12 @@
       if(stale(epoch)) throw new DOMException('Stale request','AbortError');
       if(!response.ok) {
         const error=new Error('Request failed');error.status=response.status;
-        // Keep only the public recovery codes needed by the chat
-        // UI. Error bodies may contain private details, so never expose them.
+        // Keep only recognized public recovery codes. Error bodies may contain
+        // private details, so never expose them.
         const requestedSearchVersion=extraHeaders?.['X-PhotoHouse-Search-Version'];
         const unsupportedSearchCapability=response.status===400&&/^\/assistant\/workspace\/v1\/capabilities\?/.test(path)&&['2','3'].includes(requestedSearchVersion);
-        if(([422,429,502,503,504].includes(response.status)||unsupportedSearchCapability||response.status===409&&/^\/story-workspace\/drafts\//.test(path))&&response.body){
+        const uploadCompletion=method==='POST'&&/^\/upload-sessions\/[0-9a-f]{32}\/complete$/.test(path);
+        if(([422,429,502,503,504].includes(response.status)||unsupportedSearchCapability||response.status===409&&/^\/story-workspace\/drafts\//.test(path)||uploadCompletion&&response.status===415)&&response.body){
           const contentType=response.headers.get('content-type')||'';
           const reader=response.body.getReader(),parts=[];let size=0;
           try{
@@ -1214,6 +1337,10 @@
                  /^\/assistant\/workspace\/v1\/threads\/[0-9a-f-]{36}\/turns$/.test(path)&&
                  payload.error==='assistant_thread_full'&&payload.detail==='Start a new conversation'){
                 error.code='assistant_thread_full';
+              }
+              if(keys==='detail'&&uploadCompletion){
+                if(response.status===415&&payload.detail==='Unsupported HEIC photo')error.code='heic_unsupported';
+                if(response.status===503&&payload.detail==='HEIC decoder unavailable')error.code='heic_decoder_unavailable';
               }
               if(keys==='detail,error'&&unsupportedSearchCapability&&payload.detail==='Search version is not supported on this endpoint'&&['invalid_request','search_version_unsupported'].includes(payload.error))error.code='search_version_unsupported';}}finally{bytes.fill(0);}}
           }catch(parseError){if(parseError?.name==='AbortError')throw parseError;}
@@ -7212,6 +7339,7 @@
   $('my-uploads-panel').addEventListener('toggle',()=>{if($('my-uploads-panel').open){void webUploadHint();void loadMyUploads();}else clearMyUploads();});
   $('web-upload-file').addEventListener('change',event=>selectWebMedia(event.target));
   $('web-upload-folder').addEventListener('change',event=>selectWebMedia(event.target));
+  $('web-upload-clear').addEventListener('click',()=>removeWebUploadSelection());
   $('web-upload-upload').addEventListener('submit',event=>{event.preventDefault();void runWebUpload();});
   $('web-upload-pause').addEventListener('click',()=>{
     const operation=webUploadState.operation;

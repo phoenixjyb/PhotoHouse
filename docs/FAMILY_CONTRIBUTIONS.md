@@ -12,18 +12,26 @@
    number, your name and a password, then submit. The Web form defaults to +86.
    Include the country code for other numbers. Already have an account? Sign
    in and paste the owner's code under **Have an invitation to another library?**
-3. Open **My uploads** and tap **Choose photos or videos**. Check the selection,
-   then tap **Send for review**. Keep the page visible. The progress bar shows
-   file checking first, then transfer. The owner reviews Web uploads before
-   they appear in a shared gallery.
-4. If you paused in the open tab, tap **Resume upload**. If you locked the phone,
+3. Open **My uploads** and tap **Add photos or videos**. Pick several items,
+   then tap **Add photos or videos** again to add more. Check the filenames,
+   count and total size. Tap **Remove** beside a file or **Clear selection**
+   to start over. These controls only change your selection.
+4. Tap **Send for review** and keep the page visible. The first progress bar
+   counts finished files. The second shows the current file being checked and
+   sent. Your family can see the photos after the owner approves them.
+5. If you paused in the open tab, tap **Resume upload**. If you locked the phone,
    changed apps or closed Safari, reopen the same library with the same account
    in the same browser. Choose the **same file with the same name** and submit
    again. The browser checks the file and the server confirms where to continue.
    **Stop batch** cancels the current partial transfer and leaves completed items intact.
 
-Choose up to 100 files at a time. Each JPEG or PNG can be up to **25 MiB**.
-Each MP4 or MOV can be up to **16 GiB**. For HEIC, choose a JPEG copy.
+Choose up to 100 files in a batch. JPEG, PNG and single HEVC stills in
+HEIC/HEIF files can be up to **25 MiB** each. PhotoHouse keeps the original
+bytes it receives. If you want to send the original HEIC, select the unchanged
+file in **Files**. If a file is unsupported, send a JPEG copy. For a Live Photo,
+send the MOV separately if you want to include motion.
+
+Each MP4 or MOV can be up to **16 GiB**.
 For long videos, use reliable Wi-Fi and keep the same copy in Files. Exporting
 a video again can change its bytes and start another transfer.
 
@@ -36,17 +44,23 @@ a video again can change its bytes and start another transfer.
 2. **家人**用 Safari 打开链接，填写受邀手机号、姓名和密码后提交注册。
    手机号默认使用 +86，其他地区请填写国际区号。已有账号的家人请先登录，
    在**收到另一个相册库的邀请码？**中粘贴主人发来的邀请码，再点**接受邀请**。
-3. 打开**我的上传**，轻点**选择照片或视频**，确认后点**提交审核**。
-   上传时请让页面保持在前台。进度条先显示文件检查进度，再显示传输进度。
-   主人审核后，家人才能在共享相册里看到这些内容。
-4. 暂停后可在原页面点**继续上传**。如果锁屏、切换应用或关闭了页面，
+3. 打开**我的上传**，轻点**添加照片或视频**，可以一次多选，也可以分几次添加。
+   提交前核对文件名、数量和总大小。轻点文件旁的**移除**可取消单个选择，
+   也可以**清空所选文件**重新选择。手机里的原文件会保留。
+4. 轻点**提交审核**，让页面保持在前台。第一条进度条显示已处理的文件数，
+   第二条显示当前文件的检查和上传进度。主人审核后，家人才能在共享相册里看到。
+5. 暂停后可在原页面点**继续上传**。如果锁屏、切换应用或关闭了页面，
    用原浏览器和原账号打开同一个相册库，重新选择**文件名和内容都相同**的文件，
    再次提交。系统核对后从服务器已收到的位置继续。**停止本批上传**会取消
    当前未传完的文件，已经收到的文件会保留。
 
-每次最多选 100 个文件。JPEG、PNG 照片每张最多 **25 MiB**，MP4、MOV 视频
-每个最多 **16 GiB**。HEIC 照片请选 JPEG 副本。长视频建议使用稳定的 Wi-Fi，
-在“文件”中保留同一份视频，重新导出可能导致文件内容改变，需要从头上传。
+每批最多 100 个文件。JPEG、PNG 照片和采用 HEVC 编码的单张 HEIC/HEIF 静态照片
+每张最多 **25 MiB**。相册会保留收到的原文件。如需保留 HEIC 原图，可从“文件”
+选择未经转换的原文件。遇到不支持的格式时，可上传 JPEG 副本。实况照片的动态
+部分需作为 MOV 视频单独上传。
+
+MP4、MOV 视频每个最多 **16 GiB**。长视频建议使用稳定的 Wi-Fi，保留同一份
+视频以便续传。重新导出可能改变文件内容，需要从头上传。
 
 ## Operational details
 
@@ -66,3 +80,27 @@ a video again can change its bytes and start another transfer.
   filenames, phone numbers, media, passwords or session cookies. Clearing site
   storage or using a browser that blocks storage can prevent recovery after leaving.
   There is no background upload or automatic access to the phone's photo library.
+
+## HEIC on the server
+
+- Install the [photo worker lock](../config/requirements-photos.lock) in the
+  Python 3.12 environments that run the API's photo child and approved CPU
+  workers. Use `python -m pip install --only-binary :all: --require-hashes -r config/requirements-photos.lock`.
+  The development lock already includes these pins. See the
+  [wheel notices](../THIRD_PARTY_NOTICES.md#python-api-and-development-profile).
+- Configure the existing private `--photo-cache` outside the incoming and original
+  roots. Upload validation, owner review and gallery requests share one decoder
+  slot. Missing codec support returns a retryable error. A pending transfer can
+  resume after setup. Keep this path available while the library contains HEICs.
+- A disposable worker decodes one HEVC primary image up to 50 million pixels.
+  The original stays private until approval. Review and display use JPEG previews
+  stripped of embedded metadata. Unsupported sequences and other HEIF codecs
+  need conversion. Live Photo pairing is separate.
+- On approval the supported CPU jobs are thumbnails and perceptual hashing.
+  JPEG and PNG retain the existing Rust thumbnail path with Pillow fallback.
+  Before activating on Windows, update separately packaged worker selectors and
+  verify both derivative sizes and the hash using generated files. Existing
+  image embedding, face and caption workers remain unchanged.
+- Before rolling back, retain a reader and review path that understands
+  `image/heic`. Older upload histories and review lists can reject pages with
+  these receipts. Keep the sources, pending transfers and review records intact.

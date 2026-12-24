@@ -4,7 +4,7 @@ import sqlite3
 
 from .service import AccessDenied, AccessService
 from .transport import TransportError
-from .resumable import MAX_IMAGE_BYTES, MAX_VIDEO_BYTES
+from .resumable import valid_receipt_media
 from .photo_stacks import _hash
 
 
@@ -100,7 +100,7 @@ def automatic_photo_progress(connection, library):
         JOIN assets a ON a.id=u.asset_id
         JOIN access_asset_libraries m ON m.asset_id=a.id AND m.library_id=?
         WHERE u.destination_library_id=? AND u.state='assigned' AND u.approval_mode='automatic'
-          AND (a.status IS NULL OR a.status='active') AND a.mime IN ('image/jpeg','image/png')
+          AND (a.status IS NULL OR a.status='active') AND a.mime IN ('image/jpeg','image/png','image/heic')
         ORDER BY u.id DESC LIMIT ?''', (library, library, PAGE_SIZE)).fetchall()
     ids = [asset for asset, _ in rows]
     progress = _photo_progress(connection, ids, _latest_tasks(connection, ids, ('thumb', 'phash')))
@@ -200,8 +200,7 @@ class UploadPreparation:
                 for asset, created, size, receipt, status, mime, mapped, vector, caption, faces in rows:
                     if (type(asset) is not int or not 1 <= asset <= 2**63-1
                             or type(created) is not int or not 0 <= created <= 253402300799
-                            or type(size) is not int or not 1 <= size <= (MAX_VIDEO_BYTES if mime and mime.startswith('video/') else MAX_IMAGE_BYTES)
-                            or mime not in {'image/jpeg', 'image/png', 'video/mp4', 'video/quicktime'}):
+                            or not valid_receipt_media(mime, size)):
                         raise TransportError(503, 'Upload preparation unavailable')
                     state, library = 'unavailable', None
                     if status in (None, 'active'):
