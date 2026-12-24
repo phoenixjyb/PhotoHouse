@@ -240,6 +240,17 @@ class WebProfileTests(unittest.TestCase):
             for key in inherited.keys() - tools.keys() - {"PATH"}:
                 self.assertNotIn(key, env)
 
+    def test_web_dispatch_exercises_invitations_and_upload_recovery_through_review(self):
+        with mock.patch.object(check, "ROOT", self.root), \
+                mock.patch.object(check.shutil, "which", return_value="/existing/node"), \
+                mock.patch.object(check, "run") as run:
+            check.web()
+        calls = {Path(call.args[0][1]).name: call.kwargs["env"] for call in run.call_args_list}
+        self.assertEqual(calls["test_web_browser.cjs"].get("PH_BROWSER_INVITE_LINK"), "1")
+        for suite in ("test_upload_resume_browser.cjs", "test_upload_review_browser.cjs",
+                      "test_video_upload_review_browser.cjs"):
+            self.assertNotIn("PH_BROWSER_INVITE_LINK", calls[suite])
+
     def test_web_dispatch_includes_saved_edition_shelf_suite(self):
         shelf = "server/tests/security/test_memory_book_edition_shelf_browser.cjs"
         self.assertIn(shelf, check.WEB_TESTS)

@@ -188,6 +188,9 @@ WEB_TESTS = (
     "server/tests/security/test_upload_history_browser.cjs",
     "server/tests/security/test_upload_preparation_browser.cjs",
     "server/tests/security/test_upload_resume_browser.cjs",
+    "server/tests/security/test_upload_review_browser.cjs",
+    "server/tests/security/test_video_upload_review_browser.cjs",
+    "server/tests/security/test_web_browser.cjs",
     "server/tests/security/test_photo_stacks_browser.cjs",
     "server/tests/security/test_library_photo_stacks_browser.cjs",
     "server/tests/security/test_story_workspace_browser.cjs",
@@ -300,6 +303,9 @@ def web():
 
     for path in paths:
         suite_env = env.copy()
+        if path.name == "test_web_browser.cjs":
+            # Exercise both roles through the owner share sheet and sign-up.
+            suite_env.update(PH_BROWSER_INVITE_LINK="1")
         if path.name == "test_assistant_scene_browser.cjs":
             # One generated scene journey includes continuation pages and
             # partial coverage; avoid silently checking only its first page.

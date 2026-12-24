@@ -30,6 +30,9 @@ let browser;
   });
   const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
   await page.goto('https://photohouse.test/ui');
+  await page.locator('#phone').waitFor();
+  if(await page.locator('html').getAttribute('lang')!=='en')await page.locator('#language').click();
+  await page.waitForFunction(()=>document.documentElement.lang==='en');
   await page.locator('#phone').fill('+12025550100');await page.locator('#password').fill('Synthetic family passphrase!');await page.locator('#auth-submit').click();
   await page.locator('#uploads-panel').waitFor({state:'visible'}).catch(async e=>{console.error(requests,await page.locator('#status').textContent());throw e;});
   loseApproval=false;
@@ -46,6 +49,8 @@ let browser;
   await page.screenshot({path:path.join(artifacts,'video-review-desktop.png')});
   await page.locator('#upload-review-approve').click();
   await page.locator('#upload-review-dialog').waitFor({state:'hidden'});
+  await page.waitForFunction(id=>document.activeElement?.matches(
+    `#grid .asset[data-asset-id="${id}"] .asset-open`),video.asset_id);
   assert.equal(posts,1);
   assert.equal(await page.locator('video').count(),0);
   assert.deepEqual(errors,[]);assert.deepEqual(outside,[]);

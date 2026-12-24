@@ -5773,9 +5773,14 @@
       // look like data loss. Return to an unfiltered first page immediately.
       storyState.search=null;$('search-text').value='';state.page=1;
       if(await loadGallery()&&library===state.library&&!state.locked){
+        const galleryEpoch=state.generation;
         await loadUploads('uploadApproved');
-        const card=[...$('grid').children].find(node=>node.dataset.assetId===String(item.id));
-        if(card){card.scrollIntoView({block:'center'});card.focus({preventScroll:true});}
+        if(stale(galleryEpoch)||library!==state.library||state.locked)return;
+        // Owners see selection wrappers around cards. Reveal the actual button
+        // so the lazy thumbnail loads and keyboard users can open it directly.
+        const card=[...$('grid').querySelectorAll('.asset[data-asset-id]')].find(node=>node.dataset.assetId===String(item.id));
+        const open=card?.querySelector('.asset-open');
+        if(open){open.scrollIntoView({block:'center'});open.focus({preventScroll:true});}
       }
     }catch(error){
       if(stale(epoch))return;

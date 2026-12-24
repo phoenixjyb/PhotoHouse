@@ -30,8 +30,16 @@ let browser;
   });
   const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
   await page.goto('https://photohouse.test/ui');
+  // Select the locale before sign-in so the restored catalogue and review
+  // dialog refer to the same library name, even if the default changes.
+  await page.locator('#phone').waitFor();
+  if(await page.locator('html').getAttribute('lang')!=='en')await page.locator('#language').click();
+  await page.waitForFunction(()=>document.documentElement.lang==='en');
   await page.locator('#phone').fill('+12025550100');await page.locator('#password').fill('Synthetic family passphrase!');await page.locator('#auth-submit').click();
   await page.locator('#uploads-panel').waitFor({state:'visible'}).catch(async e=>{console.error(requests,await page.locator('#status').textContent());throw e;});
+  await page.locator('#grid .asset').first().waitFor();
+  assert.equal(await page.locator('#library-select').inputValue(),'family-a');
+  assert.equal(await page.locator('#library-select option:checked').textContent(),'Family');
   // Leave the owner on a filtered, potentially non-first gallery page before approval. A
   // successful approval must return to normal page 1 so the newly assigned upload is visible.
   await page.locator('#search-text').fill('no matching synthetic memory');
@@ -55,13 +63,23 @@ let browser;
   await page.locator('#upload-review-dialog').waitFor({state:'hidden'});
   await page.waitForFunction(()=>document.querySelectorAll('.upload-card').length===2);
   assert.equal(posts,2);
-  await page.locator(`.asset`).filter({hasText:String(seed.asset_id)}).waitFor();
+  const approved=page.locator(`#grid .asset[data-asset-id="${seed.asset_id}"] .asset-open`);
+  await approved.waitFor();
   assert.equal(await page.locator('#search-text').inputValue(),'');
   assert.equal(await page.locator('#page-input').inputValue(),'1');
   assert.match((await page.locator('.asset').first().textContent()).trim(),new RegExp(`\\b${String(seed.asset_id)}\\b`));
   assert.match(await page.locator('#uploads-status').textContent(),/approved/i);
-  await page.waitForFunction(id=>{const card=[...document.querySelectorAll('.asset')].find(item=>item.textContent.includes(String(id)));return card?.querySelector('img')?.naturalWidth>0;},seed.asset_id);
-  await page.locator('.asset').filter({hasText:String(seed.asset_id)}).click();
+  // Approval itself must return the owner to the correct photo. Scrolling
+  // from the test would hide a missing focus target and lazy-load the image.
+  assert.ok(await approved.evaluate(el=>el===document.activeElement),'approval focuses the new gallery item');
+  assert.ok(await approved.evaluate(el=>{
+    const rect=el.getBoundingClientRect();
+    return rect.bottom>document.getElementById('memory-navigation').getBoundingClientRect().bottom&&rect.top<innerHeight;
+  }),'approval brings the new item into view');
+  await page.waitForFunction(id=>document.querySelector(
+    `#grid .asset[data-asset-id="${id}"] .asset-open img`)?.naturalWidth>0,seed.asset_id);
+  assert.ok(await approved.locator('img').evaluate(img=>!img.hidden&&img.naturalWidth>0));
+  await page.keyboard.press('Enter');
   await page.locator('#photo-viewer').waitFor({state:'visible'});
   await page.locator('#view-fit').waitFor({state:'attached'});
   await page.waitForFunction(()=>document.querySelector('#viewer-media .viewer-surface img')?.naturalWidth>0);
@@ -76,6 +94,7 @@ let browser;
   await page.locator('#upload-review-dialog').waitFor({state:'visible'});
   await page.waitForFunction(()=>document.querySelector('#upload-review-preview img')?.naturalWidth>0);
   await page.screenshot({path:path.join(artifacts,'upload-confirm-phone-zh.png')});
+  assert.match(await page.locator('#upload-review-copy').textContent(),/家庭/);
   await rpc({command:'revoke'});
   await page.locator('#upload-review-approve').click();
   await page.locator('#auth').waitFor({state:'visible'});
