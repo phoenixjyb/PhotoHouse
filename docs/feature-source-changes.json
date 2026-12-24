@@ -42962,6 +42962,116 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Keep date and reviewed search filters through Chinese and English media switches. Resolve adjacent months from a complete selected month. Protect paged picks and restore the first thumbnail after the voice prompt settles."
+    },
+    {
+      "feature": "jude-search-memory-and-calendar-20261224",
+      "source_commit": "a980c0ec6554c9714ddb4a6d9d618153af65e4db",
+      "base_commit": "a9aab9eafa42a323033c6c9fdb0400d2cab40394",
+      "files": [
+        {
+          "path": "docs/JUDE_ASSISTANT.md",
+          "before_sha256": "2248d04cccdc73474e00484087cb541d454d1a756b00c996ef49135a1317ae35",
+          "sha256": "5536dea8983952002c61e644e78b6d38e21100a358f016c7cf0376c1982e7455"
+        },
+        {
+          "path": "server/backend/app/access/assistant.py",
+          "before_sha256": "328a3f1ca228fddb277412bde960717122013278b5a9510c1a14518522b8074b",
+          "sha256": "151c9f65e0a48a06f6ad336f695c359387fbc11f77071950d00000e20b72964f"
+        },
+        {
+          "path": "server/backend/app/access/assistant_agent_tools.py",
+          "before_sha256": "0ec2f61efb338dad819d7dce2aef2a77baa4cb6425695a9d16d86ecd23e67076",
+          "sha256": "f77a499e4c0609fdf6a0d1c8099621945c46388a08bdb6efbae6e74bb4e160f6"
+        },
+        {
+          "path": "server/backend/app/access/assistant_query_plan.py",
+          "before_sha256": "15d9e8dc47cd359cfa73320281c48da6f8f973f12cd98357723665c640bdda0f",
+          "sha256": "0eac2b24e60b0f730f8bc315f5e86f9f14d9893cebaf112d24c21cfe857fb617"
+        },
+        {
+          "path": "server/backend/app/access/assistant_workspace_store.py",
+          "before_sha256": "c7c43f6c242e47b16f3f50eca45cb266e258ee7e156069b919720d48dc1b1f96",
+          "sha256": "4b615351e1b3f2e9ab7ae70aba4a2f966a4f7fbf654cd88ecbac20c68af09ca4"
+        },
+        {
+          "path": "server/backend/app/access/assistant_workspace_transport.py",
+          "before_sha256": "7093f09ce7464cb9b6967990d8471d934dad2d44a3ce1c47e708f70f5abfe87d",
+          "sha256": "0be9d139deebdeab0e31f4c065e7862c3368c10a3fa6318ae4197826f391fd0b"
+        },
+        {
+          "path": "server/backend/app/access/search_explanation.py",
+          "before_sha256": "3abbc83ddc09a3babc68e023de7902a4f2d6708e36c7d66e127d243322972136",
+          "sha256": "6454cee08c066054fc95ac662922d7176a589888d74524843245234a4a8924c4"
+        },
+        {
+          "path": "server/backend/app/access/search_pending.py",
+          "before_sha256": "ee89f67b1a94a404975b0b03c205396662759431849b0998640ac2cd5f0466ef",
+          "sha256": "b51573add22a926f65e0f683e5b27125ce7736d0d976914673419efbf87242a7"
+        },
+        {
+          "path": "server/backend/app/access/search_refinement.py",
+          "before_sha256": "b0bdcf3c0742d5b823c9c651d7d9e5810a72b8a0b8d586caeb274ea674a7a384",
+          "sha256": "8e013aaacddbdaaddc665bb5ce7e0eb97468e847f961456a71836d29ebdbba46"
+        },
+        {
+          "path": "server/tests/security/assistant_story_selection_browser_bridge.py",
+          "before_sha256": "bf6f9f50f90664d22616a1ef4556f0e676bf6c778ca2b1e65e290f792ff4b953",
+          "sha256": "67f84c52c9425d603833cd7de59891542e5e64d96b1daa88a6414aa8f0365029"
+        },
+        {
+          "path": "server/tests/security/test_assistant_agent_workspace.py",
+          "before_sha256": "16773c7b0446a63db79eb36516757bf3044948650b90d94d23a5a1621617c261",
+          "sha256": "da709ab98485cba30c34d598c1ad45b902a02ddfb393f394bfeec0c0210f2323"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_search.py",
+          "before_sha256": "8b02f48f670239b3f0a7c413325c08916f259b2acc164040040999cd696be358",
+          "sha256": "e579056148955f198b900994420343ae73f4cb2ec3a77cc99ef0cc8c8918f393"
+        },
+        {
+          "path": "server/tests/security/test_assistant_pending_intent.py",
+          "before_sha256": "e985523f9bd56208b589faeef4986e9dc2c62956d881f16eb83f942bd4716a27",
+          "sha256": "3ba435e0382dfc41769c0fb13ae7527916fd7aebeb4cbe2dddd511a365d6959e"
+        },
+        {
+          "path": "server/tests/security/test_assistant_result_overview.py",
+          "before_sha256": "3e38f16d723d1a7ad1805b1bbf9eeafce5937998d954057a4670b7188bcf58e5",
+          "sha256": "fbe9ca4ec672ea5d81c7ef75cd69cdca6b530dd9e87931d14a0e09f2a07dd6d9"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "2e127b3667e63caa780e2d9baf4595af38d5155bed99906f7f7d97823c4c3a56",
+          "sha256": "d57c9503a0585273dda1bb53db2fb3aa063bbeb853eddd0c0536d7efaaca7841"
+        },
+        {
+          "path": "server/tests/security/test_assistant_workspace_turn_store.py",
+          "before_sha256": "782f66e3463c9aeb20d729722c0526bd66211226e103b28ceee39f87f97a79fd",
+          "sha256": "0834bdd277438cb8ec7498cab54c6840704e593c6223275f636789e670d31e70"
+        },
+        {
+          "path": "server/tests/security/test_search_explanation.py",
+          "before_sha256": "f43f894546e957e88c6fa4214d8264fe9143a5f33b18b4d3a261f6840be175a6",
+          "sha256": "60a395722ab48b93ede348a140662fd1895528195ff6d4840691ac5249e0f76e"
+        },
+        {
+          "path": "server/tests/security/test_search_intent_view.py",
+          "before_sha256": "8c6834ded15d6a63cba33c0de7a5f192e471cd0c82901618ca48a7871473ac62",
+          "sha256": "b2eb1d7f8f24f1be10dc47d9fe70a484de75f0ecfcecc3986b3ee96bb1b8252f"
+        },
+        {
+          "path": "server/tests/security/test_search_pending.py",
+          "before_sha256": "1a755b1f8a38b30fbf8d0aa4b13c63be24831ac211e29eb46eef0a582338f739",
+          "sha256": "d6d56121574676135d57ddf203f9f6f63b9d7d8f1225f00c1b846dfcd9b07168"
+        },
+        {
+          "path": "server/tests/security/test_search_refinement.py",
+          "before_sha256": "e6f68af7108024a52a543f07c4e309a71d0a0cc2625aa6928a3adf8ef0075574",
+          "sha256": "9cc5cf09a8070573a0989e47fa3b27298024ff3da66f43bffbf60f7a54c9db7a"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Restore earlier private searches after revalidating the current and destination results. Keep pending exclusions active and distinguish calendar offsets from dates relative to today."
     }
   ]
 }
