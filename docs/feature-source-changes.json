@@ -44327,6 +44327,57 @@
       "authorization_changed": false,
       "schema_changed": false,
       "notes": "Open the selected clip over the reader. Preserve the original story frame, protect the private playback route and restore keyboard focus on close."
+    },
+    {
+      "feature": "family-upload-screen-focus-20261224",
+      "source_commit": "658a9727e2b2622a154919c1343da1a1cd7cc70e",
+      "base_commit": "7f91a4b9d46f69eae80e752f090ae29407ce5179",
+      "files": [
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": "825e99f6bfc2a872cfc665ee76ae7aab362b01267b3838e3c114d188c8609136",
+          "sha256": "320eb4c88452010937a39827da08c64f5fa75800d4198e2a765c874ea80f6060"
+        },
+        {
+          "path": "docs/PROJECT_STATUS.md",
+          "before_sha256": "e605f2565020e0998371ef79d14c1b963b7bdee77dbf088adaf3e77bffd93eb3",
+          "sha256": "32f534bc57746220147c00a503e77a11c9859a1638144dc035e06eb9c55f6c64"
+        },
+        {
+          "path": "docs/WEB_DEVELOPMENT.md",
+          "before_sha256": "e3b3fc6bb067b0d8dd3aa77025c5106f48598928e5d70aacbf82cc3347eba726",
+          "sha256": "dba68e1ca65bf0feb0c4a1c4971e4a610fb3b5a86e08376af0379e557d67fe1e"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "00257379a0411a76ce92b87ff1f112614c3063f2ba95bc4312487a78430b13db",
+          "sha256": "867696a901c9f3473e69e43cadf9f37c2848a95bf4ef2345d5a64a8d093a75fc"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "9d07886dffee692c4e9e81f0c9556caa242047fa666fcdcd72af59b8233d5095",
+          "sha256": "d67b5c1a50b10872550cb2c2f0c5ac862558a7e92d58496ad2ab2dea391c2f03"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "03b8a4a05001b899686e03c82986d87f37c8158841e0ca30ef0bbbadb59e0252",
+          "sha256": "60e2058e5c9f35b626d751589e74393ac55a58a567729def5bd8020f8057f274"
+        },
+        {
+          "path": "server/tests/security/test_upload_history_browser.cjs",
+          "before_sha256": "80427f3e4a7e69d9d9f565493149d1f1c1194d7a41b1fc471285aca7900a584e",
+          "sha256": "add0b9db2d80a6c0cf4cfa378276e8f78839c684e009c3b786f8bad2c1afcab2"
+        },
+        {
+          "path": "server/tests/security/test_upload_resume_browser.cjs",
+          "before_sha256": "4d3fbfd136c5d04fc04f11afe9e42b55200fb4091a4f70100271446bb9586152",
+          "sha256": "d37abb35d30a8b47cf0238a725fc9188fd219f192f98fc71a167d0d0ae430e13"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Offer a time-limited screen wake request during a visible transfer and keep upload controls reachable by keyboard behind the story tray. No change to server authority or upload storage."
     }
   ]
 }
