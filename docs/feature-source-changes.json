@@ -44096,6 +44096,37 @@
       "authorization_changed": false,
       "schema_changed": false,
       "notes": "Cancel the active local reader immediately on pause or sign-out and distinguish local checks, confirmed bytes and final review receipts. Keep the digest, resume and request contracts unchanged."
+    },
+    {
+      "feature": "family-language-continuity-20261224",
+      "source_commit": "a013da9482c3e5204a46b2ea0ed2da1c92f89930",
+      "base_commit": "56390b9898494d4eda880d53fb43563d72f8861a",
+      "files": [
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": "8831ff1a680d6630816d87cdb5a18db239a475246cced05c8f3a9d442c35b1ae",
+          "sha256": "470ac8676db9f37995a841c1f36c83a2001a3e4b1f28fb7d5c6c963d69c0f15f"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "7fe414acdd7479ef8a4bcac22ef8c3a8592b246073cb5c3c990c6a958f72c087",
+          "sha256": "fc8a949dd86d103dfd738502565cdc5c33874b7b48516da614372168d5a2b151"
+        },
+        {
+          "path": "server/tests/security/test_iphone_batch_browser.cjs",
+          "before_sha256": "470dc047c6363c08e7eaba82175ece0b44cc25c2d8ee622cc209f8fdeeae1a75",
+          "sha256": "ff6f8063873eec096d9d568f57317e6ed68c57a7fd8956490a3a0923d043d81b"
+        },
+        {
+          "path": "server/tests/security/test_upload_history_browser.cjs",
+          "before_sha256": "d4a257454097932b12d92c15d8d518e610684cbbe4e08e0b48dc85a9ea0e9dc1",
+          "sha256": "030ea771861daf99ba87036e68231064c957697d217bbeaefe0246921f6013a6"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Keep selections and the active transfer in the same session and library when the language changes. Translate the tray and reload only open receipts. Keep account, library and permission resets."
     }
   ]
 }
