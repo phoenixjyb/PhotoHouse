@@ -611,7 +611,21 @@
         </div>
       </details>
       <details id="members-panel" class="access-panel" hidden><summary data-i18n="manageMembers">Review library members</summary><p data-i18n="revokeHelp">Revoking access stops future requests to this library. Files already downloaded cannot be recalled.</p><p class="fine" data-i18n="autoApprovalHelp">Automatic approval applies only to future uploads from a member you select here, and only when their phone sends the upload to this library. Existing uploads still need review.</p><p id="member-policy-status" role="status" aria-live="polite"></p><div id="member-list"></div><nav id="member-pages" class="pagination" hidden><button id="member-previous" class="quiet" type="button" data-i18n="previous">Previous</button><span id="member-page-label"></span><button id="member-next" class="quiet" type="button" data-i18n="next">Next</button></nav></details>
-      <details id="uploads-panel" class="access-panel owner-upload-review-panel" hidden><summary><span data-i18n="uploadReview">Upload review</span> <span id="uploads-count" class="panel-count" aria-label=""></span></summary><p class="fine" data-i18n="uploadReviewHelp">Review private uploads before assigning them to this library. Only the library owner with admin authorization can approve an upload.</p><p id="uploads-status" role="status" aria-live="polite"></p><div id="uploads-list" class="upload-list"></div><nav id="uploads-pages" class="pagination" hidden><button id="uploads-previous" class="quiet" type="button" data-i18n="previous">Previous</button><span id="uploads-page-label"></span><button id="uploads-next" class="quiet" type="button" data-i18n="next">Next</button></nav><button id="uploads-refresh" class="quiet" type="button" data-i18n="refresh">Refresh</button>
+      <details id="uploads-panel" class="access-panel owner-upload-review-panel" hidden>
+        <summary><span data-i18n="uploadReview">Upload review</span> <span id="uploads-count" class="panel-count" aria-label=""></span></summary>
+        <p class="fine" data-i18n="uploadReviewHelp">Review private uploads before assigning them to this library. Only the library owner with admin authorization can approve an upload.</p>
+        <p id="uploads-status" role="status" aria-live="polite" tabindex="-1"></p>
+        <div class="uploads-tools">
+          <button id="uploads-review-page" class="primary" type="button" data-i18n="uploadReviewPage" hidden>Review one at a time</button>
+          <button id="uploads-view-approved" class="quiet" type="button" data-i18n="uploadViewApproved" hidden>View in gallery</button>
+          <button id="uploads-refresh" class="quiet" type="button" data-i18n="refresh">Refresh</button>
+        </div>
+        <div id="uploads-list" class="upload-list"></div>
+        <nav id="uploads-pages" class="pagination" hidden>
+          <button id="uploads-previous" class="quiet" type="button" data-i18n="previous">Previous</button>
+          <span id="uploads-page-label"></span>
+          <button id="uploads-next" class="quiet" type="button" data-i18n="next">Next</button>
+        </nav>
         <details id="automatic-photo-progress" hidden>
           <summary data-i18n="automaticPhotoProgress">Recent automatic photo approvals</summary>
           <p id="automatic-photo-status" role="status" aria-live="polite"></p>
@@ -697,7 +711,28 @@
     <details id="viewer-descriptions" class="ai-descriptions"><summary data-i18n="aiAndLegacy">AI descriptions and earlier caption edits</summary><div id="captions"></div><p class="fine" data-i18n="captionNote">Generated descriptions may be inaccurate. Original downloads require separate permission.</p></details><a id="original" class="quiet" hidden data-i18n="download">Download original</a></dialog>
   <dialog id="album-editor" aria-label="Album editor"></dialog>
   <dialog id="transfer-review" aria-labelledby="transfer-review-title"><button id="transfer-review-close" class="quiet close" type="button" data-i18n="cancel">Cancel</button><h2 id="transfer-review-title" data-i18n="reviewMove">Review move</h2><p id="transfer-review-copy" class="fine"></p><div id="transfer-review-summary" class="transfer-summary"></div><p id="transfer-review-status" role="status" aria-live="assertive"></p><div class="transfer-review-actions"><button id="transfer-review-confirm" class="primary" type="button" data-i18n="confirmMove">Confirm move</button><button id="transfer-review-cancel" class="quiet" type="button" data-i18n="cancel">Cancel</button></div></dialog>
-  <dialog id="upload-review-dialog" aria-labelledby="upload-review-title" aria-describedby="upload-review-copy upload-review-status"><button id="upload-review-close" class="quiet close" type="button" data-i18n="cancel">Cancel</button><h2 id="upload-review-title" data-i18n="approveUpload">Approve this upload?</h2><p id="upload-review-copy" class="fine"></p><p id="upload-review-status" class="upload-dialog-status" role="status" aria-live="assertive"></p><div id="upload-review-preview" class="upload-review-preview"></div><div class="upload-review-actions"><button id="upload-review-approve" class="primary" type="button" data-i18n="approveUpload">Approve upload</button><button id="upload-review-cancel" class="quiet" type="button" data-i18n="cancel">Cancel</button></div></dialog>
+  <dialog id="upload-review-dialog" aria-labelledby="upload-review-title" aria-describedby="upload-review-meta upload-review-copy upload-review-status">
+    <div class="upload-review-heading">
+      <div>
+        <p id="upload-review-progress" class="fine"></p>
+        <h2 id="upload-review-title" tabindex="-1"></h2>
+      </div>
+      <button id="upload-review-close" class="quiet" type="button" data-i18n="close">Close</button>
+    </div>
+    <p id="upload-review-meta" class="fine"></p>
+    <div id="upload-review-preview" class="upload-review-preview"></div>
+    <details id="upload-review-notes" hidden>
+      <summary data-i18n="annotationTitle">Family notes</summary>
+      <div id="upload-review-notes-list" class="annotation-notes"></div>
+      <button id="upload-review-more" type="button" class="quiet" data-i18n="annotationMore" hidden>More notes</button>
+    </details>
+    <p id="upload-review-copy" class="fine"></p>
+    <p id="upload-review-status" class="upload-dialog-status" role="status" aria-live="assertive"></p>
+    <div class="upload-review-actions">
+      <button id="upload-review-cancel" class="quiet" type="button" data-i18n="cancel">Cancel</button>
+      <button id="upload-review-approve" class="primary" type="button" data-i18n="approveUpload">Approve upload</button>
+    </div>
+  </dialog>
   <footer data-i18n="footer">PhotoHouse · Shared by invitation</footer>
 </body>
 </html>

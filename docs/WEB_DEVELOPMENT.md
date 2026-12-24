@@ -31,6 +31,14 @@ accepts an optional `notes_for` library to return a `notes_available` flag on
 each personal receipt. The original response stays unchanged if omitted. Notes
 are fetched only when opened, with a fresh rights check.
 
+Owners can step through a snapshot of up to ten inbox items. Each item needs
+its own review plan and explicit approval. Skipping makes no write. If an
+approval receipt is lost, an explicit retry uses the same plan. The page
+summary reloads the inbox once and lets the owner open the gallery separately.
+The optional `version=2` review response advertises whether the item has a
+matching destination for notes. The notes endpoint checks access again when
+the owner expands the section. The original review response stays unchanged.
+
 My uploads can pass up to 48 approved owner or contributor uploads from the
 current library to the guided story editor in selection order. The temporary
 selection spans history pages and is cleared when the panel closes, the browser

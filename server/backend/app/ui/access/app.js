@@ -831,7 +831,7 @@
   }
   function annotationMutationKey(batch,asset){return `${batch}\u0000${asset}`;}
   function addAnnotationText(host,value){const p=document.createElement('p');p.className='annotation-text';p.textContent=typeof value==='string'&&value?value:'—';host.append(p);}
-  function renderAnnotationNote(list,note,selectedAsset){
+  function renderAnnotationNote(list,note,selectedAsset,{readOnly=false}={}){
     const entry=document.createElement('article');entry.className='annotation-note';
     const heading=document.createElement('h4');heading.textContent=`${t(note.kind==='audio'?'annotationOriginalAudio':'annotationOriginal')} · ${note.scope==='folder'?t('annotationFolder'):t('annotationItem')}`;entry.append(heading);
     if(note.kind==='text'){addAnnotationText(entry,note.original_text);}
@@ -840,7 +840,7 @@
     if(note.derivation&&note.derivation.state!=='completed'){const stateLabel={held:'annotationHeld',waiting:'annotationQueued',running:'annotationProcessing',failed:'annotationDerivationFailed',dead:'annotationDerivationFailed'}[note.derivation.state];if(stateLabel){const status=document.createElement('p');status.className='fine';status.textContent=t(stateLabel);entry.append(status);}}
     const accepted=Array.isArray(note.tags)?note.tags.filter(tag=>tag&&tag.status==='accepted'&&typeof tag.tag==='string').map(tag=>tag.tag):[];
     if(accepted.length){const labels=document.createElement('p');labels.className='fine';labels.textContent=`${t('annotationAcceptedTags')}: ${accepted.join(' · ')}`;entry.append(labels);}
-    if(state.profile?.memberships?.some(member=>member.library_id===state.library&&member.available&&member.role==='owner')&&/^[0-9a-f]{64}$/.test(note.sha256||'')){
+    if(!readOnly&&state.profile?.memberships?.some(member=>member.library_id===state.library&&member.available&&member.role==='owner')&&/^[0-9a-f]{64}$/.test(note.sha256||'')){
       const remove=document.createElement('button');remove.type='button';remove.className='quiet';remove.textContent=t('annotationDelete');
       remove.addEventListener('click',async()=>{if(!window.confirm(t('annotationDeleteConfirm')))return;remove.disabled=true;try{
         const result=await request(`/admin/upload-annotations/delete?library=${encodeURIComponent(state.library)}`,{method:'POST',body:{asset_id:selectedAsset,annotation_id:note.id,sha256:note.sha256},epoch:state.generation});
@@ -1353,10 +1353,24 @@
   Object.assign(words.zh,{duplicatesInLibrary:'保存了两次的照片',duplicatesHelp:'本家庭库中保存了不止一次的相同照片，通常是因为同一批照片被导入过两次。只读：这里不会删除、隐藏或合并任何一份。',savedTimes:'保存份数',noDuplicatesInLibrary:'本家庭库中没有重复保存的照片。'});
   Object.assign(words.zh,{tagsInLibrary:'本家庭库的标签',tagsHelp:'本家庭库中照片已附带的标签，仅供查看：此页面不能添加或删除标签。',findTag:'查找标签',noTagsInLibrary:'本家庭库还没有标签。',assetsCount:'张照片',tagAssets:'带此标签的照片',noTaggedAssets:'本家庭库没有照片带此标签。',clearTag:'关闭'});
   Object.assign(words.en,{uploadReview:'Upload review',uploadReviewHelp:'Review private uploads before assigning them to this library. Only the library owner with admin authorization can approve an upload.',uploadLoading:'Loading upload inbox…',uploadEmpty:'No uploads are waiting for review.',uploadRestricted:'Upload review is unavailable for this account.',uploadReviewError:'Uploads could not load. Try again.',approveUpload:'Approve upload',uploadRetryApproval:'Retry approval',approveUploadHelp:'Approving will assign this upload to',approveVisibility:'It will become visible to this library’s members according to their existing access.',uploadReaders:'Current readers',uploadOriginalReaders:'Current original readers',uploadPreviewFailed:'Private preview unavailable. Retry the preview.',uploadApproved:'Upload approved.',uploadConflict:'This upload changed. Review it again before approving.',uploadUncertain:'Approval was not confirmed. The same approval can be retried.',uploadRetry:'Retry review',uploadBytes:'bytes',uploadDimensions:'dimensions',uploadBy:'Uploaded by'});
-  Object.assign(words.zh,{uploadReview:'上传审核',uploadReviewHelp:'在将私密上传分配到本家庭库前先进行审核。只有拥有管理员授权的相册库主人可以批准上传。',uploadLoading:'正在加载上传审核…',uploadEmpty:'暂无等待审核的上传。',uploadRestricted:'此账号暂不能进行上传审核。',uploadReviewError:'暂时无法加载上传，请重试。',approveUpload:'批准上传',uploadRetryApproval:'重试批准',approveUploadHelp:'批准后，这张照片将分配到',approveVisibility:'按照现有权限，它将对本家庭库成员可见。',uploadReaders:'当前可读者',uploadOriginalReaders:'当前原文件可读者',uploadPreviewFailed:'私密预览暂不可用，请重试预览。',uploadApproved:'上传已批准。',uploadConflict:'上传内容已变化，请重新审核后再批准。',uploadUncertain:'尚未确认批准结果。可以使用同一确认再次重试。',uploadRetry:'重新审核',uploadBytes:'字节',uploadDimensions:'尺寸',uploadBy:'上传者'});
+  Object.assign(words.zh,{uploadReview:'上传审核',uploadReviewHelp:'在将私密上传分配到本家庭库前先进行审核。只有拥有管理员授权的相册库主人可以批准上传。',uploadLoading:'正在加载上传审核…',uploadEmpty:'暂无等待审核的上传。',uploadRestricted:'此账号暂不能进行上传审核。',uploadReviewError:'暂时无法加载上传，请重试。',approveUpload:'批准上传',uploadRetryApproval:'重试批准',approveUploadHelp:'批准后，这一项将加入',approveVisibility:'按照现有权限，它将对本家庭库成员可见。',uploadReaders:'当前可读者',uploadOriginalReaders:'当前原文件可读者',uploadPreviewFailed:'私密预览暂不可用，请重试预览。',uploadApproved:'上传已批准。',uploadConflict:'上传内容已变化，请重新审核后再批准。',uploadUncertain:'尚未确认批准结果。可以使用同一确认再次重试。',uploadRetry:'重新审核',uploadBytes:'字节',uploadDimensions:'尺寸',uploadBy:'上传者'});
   Object.assign(words.en,{placeSearchLabel:'Search places',placeSearch:'Search',placeSearchHelp:'Search the local place catalogue in Chinese or English. Choose a result, then apply your filters.',placeSearchNone:'No matching place in this library’s local catalogue. Try another name.',placeSearchTooLong:'Keep the place name within 128 UTF-8 bytes.',placeRemove:'Remove place'});
   Object.assign(words.zh,{placeSearchLabel:'搜索地点',placeSearch:'搜索',placeSearchHelp:'支持中文、英文及常用别名。请先从本地地点目录选择结果，再应用筛选。',placeSearchNone:'本库的本地地点目录暂无匹配结果，请尝试其他名称。',placeSearchTooLong:'地点名称请勿超过 128 个 UTF-8 字节。',placeRemove:'移除地点'});
-  const uploadState={page:1,total:0,load:0,items:[],plans:new Map(),dialogItem:null,dialogEpoch:0,previewQueue:{token:0,pending:[],active:false}};
+  Object.assign(words.en,{
+    uploadReviewPage:'Review this page one at a time',uploadSkip:'Skip',
+    uploadReviewPosition:'Upload review · {number} of {total}',
+    uploadReviewSummary:'Approved {approved} · Skipped {skipped}. Skipped items stay in review.',
+    uploadViewApproved:'View in gallery',uploadCheckInbox:'Approval unconfirmed. Check the refreshed list.',
+    uploadKeepWork:'Finish your uploads or story before going to the gallery.',
+  });
+  Object.assign(words.zh,{
+    uploadReviewPage:'逐条审核本页',uploadSkip:'跳过',
+    uploadReviewPosition:'上传审核 · 第 {number} 项，共 {total} 项',
+    uploadReviewSummary:'已批准 {approved} 项，跳过 {skipped} 项。跳过的内容仍待审核。',
+    uploadViewApproved:'在相册中查看',uploadCheckInbox:'暂时无法确认批准结果，请查看刷新后的列表。',
+    uploadKeepWork:'请先完成当前上传或故事编辑，再前往相册。',
+  });
+  const uploadState={page:1,total:0,load:0,items:[],previewQueue:{token:0,pending:[],active:false}};
   let automaticPhotoProgressLoad=0;
   const tagReviewState={page:1,total:0,load:0,busy:false};
   function storyStatus(key){$('story-status').textContent=key?t(key):'';}
@@ -1590,11 +1604,10 @@
     clearUploadReview();clearMyUploads();
   }
   function clearUploadReview(){
-    uploadState.load++;uploadState.page=1;uploadState.items=[];uploadState.total=0;uploadState.plans.clear();uploadState.dialogItem=null;uploadState.dialogEpoch=0;uploadState.previewQueue.token++;uploadState.previewQueue.pending=[];uploadState.previewQueue.cancel?.();
+    uploadState.load++;uploadState.page=1;uploadState.items=[];uploadState.total=0;uploadReview.reset();uploadState.previewQueue.token++;uploadState.previewQueue.pending=[];uploadState.previewQueue.cancel?.();
     $('uploads-count').textContent='';$('uploads-count').removeAttribute('aria-label');$('uploads-status').textContent='';$('uploads-list').replaceChildren();$('uploads-pages').hidden=true;
     clearAutomaticPhotoProgress();
     clearProposedTags();
-    const dialog=$('upload-review-dialog');if(dialog.open)dialog.close();$('upload-review-preview').replaceChildren();$('upload-review-copy').textContent='';$('upload-review-status').textContent='';$('upload-review-approve').textContent=t('approveUpload');
   }
   function invalidate({cancelMemoryJobs=true,preserveLocaleResume=false,preserveStoryResume=false}={}) {
     takeQuestion();
@@ -5793,7 +5806,7 @@
       if(videoMomentsCurrent(scope))search.disabled=false;
     }
   }
-  async function loadGallery({refreshDiscovery=false,preserveLocaleResume=false}={}) {
+  async function loadGallery({refreshDiscovery=false,preserveLocaleResume=false,uploadNotice=null}={}) {
     if(!state.library||state.locked)return;
     if(discoveryState.active&&(discoveryState.owner?.library!==String(state.library)||discoveryState.owner?.account!==String(state.profile?.account_id)))clearDiscoveryMode({clearInputs:true,clearBinding:true});
     if(discoveryState.active){
@@ -5826,7 +5839,7 @@
       updateTransferUI();void loadTransferAvailability(epoch);
       const pageSize=photoStackState.scope==='library'?12:24;photoStackState.pageSize=pageSize;const pages=Math.max(1,Math.ceil(result.total/pageSize));$('pagination').hidden=result.total===0;$('previous').disabled=state.page===1;$('next').disabled=state.page>=pages;
       $('page-input').max=String(pages);$('page-input').value=String(state.page);$('page-label').textContent=`${t('page')} ${state.page} ${t('of')} ${pages} · ${result.total} ${t('photos')}`;status('');
-      if(!$('members-panel').hidden&&$('members-panel').open)void loadMembers();if(!$('uploads-panel').hidden&&$('uploads-panel').open)void loadUploads();if(!$('tag-review-panel').hidden&&$('tag-review-panel').open)void loadProposedTags();
+      if(!$('members-panel').hidden&&$('members-panel').open)void loadMembers();if(!$('uploads-panel').hidden&&$('uploads-panel').open)void loadUploads(uploadNotice);if(!$('tag-review-panel').hidden&&$('tag-review-panel').open)void loadProposedTags();
       if($('directory-panel').open)void loadDirectory();if($('tags-panel').open)void loadTags();if($('duplicates-panel').open)void loadDuplicates();if($('family-tags-panel').open)void loadFamilyTags();
       // Let the browser queue visible thumbnails before the library-wide
       // filter read. A deliberate open or a newer page wins the race.
@@ -6248,7 +6261,9 @@
     // A page contains at most ten cards; keep one small confirmation slot and
     // refuse anything beyond that bounded surface rather than accumulating work.
     if(queue.pending.length>=11){image.dispatchEvent(new Event('error'));return;}
-    queue.pending.push({container,image,url,token});
+    const job={container,image,url,token};
+    if(container===$('upload-review-preview'))queue.pending.unshift(job);
+    else queue.pending.push(job);
     queueMicrotask(()=>void drainUploadPreviewQueue());
   }
   async function drainUploadPreviewQueue(){
@@ -6257,8 +6272,9 @@
       const job=queue.pending.shift();
       if(job.token!==queue.token||!job.container.isConnected||!job.image.isConnected)continue;
       await new Promise(resolve=>{
-        let done=false;const finish=()=>{if(done)return;done=true;clearTimeout(timer);job.image.onload=null;job.image.onerror=null;queue.cancel=null;resolve();};
+        let done=false;const finish=()=>{if(done)return;done=true;clearTimeout(timer);job.image.onload=null;job.image.onerror=null;queue.cancel=null;queue.container=null;resolve();};
         const timer=setTimeout(()=>{job.image.dispatchEvent(new Event('error'));finish();},30000);
+        queue.container=job.container;
         queue.cancel=()=>{finish();job.image.removeAttribute('src');};
         job.image.onload=finish;job.image.onerror=finish;job.image.src=job.url;
       });
@@ -6268,63 +6284,236 @@
     container.replaceChildren();
     if(item.kind==='video'){container.replaceChildren();const note=document.createElement('div');note.className='upload-video-placeholder';const compact=container.classList.contains('upload-card-preview');note.textContent=compact?(state.language==='zh'?'▶ 视频':'▶ Video'):(state.language==='zh'?'视频预览暂不可用':'Video preview is not available yet');container.append(note);return;}
     const url=safeUploadPreviewURL(item.preview_url,item.id);
-    const failed=()=>{container.replaceChildren();const note=document.createElement('p');note.className='upload-preview-error';note.textContent=t('uploadPreviewFailed');const retry=document.createElement('button');retry.type='button';retry.className='quiet';retry.textContent=t('uploadRetry');retry.addEventListener('click',()=>renderUploadPreview(container,item));container.append(note,retry);};
+    const failed=event=>{if(event&&event.target.parentNode!==container)return;container.replaceChildren();const note=document.createElement('p');note.className='upload-preview-error';note.textContent=t('uploadPreviewFailed');const retry=document.createElement('button');retry.type='button';retry.className='quiet';retry.textContent=t('uploadRetry');retry.addEventListener('click',()=>renderUploadPreview(container,item));container.append(note,retry);};
     if(!url){failed();return;}
     const image=document.createElement('img');image.className='upload-preview';image.alt=`${t('photo')} ${item.id}`;image.loading='eager';
+    if(container===$('upload-review-preview')){
+      const waiting=document.createElement('span');
+      waiting.className='upload-preview-waiting';waiting.textContent=t('loading');
+      image.classList.add('upload-preview-loading');
+      image.addEventListener('load',()=>{
+        image.classList.remove('upload-preview-loading');waiting.remove();
+      },{once:true});
+      container.append(waiting);
+    }
     image.addEventListener('error',failed,{once:true});
     container.append(image);enqueueUploadPreview(container,image,url);
   }
-  function openUploadDialog(item,review){
-    if(state.locked||stale(uploadState.dialogEpoch))return;
-    uploadState.dialogItem=item;uploadState.plans.set(item.id,String(review.plan));
-    $('upload-review-copy').replaceChildren();
-    const copy=document.createDocumentFragment(),line=document.createElement('span');line.textContent=`${t('approveUploadHelp')} ${currentLibraryName()}. `;copy.append(line);
-    const warning=document.createElement('strong');warning.textContent=t('approveVisibility');copy.append(warning);
-    const readers=document.createElement('span');readers.className='upload-reader-counts';readers.textContent=`${t('uploadReaders')}: ${Number(review.current_readers)||0} · ${t('uploadOriginalReaders')}: ${Number(review.current_original_readers)||0}`;copy.append(document.createElement('br'),readers);$('upload-review-copy').append(copy);
-    $('upload-review-status').textContent='';$('upload-review-approve').textContent=t('approveUpload');
-    renderUploadPreview($('upload-review-preview'),item);
-    $('upload-review-dialog').showModal();$('upload-review-approve').focus();
-  }
-  async function reviewUpload(item){
-    if(state.busy||state.locked||!item||!state.library)return;
-    const epoch=state.generation;state.busy=true;$('uploads-status').textContent=t('working');
-    try{
-      const result=await request(libraryPath(`/admin/uploads/${encodeURIComponent(item.id)}/review`),{method:'POST',body:{},epoch});
-      if(stale(epoch))return;uploadState.dialogEpoch=epoch;openUploadDialog(item,result);$('uploads-status').textContent='';
-    }catch(error){if(!stale(epoch)){if(error.status===401||error.status===403)await failure(error,epoch);else $('uploads-status').textContent=t(uploadErrorKey(error));}}
-    finally{state.busy=false;}
-  }
-  async function approveUpload(){
-    const item=uploadState.dialogItem,epoch=uploadState.dialogEpoch,library=state.library,plan=item&&uploadState.plans.get(item.id);
-    if(state.busy||state.locked||!item||!plan||stale(epoch))return;
-    state.busy=true;$('upload-review-approve').disabled=true;$('upload-review-cancel').disabled=true;$('upload-review-close').disabled=true;
-    try{
-      await request(libraryPath(`/admin/uploads/${encodeURIComponent(item.id)}/approve`),{method:'POST',body:{plan},epoch});
-      if(stale(epoch))return;closeUploadDialog();
-      // The inbox disappearing alone leaves a stale gallery and makes approval
-      // look like data loss. Return to an unfiltered first page immediately.
-      storyState.search=null;$('search-text').value='';state.page=1;
-      if(await loadGallery()&&library===state.library&&!state.locked){
-        const galleryEpoch=state.generation;
-        await loadUploads('uploadApproved');
-        if(stale(galleryEpoch)||library!==state.library||state.locked)return;
-        // Owners see selection wrappers around cards. Reveal the actual button
-        // so the lazy thumbnail loads and keyboard users can open it directly.
-        const card=[...$('grid').querySelectorAll('.asset[data-asset-id]')].find(node=>node.dataset.assetId===String(item.id));
-        const open=card?.querySelector('.asset-open');
-        if(open){open.scrollIntoView({block:'center'});open.focus({preventScroll:true});}
+  // A page is a snapshot of at most ten IDs. Every approval still requires
+  // a fresh, single-item plan and a separate positive action from the owner.
+  const uploadReview=(()=>{
+    const dialog=$('upload-review-dialog'),title=$('upload-review-title');
+    const preview=$('upload-review-preview'),status=$('upload-review-status');
+    const approve=$('upload-review-approve'),back=$('upload-review-cancel'),exit=$('upload-review-close');
+    const notes=$('upload-review-notes'),noteList=$('upload-review-notes-list'),more=$('upload-review-more');
+    const launch=$('uploads-review-page'),view=$('uploads-view-approved');
+    let active=null,notesRequest=null,lastApproval=null;
+    function current(s){
+      return !!s&&s===active&&!state.locked&&!stale(s.epoch)&&s.account===state.profile?.account_id&&
+        s.library===state.library&&s.load===uploadState.load&&$('uploads-panel').open;
+    }
+    function clearNotes(){
+      notesRequest?.abort();notesRequest=null;
+      for(const audio of noteList.querySelectorAll('audio')){
+        audio.pause();audio.removeAttribute('src');audio.load();
       }
-    }catch(error){
-      if(stale(epoch))return;
-      if(error.status===409){closeUploadDialog();await loadUploads('uploadConflict');}
-      else if(error.status===503||!error.status){$('upload-review-status').textContent=t('uploadUncertain');$('upload-review-approve').textContent=t('uploadRetryApproval');}
-      else if(error.status===401||error.status===403)await failure(error,epoch);
-      else {$('upload-review-status').textContent=t(uploadErrorKey(error));$('upload-review-approve').textContent=t('uploadRetryApproval');}
-    }finally{state.busy=false;$('upload-review-approve').disabled=false;$('upload-review-cancel').disabled=false;$('upload-review-close').disabled=false;}
+      noteList.replaceChildren();more.hidden=true;
+    }
+    function clearItem(){
+      clearNotes();notes.open=false;notes.hidden=true;
+      const queue=uploadState.previewQueue;
+      queue.pending=queue.pending.filter(job=>job.container!==preview);
+      if(queue.container===preview)queue.cancel?.();
+      preview.replaceChildren();status.textContent='';
+      for(const id of ['title','progress','meta','copy'])$('upload-review-'+id).textContent='';
+    }
+    function reset(){
+      active?.controller.abort();active=null;
+      if(dialog.open)dialog.close();
+      clearItem();lastApproval=null;view.hidden=true;
+      launch.hidden=true;
+    }
+    function phase(s,value){
+      s.phase=value;
+      const sending=value==='approving',loading=value==='loading';
+      approve.disabled=sending||loading;
+      back.disabled=sending||loading||value==='uncertain'&&s.page;
+      exit.disabled=sending;
+      approve.textContent=t(value==='uncertain'?'uploadRetryApproval':'approveUpload');
+      dialog.setAttribute('aria-busy',String(sending||loading));
+    }
+    async function readNotes(append=false){
+      const s=active;
+      if(!current(s)||notes.hidden||!notes.open||notesRequest)return;
+      if(!append)clearNotes();
+      const controller=notesRequest=new AbortController(),item=s.items[s.index];
+      const page=append?s.notePage+1:1;
+      const selected={library_id:s.library,asset_id:item.id};
+      const valid=()=>current(s)&&s.items[s.index]===item&&notes.open&&notesRequest===controller;
+      more.disabled=true;
+      if(!append)noteList.textContent=t('loading');
+      const timeout=setTimeout(()=>controller.abort(),30000);
+      try{
+        const data=await request(libraryPath('/upload-annotations',{asset_id:item.id,page:String(page)}),
+          {epoch:s.epoch,signal:controller.signal});
+        if(!valid())return;
+        if(!annotationNotesValid(data,selected,page)||append&&data.batch!==s.batch)throw new Error('Invalid note page');
+        s.notePage=page;s.batch=data.batch;
+        if(!append)noteList.replaceChildren();
+        for(const note of data.items)renderAnnotationNote(noteList,note,item.id,{readOnly:true});
+        if(!data.total)noteList.textContent=t('annotationEmpty');
+        more.hidden=page*data.page_size>=data.total;
+      }catch(error){
+        if(!valid())return;
+        clearNotes();
+        if(error.status===401||error.status===403){reset();await failure(error,s.epoch);return;}
+        noteList.textContent=t('annotationUnavailable');
+      }finally{
+        clearTimeout(timeout);
+        if(notesRequest===controller){notesRequest=null;more.disabled=false;}
+      }
+    }
+    function display(s,item,review){
+      if(review?.asset_id!==item.id||review.library_id!==s.library||typeof review.plan!=='string'||!review.plan||
+         !Number.isSafeInteger(review.current_readers)||!Number.isSafeInteger(review.current_original_readers)||
+         review.current_readers<0||review.current_original_readers<0||
+         review.current_original_readers>review.current_readers)throw new Error('Invalid upload review');
+      s.plan=review.plan;
+      const progress=$('upload-review-progress');
+      progress.textContent=s.page?webUploadText('uploadReviewPosition',{number:s.index+1,total:s.items.length}):t('uploadReview');
+      title.textContent=t(item.kind==='video'?'video':'photo')+' '+item.id;
+      $('upload-review-meta').textContent=uploadDescription(item);
+      const line=document.createElement('span'),warning=document.createElement('strong'),readers=document.createElement('span');
+      line.textContent=t('approveUploadHelp')+' '+currentLibraryName()+(state.language==='zh'?'。':'. ');
+      warning.textContent=t('approveVisibility');
+      readers.className='upload-reader-counts';
+      readers.textContent=t('uploadReaders')+': '+review.current_readers+' · '+t('uploadOriginalReaders')+': '+review.current_original_readers;
+      $('upload-review-copy').replaceChildren(line,warning,readers);
+      notes.hidden=review.notes_available!==true;
+      status.textContent='';
+      back.textContent=t(s.page?'uploadSkip':'cancel');
+      phase(s,'ready');
+      renderUploadPreview(preview,item);
+      if(!dialog.open)dialog.showModal();
+      dialog.scrollTop=0;
+      title.focus({preventScroll:true});
+    }
+    async function next(s){
+      if(!current(s))return;
+      clearItem();s.plan=null;phase(s,'loading');
+      if(s.index===s.items.length){await finish(s);return;}
+      const item=s.items[s.index],path='/admin/uploads/'+encodeURIComponent(item.id)+'/review';
+      status.textContent=$('uploads-status').textContent=t('uploadLoading');
+      const options={method:'POST',body:{},epoch:s.epoch,signal:s.controller.signal};
+      const timeout=setTimeout(()=>s.controller.abort(),30000);
+      try{
+        let review;
+        try{review=await request(libraryPath(path,{version:'2'}),options);}
+        catch(error){
+          if(error.status!==400||!current(s))throw error;
+          review=await request(libraryPath(path),options);
+        }
+        if(!current(s))return;
+        display(s,item,review);$('uploads-status').textContent='';
+      }catch(error){
+        if(!current(s))return;
+        if(error.status===401||error.status===403){reset();await failure(error,s.epoch);return;}
+        await finish(s,error.status===409?'uploadConflict':'uploadReviewError');
+      }finally{clearTimeout(timeout);}
+    }
+    function start(item=null){
+      if(state.locked||state.busy||!state.library||active||!$('uploads-panel').open||
+         !uploadState.items.length||item&&!uploadState.items.includes(item))return;
+      const s=active={items:item?[item]:uploadState.items.slice(),page:!item,
+        index:0,approved:[],skipped:0,epoch:state.generation,load:uploadState.load,
+        account:state.profile.account_id,library:state.library,controller:new AbortController()};
+      void next(s);
+    }
+    function personalWork(){
+      return !!webUploadState.plan||!$('upload-story-picks').hidden||storyState.dirty||storyState.busy;
+    }
+    async function reveal(approved){
+      if(!approved||stale(approved.epoch)||approved.library!==state.library||state.locked)return;
+      if(personalWork()){$('uploads-status').textContent=t('uploadKeepWork');return;}
+      if(!abandonStory())return;
+      // A single approval still takes the owner directly to their new gallery card.
+      clearDiscoveryMode({clearInputs:true});
+      storyState.search=null;$('search-text').value='';state.page=1;uploadState.page=1;
+      if(!await loadGallery({uploadNotice:'uploadApproved'})||approved.library!==state.library||state.locked)return;
+      const card=[...$('grid').querySelectorAll('.asset[data-asset-id]')].find(node=>node.dataset.assetId===approved.id);
+      const open=card?.querySelector('.asset-open');
+      if(open){open.scrollIntoView({block:'center'});open.focus({preventScroll:true});}
+    }
+    async function finish(s,notice=null){
+      if(!current(s))return;
+      const approved=s.approved.length?{epoch:s.epoch,library:s.library,id:s.approved.at(-1)}:null;
+      const uncertain=s.phase==='uncertain';
+      reset();
+      if(!notice&&!s.page&&approved&&!personalWork()){await reveal(approved);return;}
+      if(!notice&&!approved&&!uncertain&&!s.page){launch.hidden=uploadState.items.length<2;return;}
+      const summary=s.page?webUploadText('uploadReviewSummary',{approved:s.approved.length,skipped:s.skipped}):'';
+      const message=notice|| (uncertain?'uploadCheckInbox':!s.page&&approved?'uploadApproved':null);
+      await loadUploads(null,{summary,approved,message});
+    }
+    async function confirm(){
+      const s=active;
+      if(!current(s)||!s.plan||!['ready','uncertain'].includes(s.phase)||!dialog.open)return;
+      const item=s.items[s.index];phase(s,'approving');status.textContent=t('working');
+      const controller=s.controller,timeout=setTimeout(()=>controller.abort(),60000);
+      try{
+        const result=await request(libraryPath('/admin/uploads/'+encodeURIComponent(item.id)+'/approve'),
+          {method:'POST',body:{plan:s.plan},epoch:s.epoch,signal:controller.signal});
+        if(!current(s))return;
+        if(result?.asset_id!==item.id||result.library_id!==s.library||result.state!=='assigned')
+          throw new Error('Unconfirmed approval');
+      }catch(error){
+        if(!current(s))return;
+        if(error.status===401||error.status===403){reset();await failure(error,s.epoch);return;}
+        if(error.status===409){await finish(s,'uploadConflict');return;}
+        // A lost response may follow a successful write. Never advance, even
+        // if another item is waiting. An explicit retry uses the same plan.
+        s.controller=new AbortController();phase(s,'uncertain');status.textContent=t('uploadUncertain');
+        return;
+      }finally{clearTimeout(timeout);}
+      s.approved.push(item.id);s.index++;
+      await next(s);
+    }
+    function close(){
+      const s=active;
+      if(current(s)&&s.phase!=='approving')void finish(s);
+    }
+    back.addEventListener('click',()=>{
+      const s=active;
+      if(!current(s)||!s.page){close();return;}
+      if(s.phase!=='ready')return;
+      s.index++;s.skipped++;void next(s);
+    });
+    notes.addEventListener('toggle',()=>{if(notes.open)void readNotes();else clearNotes();});
+    more.addEventListener('click',()=>void readNotes(true));
+    exit.addEventListener('click',close);
+    dialog.addEventListener('cancel',event=>{event.preventDefault();close();});
+    approve.addEventListener('click',event=>{if(event.detail<2)void confirm();});
+    launch.addEventListener('click',()=>start());
+    view.addEventListener('click',()=>void reveal(lastApproval));
+    return {start,reset,showResult(result){
+      launch.hidden=uploadState.items.length<2;
+      if(!result)return;
+      lastApproval=result.approved;
+      view.hidden=!lastApproval;
+      const status=$('uploads-status');
+      status.textContent=[result.summary,result.message?t(result.message):''].filter(Boolean).join(' ');
+      status.focus();
+      status.scrollIntoView({block:'center'});
+    }};
+  })();
+  function uploadDescription(item){
+    const when=new Date(item.created_at);
+    const date=Number.isNaN(when.getTime())?'':when.toLocaleString(state.language==='zh'?'zh-CN':'en',
+      {dateStyle:'medium',timeStyle:'short'});
+    const kind=item.kind==='video'?t('video'):item.width+' × '+item.height;
+    return [item.uploader,kind,uploadSize(item.bytes),date].filter(Boolean).join(' · ');
   }
-  function closeUploadDialog(){
-    const dialog=$('upload-review-dialog');if(dialog.open)dialog.close();uploadState.dialogItem=null;uploadState.dialogEpoch=0;$('upload-review-preview').replaceChildren();$('upload-review-copy').textContent='';$('upload-review-status').textContent='';$('upload-review-approve').textContent=t('approveUpload');
-  }
+
   function clearAutomaticPhotoProgress(){
     automaticPhotoProgressLoad++;
     const panel=$('automatic-photo-progress');
@@ -6368,28 +6557,35 @@
       if(error.status===401)await failure(error,epoch);
     }finally{if(current())refresh.disabled=false;}
   }
-  async function loadUploads(notice=null){
+  async function loadUploads(notice=null,summary=null){
     if(state.locked||$('uploads-panel').hidden||!$('uploads-panel').open||!state.library)return;
     const epoch=state.generation,library=state.library,load=++uploadState.load;
-    uploadState.dialogEpoch=epoch;$('uploads-list').replaceChildren();$('uploads-pages').hidden=true;$('uploads-status').textContent=t('uploadLoading');$('uploads-count').textContent='';
+    uploadReview.reset();uploadState.items=[];$('uploads-list').replaceChildren();$('uploads-pages').hidden=true;$('uploads-status').textContent=t('uploadLoading');$('uploads-count').textContent='';
     try{
       const result=await request(libraryPath('/admin/uploads',{page:String(uploadState.page)}),{epoch});
-      if(stale(epoch)||load!==uploadState.load||library!==state.library)return;
-      uploadState.total=Number.isInteger(result.total)?result.total:0;uploadState.items=Array.isArray(result.items)?result.items:[];
+      if(stale(epoch)||load!==uploadState.load||library!==state.library||!$('uploads-panel').open)return;
+      if(result?.library_id!==library||result.page!==uploadState.page||result.page_size!==10||
+         !Number.isSafeInteger(result.total)||result.total<0||!Array.isArray(result.items)||
+         result.items.length!==Math.min(10,Math.max(0,result.total-(result.page-1)*10))||
+         !result.items.every(item=>typeof item?.id==='string'&&/^[1-9][0-9]{0,18}$/.test(item.id)&&
+           ['image','video'].includes(item.kind)&&typeof item.uploader==='string'&&Number.isSafeInteger(item.bytes)&&item.bytes>0)||
+         new Set(result.items.map(item=>item.id)).size!==result.items.length)throw new Error('Invalid inbox');
+      uploadState.total=result.total;uploadState.items=result.items;
       const pages=Math.max(1,Math.ceil(uploadState.total/10));
-      if(uploadState.page>pages){uploadState.page=pages;return await loadUploads(notice);}
+      if(uploadState.page>pages){uploadState.page=pages;return await loadUploads(notice,summary);}
       $('uploads-count').textContent=result.can_review?`(${uploadState.total})`:'';if(result.can_review)$('uploads-count').setAttribute('aria-label',String(uploadState.total));
       if(result.can_review!==true){clearAutomaticPhotoProgress();$('uploads-status').textContent=t('uploadRestricted');return;}
       $('automatic-photo-progress').hidden=false;
       if($('automatic-photo-progress').open)void loadAutomaticPhotoProgress();
       $('uploads-status').textContent=notice?t(notice):(uploadState.total?'':t('uploadEmpty'));
+      uploadReview.showResult(summary);
       for(const item of uploadState.items){
         const card=document.createElement('article');card.className='upload-card';card.dataset.uploadId=item.id;
         const preview=document.createElement('div');preview.className='upload-card-preview';renderUploadPreview(preview,item);
         const details=document.createElement('div');details.className='upload-card-details';
-        const title=document.createElement('h3');title.textContent=`${t('uploadBy')}: ${item.uploader}`;
-        const meta=document.createElement('p');meta.className='fine';meta.textContent=`${String(item.created_at||'')} · ${item.kind==='video'?t('video'):`${item.width}×${item.height}`} · ${item.bytes} ${t('uploadBytes')}`;
-        const button=document.createElement('button');button.type='button';button.className='primary';button.textContent=t('uploadReview');button.addEventListener('click',()=>void reviewUpload(item));
+        const title=document.createElement('h3');title.textContent=t(item.kind==='video'?'video':'photo')+' '+item.id;
+        const meta=document.createElement('p');meta.className='fine';meta.textContent=uploadDescription(item);
+        const button=document.createElement('button');button.type='button';button.className='primary';button.textContent=t('uploadReview');button.addEventListener('click',()=>uploadReview.start(item));
         details.append(title,meta,button);card.append(preview,details);$('uploads-list').append(card);
       }
       $('uploads-pages').hidden=uploadState.total===0;$('uploads-previous').disabled=uploadState.page===1;$('uploads-next').disabled=uploadState.page>=pages;$('uploads-page-label').textContent=`${t('page')} ${uploadState.page} ${t('of')} ${pages}`;
@@ -7772,7 +7968,7 @@
   $('my-uploads-previous').addEventListener('click',()=>{if(!myUploadsState.busy&&myUploadsState.page>1){myUploadsState.page--;void loadMyUploads();}});
   $('my-uploads-next').addEventListener('click',()=>{if(!myUploadsState.busy&&myUploadsState.page*10<myUploadsState.total){myUploadsState.page++;void loadMyUploads();}});
   $('uploads-open').addEventListener('click',()=>{if(state.locked||state.busy)return;$('uploads-panel').open=true;$('uploads-panel').scrollIntoView({block:'start'});$('uploads-panel').querySelector('summary').focus();});
-  $('uploads-panel').addEventListener('toggle',()=>{if($('uploads-panel').open)void loadUploads();else clearAutomaticPhotoProgress();});
+  $('uploads-panel').addEventListener('toggle',()=>{if($('uploads-panel').open)void loadUploads();else {uploadState.load++;uploadReview.reset();clearAutomaticPhotoProgress();}});
   $('automatic-photo-progress').addEventListener('toggle',()=>{if($('automatic-photo-progress').open)void loadAutomaticPhotoProgress();});
   $('automatic-photo-refresh').addEventListener('click',()=>void loadAutomaticPhotoProgress());
   $('uploads-refresh').addEventListener('click',()=>{if(!state.busy&&!state.locked){uploadState.page=1;void loadUploads();}});
@@ -7782,10 +7978,6 @@
   $('tag-review-refresh').addEventListener('click',()=>{if(!tagReviewState.busy){tagReviewState.page=1;void loadProposedTags();}});
   $('tag-review-previous').addEventListener('click',()=>{if(!tagReviewState.busy&&tagReviewState.page>1){tagReviewState.page--;void loadProposedTags();}});
   $('tag-review-next').addEventListener('click',()=>{if(!tagReviewState.busy&&tagReviewState.page*10<tagReviewState.total){tagReviewState.page++;void loadProposedTags();}});
-  $('upload-review-close').addEventListener('click',closeUploadDialog);
-  $('upload-review-cancel').addEventListener('click',closeUploadDialog);
-  $('upload-review-approve').addEventListener('click',()=>void approveUpload());
-  $('upload-review-dialog').addEventListener('cancel',event=>{event.preventDefault();if(!state.busy)closeUploadDialog();});
   $('close-viewer').addEventListener('click',closeViewerFromUI);
   $('viewer-ask-date').addEventListener('click',()=>closeViewerFromUI({askDate:true}));
   $('viewer-story-pick').addEventListener('click',()=>{

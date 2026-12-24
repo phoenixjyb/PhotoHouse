@@ -55,6 +55,18 @@ Uploads without a selected library do not have a notes button. If you resume
 one of those older transfers, the app asks you to confirm its original review
 rules before it sends more data. Stopping the batch leaves received items intact.
 
+### Review several uploads as an owner
+
+Open **Upload review**. If you see two or more items, choose **Review this page
+one at a time**. Check the library and who will see each item. Open **Family
+notes** to read what the sender added. Choose **Approve upload** for that
+item or **Skip** to leave it pending. Closing the review keeps the decisions
+you already made.
+
+If a connection drops during approval, **Retry approval** checks the same
+item again. At the end, **View in gallery** opens the gallery. You can also
+stay in the inbox and review the next page.
+
 ### Make a story from your uploads
 
 Owners and contributors can open **My uploads** and tap **Add to story** on
@@ -111,6 +123,16 @@ MP4、MOV 视频每个最多 **16 GiB**。长视频建议使用稳定的 Wi-Fi�
 
 没有指定相册库的旧上传不显示留言按钮。续传这些文件时，页面会先请你确认
 是否沿用原来的审核方式。停止本批上传后，已收到的文件仍会保留。
+
+### 相册主人如何逐条审核
+
+打开**上传审核**。如果本页有两项或更多内容，可以轻点**逐条审核本页**。
+先核对相册库名称和可见范围，再按需展开**家庭留言**。轻点**批准上传**只会
+批准当前这一项。暂时拿不准的可以**跳过**，留待以后审核。中途关闭也会保留
+已经做出的决定。
+
+如果批准时网络中断，轻点**重试批准**会再次核对同一项。审核结束后，可以
+轻点**在相册中查看**，也可以留在审核列表，继续处理下一页。
 
 ### 用自己上传的照片和视频讲故事
 

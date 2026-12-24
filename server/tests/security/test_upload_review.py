@@ -248,6 +248,32 @@ class UploadReviewTests(unittest.TestCase):
                          {item['id'] for item in second_page.json()['items']},
                          {str(item['asset_id']) for item in uploaded})
 
+    def test_review_note_availability_is_opt_in_destination_bound_and_read_only(self):
+        f = self.fixture
+        scoped = f.uploads.store(f.member_token, promotion_base.png(643, 481),
+                                 'one.png', 'a' * 32, 'family-a')['asset_id']
+        legacy = self._upload()['asset_id']
+        for asset, enabled in ((scoped, True), (legacy, False)):
+            base = f'/admin/uploads/{asset}/review?library=family-a'
+            prior = self._review(asset).json()
+            self.assertNotIn('notes_available', prior)
+            for version in ('0', '3', '2&version=2'):
+                invalid = self.client.post(base + '&version=' + version,
+                                           headers=self._headers(f.owner_token), json={})
+                self.assertEqual(400, invalid.status_code)
+            response = self.client.post(base + '&version=2',
+                                        headers=self._headers(f.owner_token), json={})
+            self.assertEqual(200, response.status_code)
+            current = response.json()
+            self.assertEqual(set(prior) | {'notes_available'}, set(current))
+            self.assertIs(current['notes_available'], enabled)
+            self.assertEqual(str(asset), current['asset_id'])
+            denied = self.client.post(base + '&version=2',
+                                      headers=self._headers(f.member_token), json={})
+            self.assertIn(denied.status_code, (401, 403))
+            self.assertNotIn('notes_available', denied.text)
+            self.assertEqual([], self._rows('SELECT * FROM access_asset_libraries WHERE asset_id=?', (asset,)))
+
     def test_shared_member_inbox_counts_and_rows_exclude_other_destinations(self):
         f = self.fixture
         f.mutate("""INSERT INTO access_memberships
