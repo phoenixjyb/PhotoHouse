@@ -43786,6 +43786,92 @@
       "authorization_changed": false,
       "schema_changed": false,
       "notes": "Let new or existing members use the same phone-bound invitation link. Require explicit redemption and verify the joined library against refreshed membership before offering uploads or browsing. Preserve prior authorization and response contracts. Recheck membership on a lost reply without resubmitting the code."
+    },
+    {
+      "feature": "family-stories-from-approved-uploads-20261224",
+      "source_commit": "ff81e9ea402e54525b61dd0320d7c6ba0ddb9010",
+      "base_commit": "f7c09a36bf48e42e8a2ab8b85e0e840951e8a8ba",
+      "files": [
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": "0ebfe60d9dca92196329fd464f21e012811bf0f4d9d2be98f520d887a15a62a1",
+          "sha256": "ee70e6a0daaef63682fe5dab26aac2f50478215e748086646ce4406d1bdea5ef"
+        },
+        {
+          "path": "docs/WEB_DEVELOPMENT.md",
+          "before_sha256": "f28cc9ac3a36efe46c28df1c324c16196b23db63ec9f30b2022728566afea0cb",
+          "sha256": "719b257c6f1947796ce94aa82a1cbfcf67f0e56fc5572469c252d9cc4b03ec31"
+        },
+        {
+          "path": "server/backend/app/access/boundary.py",
+          "before_sha256": "394f4d9ee210b4025c34432a7d691d13ce1effcf6fcbc877f12687d42f031623",
+          "sha256": "f219eec6678ff54e4acfc6eeab83025234263ef8ccaaed1a3ce94e2493713547"
+        },
+        {
+          "path": "server/backend/app/access/upload.py",
+          "before_sha256": "1ed2516dda9deee0fe8f61b0db87d6b49042c96e6f458749b883609f6d3fef15",
+          "sha256": "f8b9c8a7fe137fc545b205941e93e46bb9c931430cec93d5077aa717b972a13c"
+        },
+        {
+          "path": "server/backend/app/access/upload_transport.py",
+          "before_sha256": "96fb6d47a7401eb27443076e93ecbe0cdada2102b9ae8ffd5ec1f161bb954119",
+          "sha256": "56f216da0f9ab4e810ae0e763ed217c475238fe113889cf2f0a8f6f24f2f49bd"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "d98d8baba95bb3b27b0ba780222e47ef8aaa232043780e9f3b53f9c97b31e9ab",
+          "sha256": "f658bb89dc8bc0ae86d1b82ab1eafd5d1adb8eeb0cb1eda694d800f7316b5c47"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "57d69ca341516817fee89a282a5e81716d4fa38d41a9a950530dd45103c8eb03",
+          "sha256": "691c38b7b92258c391d4b358ceb8808b0465efd6ec409b8518b39dd9cee5d99c"
+        },
+        {
+          "path": "server/backend/app/ui/access/story-workspace.js",
+          "before_sha256": "e3527d0f6e99709978f92fd031a3c7fb5aaa3bf029b7b65bd2b62388de0730e1",
+          "sha256": "f63bf9067155add709aa211c3379421fdf5f434544d011f5073975cb7e2457a0"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "6228c1b9dc10d55fe6b145e47a69f461a4997a75b60cc9d17b5e4205d3c3ae22",
+          "sha256": "2c23fee29373ffed53d17a174fcc636fd389d90c3aee447556518e6f196ceb5c"
+        },
+        {
+          "path": "server/docs/security/route_capabilities.json",
+          "before_sha256": "38df99e240f28efd7c99c35dab405f7ed2aebde3f5341ee9e2ba03d53315fdd3",
+          "sha256": "d506a0d706672301a08f861b6de87b982e05cc463e46c1ff183ebc94826d154a"
+        },
+        {
+          "path": "server/tests/security/test_closed_application.py",
+          "before_sha256": "700288f0caea2dc8534ad275aaed85f8129e1dd1acacaafa9ffb953744e922f5",
+          "sha256": "b54723bafb839ffa17f71332b13f4b9bc1f0adb0343157bef5a2779d657348c5"
+        },
+        {
+          "path": "server/tests/security/test_upload_history.py",
+          "before_sha256": "e993170b0827e330c8d1604613154bcda3d93f1e34853b8b554607c3839d8c99",
+          "sha256": "56acb7a23fb5dd6de50beb1bfedfa9d587e850bec1da0d099366719a5f717ed9"
+        },
+        {
+          "path": "server/tests/security/test_upload_history_browser.cjs",
+          "before_sha256": "eee8836784c0a0ffbd64c265b84884a6e31cbdf219ec3ebb48e0070eb34d5189",
+          "sha256": "d4a257454097932b12d92c15d8d518e610684cbbe4e08e0b48dc85a9ea0e9dc1"
+        },
+        {
+          "path": "server/tests/security/test_video_upload_review_browser.cjs",
+          "before_sha256": "87ec69c30103f2915efc15faf676fa2e1d5a083c3d1cccc7abfe6a0095c9788c",
+          "sha256": "daf602b000959f70ad41d8eb035ede5949d264e287dc43bc03297b6dc6014193"
+        },
+        {
+          "path": "server/tests/security/upload_history_browser_bridge.py",
+          "before_sha256": "fffaeb2e8da3c907b15fe23db7072bb1eaedefb839e132cd32ece7c9c21a6652",
+          "sha256": "f576a9a712b59918d1edaf6adf1c2c153eb57856ff55eb5f154a2ca8bae68357"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": true,
+      "schema_changed": false,
+      "notes": "Revalidate up to 48 active personal upload receipts against current assignment and story write access in one read snapshot. Preserve selection order across pages, take the checked frames into the guided editor and require explicit save. Display a placeholder for unavailable video posters."
     }
   ]
 }
