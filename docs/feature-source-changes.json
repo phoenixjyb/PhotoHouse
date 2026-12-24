@@ -43529,6 +43529,187 @@
       "authorization_changed": false,
       "schema_changed": false,
       "notes": "Focus the approved card inside owner selection wrappers. Exercise the bilingual approval, invitation and transfer paths through the generated local Web checks."
+    },
+    {
+      "feature": "heic-originals-and-iphone-upload-queue-20261224",
+      "source_commit": "cc1d7e96fb4397ac59e8241afcabea8e542bccd6",
+      "base_commit": "9ed913c8a11618f2cdf9bf98c2a8616658b47fcd",
+      "files": [
+        {
+          "path": "THIRD_PARTY_NOTICES.md",
+          "before_sha256": "70135f5e4c8ded6b19b60aac0bab8b6b2e4c7dda5d2a0ff0fef972cab867c88c",
+          "sha256": "f60eb9437d606b3d555dc822277b44bc415c4c0642c4c0df5c0ea4d6b86e59f8"
+        },
+        {
+          "path": "config/requirements-dev.lock",
+          "before_sha256": "84952df7cc573a756caec802bd385909d3aee43ec7cad5e0392fbef8c8d901d7",
+          "sha256": "6a1a92023e1d93143fd16af1dfe2437f20a6b0ed1aa9cc86feedf6d919917c8f"
+        },
+        {
+          "path": "config/requirements-photos.lock",
+          "before_sha256": null,
+          "sha256": "7f69d2b08aefd622bc48084d5e37d1cc88c6a185c24c889534b9ffcd4bdd6360"
+        },
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": "76534f34fefdb5285ecbee6d3df770583216b5dc7aec3c1f316f9d1f2583f1f1",
+          "sha256": "372deb2ba784ea1cb176ec27fecffebabb1b25fe011fcd79e4296fe4c0add90c"
+        },
+        {
+          "path": "docs/FEATURES.md",
+          "before_sha256": "d8b3e251e4ac43066f3370b259a05d8afb49b61c9f90d960291ce3cd96fe57ff",
+          "sha256": "0e0660e864e7b7f11585f27ae7943c43711c66a0e8cf2a6430f0de1767aaefaa"
+        },
+        {
+          "path": "docs/python-license-notices.json",
+          "before_sha256": "4791657589582213eb4096c5fba82e2d0c5333c446d04a9bf2730486c397b6ee",
+          "sha256": "1bcf4832e3827bc1b164d5fd81b4610c3f15c7e5738baa1ef10769d05457670e"
+        },
+        {
+          "path": "server/backend/app/access/media.py",
+          "before_sha256": "ebecf6a52cafa3ebbde4eeba3e89496fd30eb7627a7ed051468de305c22d846b",
+          "sha256": "48888f4b69c52fa602a33c30fd59501cdc2798fde02efdd75635d147dde0c23a"
+        },
+        {
+          "path": "server/backend/app/access/resumable.py",
+          "before_sha256": "b18366c6a079316522af2cab719d15dccd77e0018bc180d959bc92e1dee0bd6f",
+          "sha256": "2eb272a103cee93ea0d2368361a2cdbc954d91cd84e0a1b1ccaaf35be733537c"
+        },
+        {
+          "path": "server/backend/app/access/runtime.py",
+          "before_sha256": "1b35031539555bb656ba65ae5f33c54ec74fd9d59a4e1d6fef0a4efc8ca2d390",
+          "sha256": "dd2ab5f24e8cdde1ab5e249bd4d8c9624b6aca47a34cd57041756564fe088f8e"
+        },
+        {
+          "path": "server/backend/app/access/service.py",
+          "before_sha256": "698b2d2d87465c5814c20fff9222cc687d61eae960f0867be1e4b9abc21fa215",
+          "sha256": "135ec7732abfb13ceada06b06375ecada24fa4853d9f02af121a06b67cd2c93c"
+        },
+        {
+          "path": "server/backend/app/access/upload.py",
+          "before_sha256": "5924c3215f71aa6f45bfd946f43822965b3cd2071c98187d950d634513e84d89",
+          "sha256": "1ed2516dda9deee0fe8f61b0db87d6b49042c96e6f458749b883609f6d3fef15"
+        },
+        {
+          "path": "server/backend/app/access/upload_preparation.py",
+          "before_sha256": "eec9218365920484315f654b54e671320f50b997c8049cf68fd86300c2933a6c",
+          "sha256": "891750ba7e295913f35b439b70b65adb0d019bfc750852cfc1ae20a8f5f98bce"
+        },
+        {
+          "path": "server/backend/app/access/upload_review.py",
+          "before_sha256": "e5e4391c6af7af52b595d4e988dc39fc2de5b94cf721b9759adf5b2a64954834",
+          "sha256": "1e088d4e58f5ed5ba2af91bb8c1a631f152be8b31e9fdc9940dfaca7809ed462"
+        },
+        {
+          "path": "server/backend/app/photo_delivery.py",
+          "before_sha256": "52a0e0658e9c24a58ba7b1b6d35b82654a6034cccedbcb61e8fdfa1e22ef6939",
+          "sha256": "90da919c633ada23d2642da553aeaccdd995c92c2a4a1b7eaa9c09e270de4c2a"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "514527cce3f107766d4770666ed947249e765048de9918ee664544f6fd775d4e",
+          "sha256": "f76039145b52a89b9960c5956225c4ecac563d8ba652447e75f7680714e3cf90"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "c500cd50c4aaf15a63447044e9d6c5922769ee7c999535d086a359b8cf094fab",
+          "sha256": "f930163fb68e3296a88f69b3e18b4bf5a74b05f7cf88df94fc465fac5ed1016d"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "7f95cc65b6779fa237465a65bcbb2c9d7865e22175e4dcdab692b6584e489e43",
+          "sha256": "804eae178c6b405519f43868c168d6f193a715420732f5cbb1aa1d2dcdda9057"
+        },
+        {
+          "path": "server/scripts/home_media_worker.py",
+          "before_sha256": "767fc8d3550ec8049aebb84ddeb4d40d8e46ff0903661d6ed1ad8355ec8c335d",
+          "sha256": "b785263f628a836e8a9f235c123a3ad8ca7b889760fe6b9e489f7a40d9cd4045"
+        },
+        {
+          "path": "server/scripts/run_approved_cpu_worker.py",
+          "before_sha256": "2450718d674edc38a40d77358ffd268ea959642f92608e08498ec3501723a425",
+          "sha256": "5ca091531dda2cc821d2a37d6b63affaa07d51ab1cae0f14af40c9e266839b3e"
+        },
+        {
+          "path": "server/scripts/run_family_thumbnail_batch.py",
+          "before_sha256": "9558102fb4a0046afaf14ab2c6e2022298a12ba04a40b0277cddca028bb16d56",
+          "sha256": "057b0ba6b25c0230ee11a58e0e73500dee291a54840977787d3b3a864399d38d"
+        },
+        {
+          "path": "server/scripts/staging_app.py",
+          "before_sha256": "c61c53170493968114eab4979707f6fc596e7ff090c50bf339644869985ed669",
+          "sha256": "b47d342df4482c6292abdf6a2453b0315c979d2839a5591d6356eb4032d216e7"
+        },
+        {
+          "path": "server/tests/security/test_approved_cpu_worker.py",
+          "before_sha256": "f432f648eeecfd9c7be98a971deff5f12abd5b189db966d0d2dc7c83aeba2b1d",
+          "sha256": "a9b446317b029aefa43aee2047501b8d6f798e9f8c0195336915a5d091b4d252"
+        },
+        {
+          "path": "server/tests/security/test_family_thumbnail_batch.py",
+          "before_sha256": "356c6ce534c7719aeb9c04d5dfaeee85d2adfd909863d9028845300ceb4c7266",
+          "sha256": "8e8a95fe785439912cc57f9fd67df77b41e169a9453ac3d65dbcb818ad08401c"
+        },
+        {
+          "path": "server/tests/security/test_heic_upload.py",
+          "before_sha256": null,
+          "sha256": "fcda131fd3537098ead0a8df432359bd30da33c4b832a353513b8de2c0521f61"
+        },
+        {
+          "path": "server/tests/security/test_iphone_batch_browser.cjs",
+          "before_sha256": null,
+          "sha256": "80b1c02c6aed93851d2a200e7f3b87667a5ecfd939613d8876a2ee051cf03cf2"
+        },
+        {
+          "path": "server/tests/security/test_staging_launcher.py",
+          "before_sha256": "b431100b6ac4e583b05ee4b787a1d354dbd56623d5bc45199353694d762d4ca5",
+          "sha256": "1f8a809248bdae3f546a1a5f0ef17007b1262a26e197b911869297eb70f09257"
+        },
+        {
+          "path": "server/tests/security/test_video_upload_review_browser.cjs",
+          "before_sha256": "e8f2c378d35c5e2253219addcb06f29b48c1057b9005e3e5450470ab4a3955b9",
+          "sha256": "d816d2aee800e952bad78a49302a6ada5eb6783c6022758cc14671edaafe18cf"
+        },
+        {
+          "path": "server/tests/security/upload_review_browser_bridge.py",
+          "before_sha256": "71436c2aa6cb7f124abca658fd7fb8639b7e61e3791b9277660062db1a728d92",
+          "sha256": "baa72cf467960060feb96f944872eba271e2bd07b99eab47b42aa8bd9c96460a"
+        },
+        {
+          "path": "third_party/licenses/python/pillow-heif-1.9.0/LICENSE.txt",
+          "before_sha256": null,
+          "sha256": "9e2635f155b00af5a46cb2f2c9b052072ec546d59837ee74efc9cba2cbb83f3d"
+        },
+        {
+          "path": "third_party/licenses/python/pillow-heif-1.9.0/LICENSES_bundled.txt",
+          "before_sha256": null,
+          "sha256": "9f02c84b28a25746433eb8cc92ddcec3fbe31429d457cfb468bd436775b1d9f2"
+        },
+        {
+          "path": "tools/check.py",
+          "before_sha256": "870e9021b05f43d38b95e76f37557994c9de8eaa28e7561e4fa31ec44304979a",
+          "sha256": "3abba7136111e7aa18d7f9783c963ee23339bd01170c28eb058896c273b20581"
+        },
+        {
+          "path": "tools/check_receipt.py",
+          "before_sha256": "44770f02458d0a572551be8516ea7ed66d91e6906f6c1f9a811a43d4db06638a",
+          "sha256": "ee63401606fc8cffccacabb14e4cecea60a7ef9c179144b86045eef693fc912f"
+        },
+        {
+          "path": "tools/tests/test_check.py",
+          "before_sha256": "602b6966bbd73f8df6427d65193aef0986ab8255b7799086c20fd05e071dc79d",
+          "sha256": "d83427037e33ca440b767d163e332c92ea9255f441ce98d667a606e6c6276761"
+        },
+        {
+          "path": "tools/tests/test_check_receipt.py",
+          "before_sha256": "db0218b396532a6db4af06a690be36f27ef6571e5cead4299c403bf28a276976",
+          "sha256": "315eb85af0e124a3b0bcf928f7513c448d669d2ae1d524394e0a8b7a668d9805"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Support single HEVC still photos through the isolated decoder. Preserve the original and require the existing access and review checks for upload, preview and approval. Add a bilingual multi-file queue with individual removal, duplicate handling and resumable progress for photos and videos. Run thumbnail and hash worker tests separately from the API."
     }
   ]
 }
