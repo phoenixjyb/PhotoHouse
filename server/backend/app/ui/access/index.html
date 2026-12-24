@@ -7,6 +7,7 @@
   <title>PhotoHouse · 家庭相册</title>
   <link rel="stylesheet" href="/ui/styles.css">
   <template id="deferred-ui-scripts">
+    <script data-module="upload-hash" src="/ui/fast-sha256.min.js"></script>
     <script data-module="memory-community" src="/ui/memory-community.js"></script>
     <script data-module="story-draft-store" src="/ui/story-draft-store.js"></script>
     <script data-module="story-workspace" src="/ui/story-workspace.js"></script>
@@ -461,17 +462,36 @@
       <details id="my-uploads-panel" class="access-panel account-uploads-panel" hidden>
         <summary data-i18n="myUploads">My uploads</summary>
         <form id="web-upload-upload" aria-describedby="web-upload-help">
-          <label for="web-upload-file" data-i18n="webUploadLabel">Choose photos or videos</label>
-          <input id="web-upload-file" type="file" multiple accept=".jpg,.jpeg,.png,.mp4,.mov,image/jpeg,image/png,video/mp4,video/quicktime" aria-describedby="web-upload-help">
-          <div id="web-upload-folder-field" hidden>
-            <label for="web-upload-folder" data-i18n="webUploadFolderLabel">Or choose a folder</label>
-            <input id="web-upload-folder" type="file" webkitdirectory multiple aria-describedby="web-upload-help">
+          <div class="upload-choices">
+            <label class="upload-choice" for="web-upload-file">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="15" rx="3"/><circle cx="8" cy="10" r="1.5"/><path d="m3 17 4-3 3 2 5-5 6 6"/>
+              </svg>
+              <span data-i18n="webUploadLabel">Choose photos or videos</span>
+              <input id="web-upload-file" type="file" multiple accept=".jpg,.jpeg,.png,.mp4,.mov,image/jpeg,image/png,video/mp4,video/quicktime" aria-describedby="web-upload-help">
+            </label>
+            <label id="web-upload-folder-field" class="upload-choice" for="web-upload-folder" hidden>
+              <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 10h18"/>
+              </svg>
+              <span data-i18n="webUploadFolderLabel">Choose a folder</span>
+              <input id="web-upload-folder" type="file" webkitdirectory multiple aria-describedby="web-upload-help">
+            </label>
           </div>
-          <p class="fine" id="web-upload-help" data-i18n="webUploadHelp">Send up to 100 files. JPEG and PNG photos can be up to 25 MiB each. MP4 and MOV videos can be up to 128 MiB each. Files stay private until a library owner approves them.</p>
-          <button id="web-upload-send" class="primary" type="submit" disabled data-i18n="webUploadSend">Send for review</button>
-          <button id="web-upload-pause" class="quiet" type="button" hidden data-i18n="webUploadPause">Pause upload</button>
-          <button id="web-upload-cancel" class="quiet" type="button" hidden data-i18n="webUploadCancel">Stop batch</button>
+          <p class="fine" id="web-upload-help" data-i18n="webUploadHelp">Up to 100 files. JPEG or PNG up to 25 MiB each. MP4 or MOV up to 16 GiB each. An owner reviews uploads before sharing.</p>
+          <p class="fine" id="web-upload-guide" data-i18n="webUploadGuide"></p>
+          <p id="web-upload-recovery" hidden></p>
+          <div id="web-upload-details" hidden>
+            <div class="upload-file-line"><strong id="web-upload-name" dir="auto"></strong><span id="web-upload-size"></span></div>
+            <progress id="web-upload-progress" max="100" aria-labelledby="web-upload-status" hidden></progress>
+          </div>
           <p id="web-upload-status" role="status"></p>
+          <p id="web-upload-skipped" class="fine" hidden></p>
+          <div class="upload-actions">
+            <button id="web-upload-send" class="primary" type="submit" disabled data-i18n="webUploadSend">Send for review</button>
+            <button id="web-upload-pause" class="quiet" type="button" hidden data-i18n="webUploadPause">Pause upload</button>
+            <button id="web-upload-cancel" class="quiet" type="button" hidden data-i18n="webUploadCancel">Stop batch</button>
+          </div>
         </form>
         <p class="fine" data-i18n="myUploadsHelp">Only you can see your upload history. Refresh to check for an update.</p>
         <p class="fine preparation-help" data-i18n="preparationHelp">Processing details are checked only while this panel is open. A finished task does not mean a preview or playback is available.</p>
@@ -485,7 +505,40 @@
 
       <details id="people-panel" class="access-panel" hidden><summary data-i18n="managePeople">Manage people · Owner</summary><p class="fine" data-i18n="peopleHelp">Review saved names and faces in this library. Renaming does not merge people or change face assignments.</p><form id="people-search" class="people-search"><label for="people-query" data-i18n="findPerson">Find a saved name</label><input id="people-query" type="search" maxlength="128" autocomplete="off"><button class="quiet" type="submit" data-i18n="search">Search</button><span class="people-filter"><label for="people-named" data-i18n="peopleFilter">Show</label><select id="people-named"><option value="all" data-i18n="peopleAll">Named and unnamed</option><option value="named" data-i18n="peopleNamed">Named only</option><option value="unnamed" data-i18n="peopleUnnamed">Unnamed only</option></select></span></form><p id="people-status" role="status" aria-live="polite"></p><div id="people-list"></div><nav id="people-pages" class="pagination" hidden><button id="people-previous" class="quiet" type="button" data-i18n="previous">Previous</button><span id="people-page-label"></span><button id="people-next" class="quiet" type="button" data-i18n="next">Next</button></nav><section id="people-review" class="people-review" hidden aria-labelledby="people-review-heading"><h3 id="people-review-heading"></h3><p class="fine" data-i18n="reviewCatalogNotice">Catalog suggestions can be wrong. Review each face yourself; confirmation records only the faces you select and does not assign or enable search.</p><button id="people-review-refresh" class="quiet" type="button" data-i18n="reviewRefresh">Refresh review queue</button><p id="people-review-status" role="status" aria-live="polite"></p><div id="people-review-list"></div><nav id="people-review-pages" class="pagination" hidden><button id="people-review-more" class="quiet" type="button" data-i18n="reviewMore">Load more faces</button></nav><button id="people-review-continue" class="primary" type="button" data-i18n="reviewContinue" hidden>Review selected faces</button><div id="people-review-step" hidden></div></section><details id="unassigned-section" class="people-section"><summary data-i18n="unassignedFaces">Unassigned faces · Owner worklist</summary><p class="fine" data-i18n="unassignedHelp">Faces that no saved person claims yet, across this library. Assigning one keeps the rest of the list.</p><p id="unassigned-status" role="status" aria-live="polite"></p><div id="unassigned-list"></div><nav id="unassigned-pages" class="pagination" hidden><button id="unassigned-previous" class="quiet" type="button" data-i18n="previous">Previous</button><span id="unassigned-page-label"></span><button id="unassigned-next" class="quiet" type="button" data-i18n="next">Next</button></nav></details></details>
       <details id="accept-panel" class="access-panel"><summary data-i18n="anotherInvite">Have an invitation to another library?</summary><form id="accept-form"><label for="accept-code" data-i18n="invitation">Invitation code</label><input id="accept-code" maxlength="80" autocomplete="off" spellcheck="false" required><button class="primary" type="submit" data-i18n="accept">Accept invitation</button></form></details>
-      <details id="owner-panel" class="access-panel" hidden><summary data-i18n="inviteSomeone">Invite someone to this library</summary><p data-i18n="ownerHelp">Create a code for their phone number, then send it privately. They join as a viewer. Original downloads are not included.</p><form id="invite-form"><label for="invite-phone" data-i18n="phone">Phone number</label><input id="invite-phone" type="tel" maxlength="40" aria-describedby="invite-phone-help" autocomplete="off" required><small id="invite-phone-help" data-i18n="phoneHelp">China (+86) is the default. For another country, enter + and its country code.</small><button class="primary" type="submit" data-i18n="createInvite">Create invitation</button><button class="quiet" type="button" id="cancel-invite-phone" data-i18n="cancelPendingInvite" hidden>Cancel unused links for this number</button></form><div id="invitation-result" hidden><label for="created-code" data-i18n="sendCode">Send this code privately. It expires in 24 hours.</label><input id="created-code" readonly autocomplete="off"><div class="invite-actions"><button id="copy-invite-link" class="quiet" type="button" data-i18n="copyInviteLink">Copy registration link</button><button id="share-invite-link" class="quiet" type="button" data-i18n="shareInviteLink" hidden>Share invitation</button><button id="cancel-invite" class="quiet" type="button" data-i18n="cancelInvite">Cancel this invitation</button></div></div></details>
+      <details id="owner-panel" class="access-panel" hidden>
+        <summary data-i18n="inviteSomeone">Invite someone to this library</summary>
+        <form id="invite-form">
+          <label for="invite-phone" data-i18n="phone">Phone number</label>
+          <input id="invite-phone" type="tel" maxlength="40" aria-describedby="invite-phone-help" autocomplete="off" required>
+          <small id="invite-phone-help" data-i18n="phoneHelp">China (+86) is the default. For another country, enter + and its country code.</small>
+          <fieldset id="invite-roles" aria-describedby="invite-privacy">
+            <legend data-i18n="inviteRole">Choose their access</legend>
+            <label>
+              <input type="radio" name="invite-role" id="invite-viewer" value="viewer" checked>
+              <span><strong data-i18n="viewer">Viewer</strong><small data-i18n="inviteViewerHelp">Browse this library and send uploads for review.</small></span>
+            </label>
+            <label>
+              <input type="radio" name="invite-role" id="invite-contributor" value="contributor">
+              <span><strong data-i18n="contributor">Contributor</strong><small data-i18n="inviteContributorHelp">Browse, send uploads for review, and create and edit their own stories.</small></span>
+            </label>
+          </fieldset>
+          <p id="invite-privacy" class="fine" data-i18n="ownerHelp">Neither role includes original downloads or owner controls.</p>
+          <div class="invite-create-actions">
+            <button class="primary" type="submit" data-i18n="createInvite">Create invitation</button>
+            <button class="quiet" type="button" id="cancel-invite-phone" data-i18n="cancelPendingInvite" hidden>Cancel unused links for this number</button>
+          </div>
+        </form>
+        <div id="invitation-result" hidden>
+          <strong id="invite-result-role" role="status" tabindex="-1"></strong>
+          <label for="created-code" data-i18n="sendCode">Share the link or code privately. It works for the invited phone number for 24 hours.</label>
+          <input id="created-code" readonly autocomplete="off">
+          <div class="invite-actions">
+            <button id="share-invite-link" class="primary" type="button" data-i18n="shareInviteLink" hidden>Share invitation</button>
+            <button id="copy-invite-link" class="quiet" type="button" data-i18n="copyInviteLink">Copy registration link</button>
+            <button id="cancel-invite" class="quiet" type="button" data-i18n="cancelInvite">Cancel this invitation</button>
+          </div>
+        </div>
+      </details>
       <details id="members-panel" class="access-panel" hidden><summary data-i18n="manageMembers">Review library members</summary><p data-i18n="revokeHelp">Revoking access stops future requests to this library. Files already downloaded cannot be recalled.</p><p class="fine" data-i18n="autoApprovalHelp">Automatic approval applies only to future uploads from a member you select here, and only when their phone sends the upload to this library. Existing uploads still need review.</p><p id="member-policy-status" role="status" aria-live="polite"></p><div id="member-list"></div><nav id="member-pages" class="pagination" hidden><button id="member-previous" class="quiet" type="button" data-i18n="previous">Previous</button><span id="member-page-label"></span><button id="member-next" class="quiet" type="button" data-i18n="next">Next</button></nav></details>
       <details id="uploads-panel" class="access-panel owner-upload-review-panel" hidden><summary><span data-i18n="uploadReview">Upload review</span> <span id="uploads-count" class="panel-count" aria-label=""></span></summary><p class="fine" data-i18n="uploadReviewHelp">Review private uploads before assigning them to this library. Only the library owner with admin authorization can approve an upload.</p><p id="uploads-status" role="status" aria-live="polite"></p><div id="uploads-list" class="upload-list"></div><nav id="uploads-pages" class="pagination" hidden><button id="uploads-previous" class="quiet" type="button" data-i18n="previous">Previous</button><span id="uploads-page-label"></span><button id="uploads-next" class="quiet" type="button" data-i18n="next">Next</button></nav><button id="uploads-refresh" class="quiet" type="button" data-i18n="refresh">Refresh</button>
         <details id="automatic-photo-progress" hidden>

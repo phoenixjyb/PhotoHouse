@@ -109,6 +109,16 @@ def invitation_digest(code: str) -> str:
     return hashlib.sha256(raw.encode('ascii')).hexdigest()
 
 
+def invitation_digests(code: str) -> tuple[str, str]:
+    """Return the viewer and contributor storage keys for the same opaque code."""
+    viewer = invitation_digest(code)
+    # Legacy servers only look for the plain viewer digest. The versioned contributor
+    # key stays unreadable to them, and removing its marker does not make it a viewer key.
+    marker = 'invitation:v1:contributor:'
+    contributor = hashlib.sha256(marker.encode('ascii') + bytes.fromhex(viewer)).hexdigest()
+    return viewer, marker + contributor
+
+
 def session_digest(token: str) -> str:
     if not isinstance(token, str) or not re.fullmatch(r'[A-Za-z0-9_-]{43}', token, flags=re.ASCII):
         raise ValueError('Invalid session')

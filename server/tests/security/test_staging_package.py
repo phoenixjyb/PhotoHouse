@@ -35,6 +35,20 @@ def committed_package_builder(commit):
 
 
 class StagingPackageTests(unittest.TestCase):
+    def test_local_upload_hash_dependency_is_packaged_unmodified(self):
+        name = 'backend/app/ui/access/fast-sha256.min.js'
+        self.assertIn(name, package.FILES)
+        self.assertEqual(package.SOURCE_BY_PACKAGE[name], 'server/' + name)
+        files = working_tree_package_files()
+        expected = 'ba93f4e2e21d8908a1306d49c0d90056f43d2b1f5eb45ec0a1d0371ea849a050'
+        self.assertEqual(hashlib.sha256(files[name]).hexdigest(), expected)
+        license_text = (package.ROOT.parent / 'third_party/licenses/fast-sha256-UNLICENSE.txt').read_bytes()
+        self.assertEqual(hashlib.sha256(license_text).hexdigest(),
+                         '88d9b4eb60579c191ec391ca04c16130572d7eedc4a86daa58bf28c6e14c9bcd')
+        with zipfile.ZipFile(io.BytesIO(package.package_bytes('a' * 40, files))) as archive:
+            self.assertEqual(archive.read(name), files[name])
+            self.assertEqual(json.loads(archive.read('manifest.json'))['files'][name], expected)
+
     def test_packaged_roadmap_download_matches_bilingual_source(self):
         repository = package.ROOT.parent
         exporter = runpy.run_path(str(repository / 'tools/export_product_roadmap.py'))

@@ -5,6 +5,7 @@ import uuid
 
 import test_library_reads as fixture
 from app.access.transport import COOKIE, csrf_token
+from test_access_foundation import NEW, PASSWORD
 
 
 class MemoryStoryTests(unittest.TestCase):
@@ -105,9 +106,16 @@ class MemoryStoryTests(unittest.TestCase):
         self.assertEqual(self.save({**self.body(),'revision':'1'}, saved['id'], member).status_code, 401)
 
     def test_contributor_owns_only_its_own_drafts(self):
-        self.f.mutate("UPDATE access_memberships SET role='contributor' WHERE account_id=?", (self.f.member_id,))
-        member = {'Authorization':'Bearer '+self.f.member_token}
+        invitation = self.client.post('/libraries/family-a/invitations', headers=self.headers,
+                                      json={'phone': NEW, 'role': 'contributor'})
+        self.assertEqual(invitation.status_code, 201)
+        registration = self.client.post('/auth/register', json={'phone': NEW, 'password': PASSWORD,
+            'code': invitation.json()['code'], 'name': 'Synthetic Contributor', 'transport': 'native'})
+        self.assertEqual(registration.status_code, 201)
+        member = {'Authorization': 'Bearer '+registration.json()['access_token']}
+        self.assertTrue(self.get(headers=member).json()['can_create'])
         owner_story = self.save().json()
+        self.assertFalse(self.get(f"/memory-stories/{owner_story['id']}?library=family-a", member).json()['can_edit'])
         self.assertEqual(self.save({**self.body(),'revision':'1'}, owner_story['id'], member).status_code, 401)
         body = self.body(); own = self.save(body, headers=member)
         self.assertEqual(own.status_code, 200, own.text)

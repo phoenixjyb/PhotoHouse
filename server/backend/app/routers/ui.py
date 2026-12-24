@@ -30,6 +30,7 @@ NO_CACHE_HEADERS = {
 }
 ASSET_MEDIA_TYPES = {
     "app.js": "application/javascript",
+    "fast-sha256.min.js": "application/javascript",
     "story-draft-store.js": "application/javascript",
     "story-workspace.js": "application/javascript",
     "memory-groups.js": "application/javascript",
@@ -110,6 +111,8 @@ def _asset_response(request: Request, name: str, version: str | None) -> Respons
         if version is None:
             return _static_response(request, releases[0][name][0], media_type, NO_CACHE_HEADERS)
         for release in releases:
+            if name not in release:
+                continue
             data, digest = release[name]
             if version == digest:
                 break
@@ -133,6 +136,9 @@ def _asset_path(name: str) -> Path:
     if name == "styles.css":
         return STYLE_FILE
     if name == "oral-history.js":
+        return BUNDLED_UI_DIR / name
+    if name == "fast-sha256.min.js" and not (UI_DIR / name).is_file():
+        # A verified legacy overlay predates this fixed, bundled dependency.
         return BUNDLED_UI_DIR / name
     if name == "photohouse-icon.svg":
         return ICON_FILE
@@ -187,6 +193,11 @@ def ui_home(request: Request):
 @router.get("/ui/app.js")
 def ui_js(request: Request, v: str | None = None):
     return _asset_response(request, "app.js", v)
+
+
+@router.get("/ui/fast-sha256.min.js")
+def ui_fast_sha256(request: Request, v: str | None = None):
+    return _asset_response(request, "fast-sha256.min.js", v)
 
 
 @router.get("/ui/story-draft-store.js")

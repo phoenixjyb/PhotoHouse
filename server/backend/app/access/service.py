@@ -14,8 +14,10 @@ import time
 import uuid
 
 from .credentials import (DUMMY_HASH, display_name as canonical_display_name, hash_password,
-                          incoming_label, invitation_code, invitation_digest, phone_login,
+                          incoming_label, invitation_code, invitation_digests, phone_login,
                           session_digest, verify_password)
+
+INVITATION_ROLES = ('viewer', 'contributor')
 
 
 class AccessDenied(Exception):
@@ -129,12 +131,15 @@ class AccessService:
             self._audit(account['id'], 'login')
             return token
 
-    def invite(self, owner_token: str, library_id: str, phone: str, *, lifetime=86400):
-        """Owner creates a phone-bound code before registration and sends it manually."""
+    def invite(self, owner_token: str, library_id: str, phone: str, *, role='viewer', lifetime=86400):
+        """Owner creates a phone- and role-bound code and sends it manually."""
         canonical = phone_login(phone)
+        if role not in INVITATION_ROLES:
+            raise ValueError('Invalid invitation role')
         if type(lifetime) is not int or not 1 <= lifetime <= 7 * 86400:
             raise ValueError('Invitation lifetime must be 1..604800 seconds')
         code = invitation_code()
+        viewer, contributor = invitation_digests(code)
         with self._transaction(write=True):
             owner = self._member(owner_token, library_id, owner=True)
             target = self._one('SELECT * FROM access_accounts WHERE phone_login=?', (canonical,))
@@ -144,12 +149,15 @@ class AccessService:
                                (target['id'], library_id)) if target else None
             if member and member['status'] == 'approved':
                 raise Conflict('Account already has approved membership')
+            if self._one('SELECT 1 FROM access_invitations WHERE digest IN (?,?)', (viewer, contributor)):
+                raise Conflict('Invitation code already issued')
             # Reissuing replaces every older unused code for this phone/library.
             self.db.execute('''UPDATE access_invitations SET cancelled=1
                 WHERE library_id=? AND target_phone=? AND consumed=0''', (library_id, canonical))
+            digest = contributor if role == 'contributor' else viewer
             self.db.execute('''INSERT INTO access_invitations
                 (digest,library_id,target_phone,target_account,inviter_account,inviter_revision,target_revision,expires_at)
-                VALUES (?,?,?,?,?,?,?,?)''', (invitation_digest(code), library_id, canonical,
+                VALUES (?,?,?,?,?,?,?,?)''', (digest, library_id, canonical,
                 target['id'] if target else None, owner['account_id'], owner['revision'],
                 member['revision'] if member else 0, self._now() + lifetime))
             self._audit(owner['account_id'], 'invite', library_id, target['id'] if target else None)
@@ -157,13 +165,13 @@ class AccessService:
 
     def cancel_invitation(self, owner_token: str, library_id: str, code: str):
         try:
-            digest = invitation_digest(code)
+            viewer, contributor = invitation_digests(code)
         except ValueError:
             raise AccessDenied('Access denied') from None
         with self._transaction(write=True):
             owner = self._member(owner_token, library_id, owner=True)
-            self.db.execute('UPDATE access_invitations SET cancelled=1 WHERE digest=? AND library_id=?',
-                            (digest, library_id))
+            self.db.execute('UPDATE access_invitations SET cancelled=1 WHERE digest IN (?,?) AND library_id=?',
+                            (viewer, contributor, library_id))
             self._audit(owner['account_id'], 'cancel_invitation', library_id)
 
     def cancel_pending_invitations(self, owner_token: str, library_id: str, phone: str):
@@ -176,10 +184,16 @@ class AccessService:
                     AND cancelled=0 AND expires_at>?''', (library_id, canonical, self._now()))
             self._audit(owner['account_id'], 'cancel_invitation', library_id)
 
-    def _invitation(self, canonical, digest):
-        invite = self._one('SELECT * FROM access_invitations WHERE digest=? AND target_phone=?',
-                           (digest, canonical))
-        if not invite or invite['consumed'] or invite['cancelled'] or invite['expires_at'] <= self._now():
+    def _invitation(self, canonical, digests):
+        _, contributor = digests
+        cursor = self.db.execute('SELECT * FROM access_invitations WHERE digest IN (?,?)', digests)
+        rows = cursor.fetchall()
+        # Reject an ambiguous code even when the other row is spent or bound to another phone.
+        if len(rows) != 1:
+            raise AccessDenied('Access denied')
+        invite = dict(zip((column[0] for column in cursor.description), rows[0]))
+        if (invite['target_phone'] != canonical or invite['consumed'] or invite['cancelled']
+                or invite['expires_at'] <= self._now()):
             raise AccessDenied('Access denied')
         owner = self._one('''SELECT m.*, a.state AS account_state, l.state AS library_state
             FROM access_memberships m JOIN access_accounts a ON a.id=m.account_id
@@ -190,6 +204,7 @@ class AccessService:
                 or owner['revision'] != invite['inviter_revision']
                 or (owner['expires_at'] is not None and owner['expires_at'] <= self._now())):
             raise AccessDenied('Access denied')
+        invite['role'] = 'contributor' if invite['digest'] == contributor else 'viewer'
         return invite
 
     def _activate(self, account_id, invite):
@@ -202,15 +217,15 @@ class AccessService:
         if member and (member['role'] == 'owner' or member['status'] == 'approved'):
             raise AccessDenied('Access denied')
         self.db.execute('''INSERT INTO access_memberships
-            (account_id,library_id,status,role,revision,approved_by) VALUES (?,?,'approved','viewer',1,?)
-            ON CONFLICT(account_id,library_id) DO UPDATE SET status='approved',role='viewer',
+            (account_id,library_id,status,role,revision,approved_by) VALUES (?,?,'approved',?,1,?)
+            ON CONFLICT(account_id,library_id) DO UPDATE SET status='approved',role=excluded.role,
             revision=revision+1,approved_by=excluded.approved_by,originals=0,expires_at=NULL''',
-            (account_id, invite['library_id'], invite['inviter_account']))
+            (account_id, invite['library_id'], invite['role'], invite['inviter_account']))
         self.db.execute('UPDATE access_invitations SET consumed=1 WHERE digest=?', (invite['digest'],))
         self._audit(account_id, 'accept_invitation', invite['library_id'], account_id)
 
     def register(self, phone: str, password: str, code: str, name: str):
-        """Atomically create account + approved viewer membership + consume code.
+        """Atomically create an account, grant the invited membership and consume the code.
 
         A display name is required: the family has to recognise a member by something other
         than a phone number, and the name is the source of that member's incoming folder
@@ -221,17 +236,19 @@ class AccessService:
         invitations require login and accept_invitation; never reset a password.
         """
         try:
-            canonical, digest = phone_login(phone), invitation_digest(code)
+            canonical, digests = phone_login(phone), invitation_digests(code)
             chosen = canonical_display_name(name)
         except ValueError:
             raise AccessDenied('Access denied') from None
         with self._transaction():
-            self._invitation(canonical, digest)
+            original_invite = self._invitation(canonical, digests)
             if self._one('SELECT id FROM access_accounts WHERE phone_login=?', (canonical,)):
                 raise AccessDenied('Access denied')
         encoded = hash_password(password)  # Expensive work outside the write lock.
         with self._transaction(write=True):
-            invite = self._invitation(canonical, digest)  # Expiry/revocation/replay checked again.
+            invite = self._invitation(canonical, digests)  # Expiry/revocation/replay checked again.
+            if invite != original_invite:
+                raise AccessDenied('Access denied')
             if self._one('SELECT id FROM access_accounts WHERE phone_login=?', (canonical,)):
                 raise AccessDenied('Access denied')
             account_id = str(uuid.uuid4())
@@ -242,12 +259,12 @@ class AccessService:
 
     def accept_invitation(self, token: str, code: str):
         try:
-            digest = invitation_digest(code)
+            digests = invitation_digests(code)
         except ValueError:
             raise AccessDenied('Access denied') from None
         with self._transaction(write=True):
             session = self._session(token)
-            invite = self._invitation(session['phone_login'], digest)
+            invite = self._invitation(session['phone_login'], digests)
             self._activate(session['account_id'], invite)
 
     def profile(self, token: str):
@@ -473,8 +490,7 @@ class AccessService:
         if capability == 'story.write' and member['role'] in {'owner', 'contributor'}:
             return member
         if capability == 'caption.write':
-            # Any approved member, matching the upload decision. Contributor-only would be
-            # unreachable: an invitation creates a viewer and no route changes a role.
+            # Any approved member, matching the upload decision.
             return member
         # Upload/curation/destruction/voice grants remain disabled in the first release.
         raise AccessDenied('Access denied')

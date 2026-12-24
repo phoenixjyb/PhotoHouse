@@ -19,7 +19,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .admission import Admission, AdmissionDenied
 from .credentials import session_digest
-from .service import AccessDenied, AccessService, Conflict
+from .service import AccessDenied, AccessService, Conflict, INVITATION_ROLES
 
 COOKIE = '__Host-ph_session'
 MAX_BODY = 2048
@@ -323,8 +323,11 @@ async def accept_invitation(request: Request):
 @router.post('/libraries/{library_id}/invitations')
 async def invite(library_id: str, request: Request):
     token, _ = credentials_from_request(request)
-    body = await _body(request, {'phone'})
-    code = await run_in_threadpool(_runtime(request).call, 'invite', token, library_id, body['phone'])
+    body = await _body(request, {'phone'}, optional_fields={'role'})
+    role = body.get('role', 'viewer')
+    if role not in INVITATION_ROLES:
+        raise TransportError(400, 'Invalid request')
+    code = await run_in_threadpool(_runtime(request).call, 'invite', token, library_id, body['phone'], role=role)
     return JSONResponse({'code': code, 'expires_in': 86400}, status_code=201)
 
 

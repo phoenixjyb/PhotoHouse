@@ -284,9 +284,8 @@ Four properties were enforced rather than assumed, each pinned by a test:
   returns an existing user edit rather than replacing it, and the refresh script treats all
   historical user edits as protected. Without the flag a later worker run could silently discard
   what a member wrote, which would make the feature worse than useless.
-- **Any approved member.** Deliberately not contributor-or-owner, which is what `story.write`
-  requires: an invitation creates a viewer, and **no route changes a role**, so a
-  contributor-gated write could never be reached at all. This matches the owner's upload decision.
+- **Any approved member.** Viewers, contributors and owners can fill in missing captions.
+  Creating a story requires a contributor or owner membership.
 - **Attributed through `access_audit`.** `captions` has no author column, and the audit already
   records the actor, so attribution costs no migration.
 

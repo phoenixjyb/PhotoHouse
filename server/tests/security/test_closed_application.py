@@ -62,7 +62,7 @@ class ImportIsolationTests(unittest.TestCase):
                 self.assertIs(main.app.state.selected_story_drafts_enabled, False)
                 self.assertIs(main.app.state.selected_story_ui_enabled, False)
                 self.assertIs(main.app.state.oral_history_intake_enabled, False)
-                self.assertEqual(len(main.app.routes), 195)
+                self.assertEqual(len(main.app.routes), 196)
                 self.assertEqual(main.app.router.on_startup, [])
                 self.assertEqual(main.app.router.on_shutdown, [])
                 self.assertEqual(logging.getLogger().handlers, handlers)
@@ -212,7 +212,7 @@ class ClosedApplicationTests(unittest.TestCase):
         actual = [(method, route.path) for route in self.app.routes for method in route.methods]
         self.assertEqual(len(actual), len(set(actual)))
         self.assertEqual(set(actual), expected)
-        self.assertEqual(len(actual), 195)
+        self.assertEqual(len(actual), 196)
         for method, path in actual:
             sample = (path.replace('{ident}', '11111111-1111-4111-8111-111111111111')
                       .replace('{upload_id}', '1'*32)
@@ -261,6 +261,30 @@ class ClosedApplicationTests(unittest.TestCase):
             for method in ('GET', 'POST', 'HEAD', 'OPTIONS'):
                 response = self.client.request(method, path, headers=self.headers(self.owner_token))
                 self.assertEqual(response.status_code, 403)
+
+    def test_upload_hash_dependency_is_a_fixed_public_asset_with_exact_policy(self):
+        from app.routers import ui
+        data = (ui.BUNDLED_UI_DIR / 'fast-sha256.min.js').read_bytes()
+        import hashlib
+        digest = hashlib.sha256(data).hexdigest()
+        route = '/ui/fast-sha256.min.js'
+        with patch('sqlite3.connect', side_effect=AssertionError('Static dependency opened database')):
+            response = self.client.get(route)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.content, data)
+            self.assertEqual(response.headers['content-type'], 'application/javascript')
+            self.assertEqual(response.headers['content-security-policy'], ui.NO_CACHE_HEADERS['Content-Security-Policy'])
+            self.assertEqual(response.headers['cache-control'], 'no-store')
+            versioned = self.client.get(route + '?v=' + digest)
+            self.assertEqual(versioned.content, data)
+            self.assertEqual(versioned.headers['cache-control'], 'public, max-age=31536000, immutable')
+            self.assertEqual(versioned.headers['cross-origin-resource-policy'], 'same-origin')
+            self.assertEqual(self.client.get(route + '?v=' + '0' * 64).status_code, 404)
+            self.assertEqual(self.client.get(route + '?v=invalid').status_code, 404)
+            for method in ('POST', 'HEAD', 'OPTIONS'):
+                self.assertEqual(self.client.request(method, route).status_code, 403)
+            for path in ('/ui/fast-sha256.js', '/ui/fast-sha256.min.js/extra', '/ui/package/LICENSE'):
+                self.assertEqual(self.client.get(path).status_code, 403)
 
     def test_ui_shell_is_public_but_has_no_data_endpoint_bypass(self):
         response = self.client.get('/ui')

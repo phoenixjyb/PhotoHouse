@@ -424,7 +424,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .anniversary-pages button{min-height:44px}
 @media(max-width:600px){.anniversary-shelf{padding-inline:.75rem}.anniversary-items{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}}
 #oral-history-list,#oral-history-completed-list{list-style:none;padding:0}
-.invite-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.625rem}
+.invite-create-actions,.invite-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.625rem}
 .access-panel .invite-actions button{min-height:44px;margin:0}
 .oral-history-actions{margin-top:1rem}
 .access-panel .oral-history-actions button{margin:0;padding:.65rem 1.05rem}
@@ -1540,4 +1540,45 @@ body:has(#assistant-form[data-voice-dock])::after{content:"";display:block;heigh
 .assistant-thumbnail-unavailable{
   display:grid;place-items:center;inline-size:100%;padding:2rem .35rem;text-align:center;
   color:#425449;background:#e8eee9;overflow-wrap:anywhere;font-size:.8125rem;line-height:1.45
+}
+
+/* Keep the native file controls reachable by keyboard, VoiceOver and touch. */
+#my-uploads-panel,#web-upload-upload,#invite-form,#invite-roles,#invitation-result,
+:is(#web-upload-upload,#invite-form,#invitation-result) :is(button,input){scroll-margin-block-start:var(--memory-navigation-offset,140px)}
+#web-upload-upload,#invite-form,#invitation-result{max-width:40rem;margin:.85rem 0;min-width:0;font-size:1rem;overflow-wrap:anywhere}
+#web-upload-upload .fine,#invite-form .fine,#invite-phone-help{display:block;font-size:.875rem;line-height:1.5;color:var(--muted);margin:.5rem 0}
+.upload-choices,.upload-actions{display:flex;align-items:stretch;flex-wrap:wrap;gap:.625rem}
+.upload-choice{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:.6rem;flex:1 1 auto;min-height:3.25rem;margin:0;padding:.8rem 1rem;border:1px solid var(--control-line);border-radius:.8rem;background:var(--surface);color:var(--accent);font-size:1rem;font-weight:600;line-height:1.35}
+.upload-choice:first-child{flex-grow:2;background:var(--surface-soft)}
+.upload-choice svg{flex:none}
+.upload-choice input[type=file]{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;padding:0;margin:0;font-size:1rem}
+.upload-choice:focus-within,#invite-roles label:focus-within{outline:3px solid var(--focus);outline-offset:2px}
+.upload-choice:has(input:disabled){opacity:.55}
+.upload-choice:has(input:disabled) input{cursor:default}
+.upload-choice:hover,#invite-roles label:hover{border-color:var(--accent)}
+#web-upload-details,#web-upload-recovery,#invitation-result{padding:.85rem 1rem;border-radius:.8rem;background:var(--surface-soft)}
+.upload-file-line{display:flex;align-items:baseline;gap:.55rem;flex-wrap:wrap;justify-content:space-between;font-size:.95rem}
+#web-upload-name{min-width:0;unicode-bidi:isolate}
+#web-upload-size{font-size:.875rem;color:var(--muted);font-variant-numeric:tabular-nums}
+#web-upload-progress{display:block;width:100%;margin-top:.5rem;height:.625rem;accent-color:var(--accent)}
+#web-upload-upload p:empty{display:none}
+#web-upload-status,#web-upload-recovery,#invite-result-role{color:var(--accent);font-size:.95rem;font-weight:600;margin:.8rem 0}
+#web-upload-upload #web-upload-skipped{color:#834116}
+#web-upload-upload button,#owner-panel button{min-height:2.875rem;margin:0;font-size:.95rem;font-weight:600;line-height:1.35}
+#invite-form>label,#created-code,#invite-phone,#accept-code,#invite-roles legend{font-size:1rem}
+#created-code,#invite-phone,#accept-code,#auth-form input{font-size:max(16px,1rem)}
+#invite-roles{display:grid;gap:.5rem;padding:0;margin:1.1rem 0 .5rem;min-inline-size:0;border:0}
+#invite-roles legend{padding:0;margin:0 0 .5rem;font-weight:650}
+#invite-roles label{cursor:pointer;display:flex;gap:.75rem;align-items:flex-start;margin:0;padding:.85rem 1rem;font-size:1rem;line-height:1.4;background:var(--surface);border:1px solid var(--line);border-radius:.8rem}
+#invite-roles label:has(input:checked){background:var(--surface-soft);border-color:var(--accent)}
+#invite-roles input{flex:none;width:1.125rem;height:1.125rem;margin:.15rem 0 0;accent-color:var(--accent)}
+#invite-roles small{display:block;color:var(--muted);font-weight:400;font-size:.9rem;margin-top:.2rem}
+#invite-result-role{display:block}
+#invitation-result label{font-size:.9rem;font-weight:400;margin:.45rem 0}
+@media(max-width:38rem){
+  #web-upload-upload .upload-choices,.upload-actions,#owner-panel .invite-create-actions,#owner-panel .invite-actions{flex-direction:column}
+  #web-upload-upload button,#owner-panel button{width:100%}
+  .upload-choice{justify-content:flex-start;min-height:3rem;padding:.65rem .85rem}
+  #web-upload-folder-field{border-color:var(--line);font-size:.95rem;font-weight:500}
+  #invite-roles label,#web-upload-details,#web-upload-recovery,#invitation-result{padding:.75rem}
 }

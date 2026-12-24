@@ -22,6 +22,7 @@ SYNTHETIC_FILES = {
     'backend/app/ui/access/voice-turn-timing.js': b'window.syntheticTiming = true;\n',
     'backend/app/ui/access/story-draft-store.js': b'window.syntheticStoryDraftStore = true;\n',
     'backend/app/ui/access/app.js': b'window.syntheticOverlay = true;\n',
+    'backend/app/ui/access/fast-sha256.min.js': b'window.syntheticSha256 = true;\n',
     'backend/app/ui/access/index.html': b'<!doctype html><title>synthetic overlay</title>\n',
     'backend/app/ui/access/memory-community.js': b'window.syntheticCommunity = true;\n',
     'backend/app/ui/access/memory-groups.js': b'window.syntheticGroups = true;\n',
@@ -278,6 +279,7 @@ class OverlayBindTests(unittest.TestCase):
             routes = {
                 '/ui': ('backend/app/ui/access/index.html', 'text/html'),
                 '/ui/app.js': ('backend/app/ui/access/app.js', 'application/javascript'),
+                '/ui/fast-sha256.min.js': ('backend/app/ui/access/fast-sha256.min.js', 'application/javascript'),
                 '/ui/assistant-private-workspace.js': ('backend/app/ui/access/assistant-private-workspace.js', 'application/javascript'),
                 '/ui/voice-session-control.js': ('backend/app/ui/access/voice-session-control.js', 'application/javascript'),
                 '/ui/voice-turn-timing.js': ('backend/app/ui/access/voice-turn-timing.js', 'application/javascript'),
@@ -405,6 +407,65 @@ class OverlayBindTests(unittest.TestCase):
             self.assertIn(f'/ui/app.js?v={new_digest}', client.get('/ui').text)
             self.assertEqual(client.get(f'/ui/app.js?v={expected_app}').status_code, 404)
             self.assertEqual(client.get(f'/ui/app.js?v={new_digest}').content, updated)
+
+    def legacy_manifest(self, *, shell=None):
+        dependency = 'backend/app/ui/access/fast-sha256.min.js'
+        (self.root / dependency).unlink()
+        manifest = json.loads(self.manifest)
+        manifest['files'].pop(dependency)
+        if shell is not None:
+            name = 'backend/app/ui/access/index.html'
+            (self.root / name).write_bytes(shell)
+            manifest['files'][name] = hashlib.sha256(shell).hexdigest()
+        raw = json.dumps(manifest, sort_keys=True, separators=(',', ':')).encode()
+        (self.root / MANIFEST_NAME).write_bytes(raw)
+        return hashlib.sha256(raw).hexdigest()
+
+    def test_exact_legacy_overlay_keeps_bundled_dependency_and_version_policy(self):
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+
+        self.bind(digest=self.legacy_manifest())
+        app = FastAPI()
+        app.include_router(self.ui.router)
+        bundled = (self.ui.BUNDLED_UI_DIR / 'fast-sha256.min.js').read_bytes()
+        digest = hashlib.sha256(bundled).hexdigest()
+        with TestClient(app, base_url='https://photohouse.test') as client:
+            route = '/ui/fast-sha256.min.js'
+            self.assertEqual(client.get(route).content, bundled)
+            versioned = client.get(route + '?v=' + digest)
+            self.assertEqual(versioned.content, bundled)
+            self.assertEqual(versioned.headers['cache-control'], 'public, max-age=31536000, immutable')
+            self.assertEqual(client.get(route + '?v=' + '0' * 64).status_code, 404)
+            self.assertEqual(client.get(route + '?v=invalid').status_code, 404)
+
+    def test_live_dependency_version_lookup_skips_previous_legacy_snapshot(self):
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+
+        self.bind()
+        asset = 'fast-sha256.min.js'
+        data = self.files['backend/app/ui/access/' + asset]
+        digest = hashlib.sha256(data).hexdigest()
+        self.ui.LIVE_UI_RELEASES = lambda: ({asset: (data, digest)}, {})
+        app = FastAPI()
+        app.include_router(self.ui.router)
+        with TestClient(app) as client:
+            route = '/ui/' + asset
+            self.assertEqual(client.get(route).content, data)
+            self.assertEqual(client.get(route + '?v=' + digest).content, data)
+            self.assertEqual(client.get(route + '?v=' + '0' * 64).status_code, 404)
+
+    def test_legacy_overlay_cannot_reference_missing_dependency(self):
+        for shell in (b'<script src="/ui/fast-sha256.min.js"></script>',
+                      b'<template><script src="/ui/FAST-SHA256.min.js"></script></template>'):
+            with self.subTest(shell=shell):
+                # Each fixture starts from the same complete current package.
+                dependency = 'backend/app/ui/access/fast-sha256.min.js'
+                (self.root / dependency).write_bytes(self.files[dependency])
+                with self.assertRaises(OverlayVerificationError):
+                    self.bind(digest=self.legacy_manifest(shell=shell))
+                self.assert_globals_unchanged()
 
     def test_old_five_asset_manifest_is_rejected_before_binding(self):
         missing = 'backend/app/ui/access/memory-groups.js'

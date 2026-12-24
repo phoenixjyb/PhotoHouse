@@ -263,9 +263,8 @@ Four properties, each pinned by a test:
   generation path (`backend/app/tasks.py`) and the refresh path (`scripts/refresh_captions.py`)
   return an existing user edit rather than replacing it. Without that flag a later worker run
   could silently discard what a member wrote.
-- **Any approved member**, matching the owner's upload decision. The alternative — contributor or
-  owner, which is what `story.write` requires — is currently **unreachable**: an invitation
-  creates a viewer and no route changes a role, so a contributor-gated write could never be used.
+- **Any approved member**, matching the owner's upload decision. Viewers can still fill in
+  missing captions. Creating a story requires a contributor or owner membership.
 - **Attributed through `access_audit`**, not a new column. `captions` has no author field, and the
   audit already records the actor, so this costs no migration.
 
@@ -563,8 +562,8 @@ surrogates or duplicate keys. Account bodies are limited to 2,048 bytes.
 | GET `/auth/session` | none | 200 profile |
 | POST `/auth/logout` | none | 200 `{ok:true}`; idempotent |
 | POST `/auth/invitations/accept` | code | 200 `{ok:true}` |
-| POST `/libraries/{library}/invitations` | phone | owner; 201 code, expires_in |
-| POST `/libraries/{library}/invitations/cancel` | code | owner; 200 `{ok:true}` |
+| POST `/libraries/{library}/invitations` | phone, optional role | owner returns 201 with code, expires_in |
+| POST `/libraries/{library}/invitations/cancel` | code or phone (exactly one) | owner returns 200 with `{ok:true}` |
 | GET `/libraries/{library}/members?page=1&page_size=50` | none | owner; paged members |
 | POST `/libraries/{library}/members/{account}/revoke` | revision | owner; 200 `{ok:true}` |
 
@@ -576,11 +575,15 @@ not UTF-16 units. Phone is a login label, not proof of phone possession: canonic
 explicit `+` country code and 8–15 ASCII digits. The web UI's +86 default is not
 an implicit backend country code.
 
-Registration requires a valid unexpired invitation bound to that phone and
-library. Failed registration creates no account. Success creates a viewer in
-the invited library with no original-media grant. An existing account accepts
-another invitation through `/auth/invitations/accept` rather than registering again.
-There is no public approval, role promotion or original-grant mutation endpoint.
+Only an owner can issue an invitation. The optional `role` string accepts
+`viewer` (the default for existing clients) or `contributor`. The server binds
+that role to the phone, library and single-use code. Registration and acceptance
+reject a role supplied by the recipient. They require an unexpired invitation
+and current inviter and membership revisions. Failed registration creates no
+account. An existing account uses `/auth/invitations/accept` with the code alone.
+Neither role grants original-media downloads or owner controls. Invitations
+cannot promote an approved member. See [Family contributions](../../../../docs/FAMILY_CONTRIBUTIONS.md)
+for compatibility and rollback behavior.
 
 Profile: `{account_id,phone_login,display_name,memberships}`. `display_name` may be null
 for an account created before the upload migration; new registration requires `name`.

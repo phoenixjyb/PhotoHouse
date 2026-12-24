@@ -138,6 +138,22 @@ class ResumableUploadTests(unittest.TestCase):
         result=self.complete(row);self.assertEqual(200,result.status_code,result.text)
         self.assertEqual(size,result.json()['bytes'])
 
+    def test_web_video_boundary_and_large_resume_offsets_use_full_width(self):
+        limit = 16 * 1024 ** 3
+        row, body = self.create(kind='video', filename='holiday.mov', bytes=limit)
+        self.assertEqual(row['bytes'], limit)
+        self.assertEqual(row['chunk_bytes'], 4 * 1024 ** 2)
+        # Simulate a restored ledger only. A missing staged prefix must still
+        # prevent writing a tail, even with an otherwise valid 11-digit offset.
+        offset = limit - CHUNK_BYTES
+        self.mutate('UPDATE access_upload_transfers SET offset=? WHERE id=?', (offset, row['upload_id']))
+        replay = self.client.post('/upload-sessions', headers=self.headers, json=body)
+        self.assertEqual(replay.status_code, 201)
+        self.assertEqual(replay.json(), {**row, 'offset': offset})
+        self.assertEqual(self.append(row, b'end', offset).status_code, 409)
+        self.assertEqual(self.complete(row).status_code, 409)
+        self.assertEqual(self.f.rows('SELECT count(*) FROM access_uploads')[0][0], 0)
+
     def test_limits_and_filename_traversal_are_rejected(self):
         _,body=self.create()
         for changes,status in [({'bytes':MAX_IMAGE_BYTES+1},413),({'kind':'video','bytes':MAX_VIDEO_BYTES+1},413),({'bytes':True},400),({'filename':'../secret'},400),({'filename':'C:\\secret'},400),({'kind':'audio'},400)]:

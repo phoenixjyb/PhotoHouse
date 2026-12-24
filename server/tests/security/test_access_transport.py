@@ -423,6 +423,49 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(self.client.post('/auth/register', json={'phone': NEW, 'password': PASSWORD, 'code': code, 'transport': 'native',
             'name': 'Synthetic Member'}).status_code, 401)
 
+    def test_invitation_role_is_strict_and_only_the_owner_can_select_it(self):
+        owner = self.bearer(self.owner_token)
+        path = '/libraries/family-a/invitations'
+        for role in ('owner', 'Contributor', 'contributor ', '', None, True, 1, ['viewer'], {'role': 'viewer'}):
+            with self.subTest(role=role):
+                response = self.client.post(path, headers=owner, json={'phone': NEW, 'role': role})
+                self.assertEqual((response.status_code, response.json()), (400, {'detail': 'Invalid request'}))
+        response = self.client.post(path, headers={**owner, 'Content-Type': 'application/json'},
+            content=f'{{"phone":"{NEW}","role":"viewer","role":"contributor"}}')
+        self.assertEqual(response.status_code, 400)
+        contributor = {'phone': NEW, 'role': 'contributor'}
+        for headers in ({}, self.bearer()):
+            self.assertEqual(self.client.post(path, headers=headers, json=contributor).status_code, 401)
+        other_path = '/libraries/family-b/invitations'
+        self.assertEqual(self.client.post(other_path, headers=owner, json=contributor).status_code, 401)
+        self.assertEqual(self.client.post(path, headers=owner, json=contributor | {'phone': MEMBER}).status_code, 409)
+        with self.connection() as conn:
+            self.assertIsNone(conn.execute('SELECT 1 FROM access_invitations WHERE target_phone=?', (NEW,)).fetchone())
+
+        # Web must still use cookie plus CSRF to issue a code. The creation receipt keeps its wire shape.
+        self.client.cookies.set(COOKIE, self.owner_token)
+        self.assertEqual(self.client.post(path, headers={'Origin': ORIGIN}, json=contributor).status_code, 403)
+        issued = self.client.post(path, headers={'Origin': ORIGIN, 'X-CSRF-Token': csrf_token(self.owner_token)},
+                                  json=contributor)
+        self.assertEqual(issued.status_code, 201)
+        self.assertEqual(set(issued.json()), {'code', 'expires_in'})
+        self.assertEqual(issued.json()['expires_in'], 86400)
+        self.assertRegex(issued.json()['code'], r'^[0-9a-f]{8}(?:-[0-9a-f]{8}){3}$')
+        self.assertEqual(issued.headers['cache-control'], 'no-store')
+        self.client.cookies.clear()
+        body = {'phone': NEW, 'password': PASSWORD, 'code': issued.json()['code'], 'transport': 'native',
+                'name': 'Synthetic Contributor'}
+        denied = self.client.post('/auth/register', json=body | {'phone': '+12025550109'})
+        self.assertEqual((denied.status_code, denied.json()), (401, {'detail': 'Access denied'}))
+        self.assertEqual(self.client.post('/auth/register', json=body | {'role': 'contributor'}).status_code, 400)
+        registered = self.client.post('/auth/register', json=body)
+        self.assertEqual(registered.status_code, 201)
+        headers = self.bearer(registered.json()['access_token'])
+        member = self.client.get('/auth/session', headers=headers).json()['memberships'][0]
+        self.assertEqual((member['role'], member['originals']), ('contributor', 0))
+        self.assertEqual(self.client.post(path, headers=headers, json=contributor).status_code, 401)
+        self.assertEqual(self.client.post('/auth/register', json=body).status_code, 401)
+
     def test_pending_invitation_cancellation_is_owner_and_phone_scoped(self):
         owner = self.bearer(self.owner_token)
         invitations = '/libraries/family-a/invitations'
@@ -453,6 +496,24 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(self.client.post('/auth/invitations/accept', headers=self.bearer(self.owner_token), json={'code': code}).status_code, 401)
         self.assertEqual(self.client.post('/auth/invitations/accept', headers=self.bearer(), json={'code': code}).status_code, 200)
         self.assertEqual(self.client.post('/auth/invitations/accept', headers=self.bearer(), json={'code': code}).status_code, 401)
+
+    def test_existing_account_cannot_override_contributor_role_when_accepting(self):
+        self.mutate("UPDATE access_memberships SET status='revoked',revision=revision+1 WHERE account_id=?",
+                    (self.member_id,))
+        owner = self.bearer(self.owner_token)
+        issued = self.client.post('/libraries/family-a/invitations', headers=owner,
+                                  json={'phone': MEMBER, 'role': 'contributor'})
+        self.assertEqual(issued.status_code, 201)
+        body = {'code': issued.json()['code']}
+        path = '/auth/invitations/accept'
+        self.assertEqual(self.client.post(path, headers=self.bearer(), json=body | {'role': 'owner'}).status_code, 400)
+        self.assertEqual(self.client.post(path, headers=owner, json=body).status_code, 401)
+        accepted = self.client.post(path, headers=self.bearer(), json=body)
+        self.assertEqual((accepted.status_code, accepted.json()), (200, {'ok': True}))
+        member = self.client.get('/auth/session', headers=self.bearer()).json()['memberships'][0]
+        self.assertEqual((member['status'], member['role'], member['revision'], member['originals']),
+                         ('approved', 'contributor', 3, 0))
+        self.assertEqual(self.client.post(path, headers=self.bearer(), json=body).status_code, 401)
 
     def test_session_disable_expiry_and_revoked_membership_readback(self):
         self.mutate("UPDATE access_memberships SET status='revoked' WHERE account_id=?", (self.member_id,))

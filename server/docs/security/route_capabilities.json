@@ -31,7 +31,7 @@
   "home.discovery.tags.read": "Anonymous tag-name lookup over an explicitly pinned v2 metadata index, same reviewed Home media publication and actual LAN audience. No new media or identity grant.",
   "home.discovery.delivery.read": "Anonymous reviewed discovery for the exact Home catalog and source index, preserving v3 media capabilities; no identity inference, account grant or live database access.",
   "upload.submit": "Verified principal holding at least one approved, unexpired membership in an active library. A new upload may explicitly bind one current member library as its destination; without eligible automatic policy it stays private until reviewed promotion.",
-  "caption.write": "Any approved membership in the selected library. Deliberately not contributor-or-owner: an invitation creates a viewer and no route changes a role, so a contributor-gated write could never be reached. Matches the upload decision. Only where the asset has no current caption, so this cannot take a description away.",
+  "caption.write": "Any approved membership in the selected library. Viewers retain this permission alongside contributors and owners. Only where the asset has no current caption, so this cannot take a description away.",
   "upload.review": "Explicit enabled runtime AND current operator and approved owner of selected active library. Pending upload must belong to a current approved member of this library. Sealed single-photo approval moves bytes and maps the asset atomically; no TV publication or job control.",
   "upload.auto_policy.manage": "Current owner of the selected active library may read the default-off per-member policy; enabling additionally requires registered operator authority and a current approved target member. A policy only affects future destination-bound uploads, never anonymous TV publication.",
   "upload.auto_progress.read": "Current registered operator and approved owner of the selected active library. Read-only access to automatic photo processing status.",
@@ -759,7 +759,7 @@
     "account.invitation.accept"
    ],
    "scope": "Own account/session or explicitly selected library invitation; no media access.",
-   "current_control": "Current session/phone, invitation and membership revision checked atomically; cookie Origin and CSRF required. Cookie reads require same-origin Fetch Metadata or configured Origin; native bearer remains separate.",
+   "current_control": "Current session, phone, server-bound invitation role and membership revision checked atomically. Cookie Origin and CSRF required. Cookie reads require same-origin Fetch Metadata or configured Origin; native bearer remains separate.",
    "gap": "Synthetic ASGI, migrated SQLite, explicit adapter and browser-contract evidence only. No live migration/mapping, TLS/proxy, actual Fetch Metadata/CORP network enforcement, Windows filesystem or mobile device acceptance."
   },
   {
@@ -801,7 +801,7 @@
     "account.register.invited"
    ],
    "scope": "Own account/session or explicitly selected library invitation; no media access.",
-   "current_control": "Same admission plus atomic owner-invitation redemption; viewer only; existing accounts cannot replace passwords. Cookie reads require same-origin Fetch Metadata or configured Origin; native bearer remains separate.",
+   "current_control": "Atomic owner-invitation redemption grants the stored viewer or contributor role. Existing accounts cannot replace passwords. Cookie reads require same-origin Fetch Metadata or configured Origin; native bearer remains separate.",
    "gap": "Synthetic ASGI, migrated SQLite, explicit adapter and browser-contract evidence only. No live migration/mapping, TLS/proxy, actual Fetch Metadata/CORP network enforcement, Windows filesystem or mobile device acceptance."
   },
   {
@@ -829,7 +829,7 @@
     "library.members.manage"
    ],
    "scope": "Own account/session or explicitly selected library invitation; no media access.",
-   "current_control": "Current library owner policy, phone binding, single-use expiring code; cookie Origin and CSRF required. Cookie reads require same-origin Fetch Metadata or configured Origin; native bearer remains separate.",
+   "current_control": "Library owner selects viewer (default) or contributor for a phone-bound, expiring, single-use code. Cookie Origin and CSRF required. Cookie reads require same-origin Fetch Metadata or configured Origin; native bearer remains separate.",
    "gap": "Synthetic ASGI, migrated SQLite, explicit adapter and browser-contract evidence only. No live migration/mapping, TLS/proxy, actual Fetch Metadata/CORP network enforcement, Windows filesystem or mobile device acceptance."
   },
   {
@@ -2247,6 +2247,20 @@
    "method": "GET",
    "path": "/ui/app.js",
    "handler": "ui_js",
+   "surface": "photohouse",
+   "capabilities": [
+    "public.ui"
+   ],
+   "scope": "Only static code/markup and redirects; all underlying data requests separately protected.",
+   "current_control": "static files / redirect only",
+   "gap": "Public code shell only; protected data uses the current shared policy. Browser proof uses synthetic storage and modeled Fetch Metadata; real TLS/proxy/device acceptance remains open."
+  },
+  {
+   "source": "backend/app/routers/ui.py",
+   "owner": "router",
+   "method": "GET",
+   "path": "/ui/fast-sha256.min.js",
+   "handler": "ui_fast_sha256",
    "surface": "photohouse",
    "capabilities": [
     "public.ui"

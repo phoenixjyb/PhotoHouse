@@ -218,6 +218,7 @@ FILES = (
     'backend/app/scoped_face_worker.py',
     'backend/app/tasks.py',
     'backend/app/ui/access/app.js',
+    'backend/app/ui/access/fast-sha256.min.js',
     'backend/app/ui/access/assistant-private-workspace.js',
     'backend/app/ui/access/oral-history.js',
     'backend/app/ui/access/voice-session-control.js',
@@ -444,6 +445,8 @@ def package_bytes(commit, files, *, schema_revision=DEFAULT_MIGRATION_REVISION):
         raise ValueError('Exact source allowlist required')
     if type(schema_revision) is not str or schema_revision not in MIGRATION_REVISIONS:
         raise ValueError('Explicit supported migration revision required')
+    # dependencies_included describes runtime installation bundles. Vendored Web
+    # scripts are hashed individually as part of the closed static asset list.
     manifest = {'format_version':1,'source_commit':commit,'artifact_kind':'source_only_not_deployed',
         'migration_revision':schema_revision,'dependencies_included':False,'private_configuration_included':False,
         'files':{name:hashlib.sha256(files[name]).hexdigest() for name in FILES}}
