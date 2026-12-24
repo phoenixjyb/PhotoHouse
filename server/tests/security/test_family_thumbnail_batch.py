@@ -31,14 +31,18 @@ class FamilyThumbnailBatchTests(unittest.TestCase):
         self.stage.mkdir()
         self.renderer = self.root / 'renderer.exe'
 
-    def add_photo(self, asset_id, *, library='family', account='intake'):
-        source = self.originals / f'{asset_id}.png'
-        Image.new('RGB', (64, 48), 'green').save(source)
+    def add_photo(self, asset_id, *, library='family', account='intake', mime='image/png'):
+        if mime == batch.cpu.HEIC_MIME:
+            source = self.originals / f'{asset_id}.heic'
+            baseline.generate_heic(source)
+        else:
+            source = self.originals / f'{asset_id}.png'
+            Image.new('RGB', (64, 48), 'green').save(source)
         content = source.read_bytes()
         digest = hashlib.sha256(content).hexdigest()
         size = len(content)
         self.db.execute('INSERT INTO assets VALUES (?,?,?,?,?,?,NULL)',
-                        (asset_id, str(source), size, digest, 'image/png', 'active'))
+                        (asset_id, str(source), size, digest, mime, 'active'))
         self.db.execute('INSERT INTO access_uploads VALUES (?,\'assigned\',?,?,?,?,100,\'automatic\')',
                         (asset_id, digest, size, account, library))
         self.db.execute('INSERT INTO access_asset_libraries VALUES (?,?)', (asset_id, library))
@@ -112,6 +116,50 @@ class FamilyThumbnailBatchTests(unittest.TestCase):
         self.task('thumb', payload={'asset_id': 1, 'extra': True})
         valid = self.task('thumb')
         self.assertEqual([row[0] for row in batch.candidates(self.db, self.scope)], [valid])
+
+    def test_heic_without_decoder_leaves_batch_slots_for_existing_photo_types(self):
+        for asset_id in range(2, 2 + batch.BATCH_SIZE):
+            self.add_photo(asset_id)
+            self.db.execute("UPDATE assets SET mime='image/heic' WHERE id=?", (asset_id,))
+        valid = self.task('thumb')
+        with patch.object(batch.cpu, 'heic_decoder_available', return_value=False):
+            self.assertEqual([row[0] for row in batch.candidates(self.db, self.scope)], [valid])
+
+    def test_mixed_batch_routes_only_heic_to_bounded_pillow(self):
+        if not batch.cpu.heic_decoder_available():
+            self.skipTest('Pinned HEIC decoder required for generated fixture')
+        png = self.task('thumb')
+        heic = self.add_photo(2, mime=batch.cpu.HEIC_MIME)
+        outsider = self.add_photo(3, account='other', mime=batch.cpu.HEIC_MIME)
+        self.db.execute("INSERT INTO access_libraries VALUES ('other','active')")
+        other_library = self.add_photo(4, library='other', mime=batch.cpu.HEIC_MIME)
+        original = self.originals / '2.heic'
+        content = original.read_bytes()
+        rows = batch.candidates(self.db, self.scope)
+        self.assertEqual([row[0] for row in rows], [png, heic])
+        run_child = batch.cpu.run_child
+        native_inputs = []
+
+        def run(*args):
+            command = args[0]
+            if command[0] == str(self.renderer):
+                native_inputs.append(Path(command[1]))
+                return self.render(*args)
+            return run_child(*args)
+
+        with patch.object(batch.cpu, 'run_child', side_effect=run), \
+             patch.object(batch.cpu, 'MIN_FREE_RAM', 0):
+            result = self.run_dispatch(rows)
+        self.assertEqual(native_inputs, [self.source])
+        self.assertEqual((result['completed'], result['rust'], result['pillow'], result['failed']), (2, 1, 1, 0))
+        self.assertEqual(self.db.execute('SELECT id,state FROM tasks ORDER BY id').fetchall(),
+                         [(png, 'finished'), (heic, 'finished'), (outsider, 'pending'), (other_library, 'pending')])
+        self.assertEqual(batch.candidates(self.db, self.scope), [])
+        for edge, height in ((256, 192), (1024, 768)):
+            with Image.open(self.derived / 'thumbnails' / str(edge) / '2.jpg') as image:
+                image.load()
+                self.assertEqual((image.format, image.size), ('JPEG', (edge, height)))
+        self.assertEqual(original.read_bytes(), content)
 
     def test_failed_native_output_falls_back_before_publication(self):
         self.task('thumb')

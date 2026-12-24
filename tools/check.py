@@ -68,6 +68,7 @@ API_TESTS = (
     "test_photo_stack_index.py", "test_photo_stack_rust.py", "test_library_photo_stacks.py", "test_library_photo_stacks_qualification.py", "test_photo_stack_worker_host.py", "test_apply_library_photo_stack_schema.py",
     "test_library_albums.py", "test_library_organization.py", "test_android_updates.py",
     "test_upload.py", "test_upload_socketpair_guard.py", "test_resumable_upload.py", "test_upload_annotations.py", "test_upload_auto_approval.py",
+    "test_heic_upload.py",
     "test_upload_history.py", "test_upload_preparation.py", "test_upload_retry.py", "test_upload_review.py",
     "test_upload_caption_processing.py", "test_approved_caption_generation.py", "test_approved_caption_http.py", "test_released_caption_worker.py", "test_released_caption_package.py", "test_qualify_released_caption_worker.py",
     "test_upload_original_deletion_journal.py", "test_upload_processing_deferral.py", "test_upload_processing_release.py",
@@ -112,6 +113,9 @@ API_TESTS = (
     "test_bad_video_recovery.py", "test_protected_prepared_video.py", "test_uploaded_video_tasks.py", "test_video_moments.py",
     "test_editorial_rehearsal_database_guard.py",
 )
+# The approved worker must refuse execution in a process that has loaded
+# app.main or any inference provider. Exercise it in its own clean interpreter.
+PHOTO_WORKER_TESTS = ("test_approved_cpu_worker.py", "test_family_thumbnail_batch.py")
 MEMORY_TESTS = (
     "test_host_inference_admission.py", "test_windows_story_capacity.py",
     "test_private_storage.py", "test_oral_history_intake.py", "test_oral_history_transport.py", "test_oral_history_withdrawal.py", "test_qualify_oral_history.py", "test_memory_contributions.py", "test_memory_contribution_refs.py", "test_memory_contribution_candidates.py",
@@ -188,6 +192,7 @@ WEB_TESTS = (
     "server/tests/security/test_upload_history_browser.cjs",
     "server/tests/security/test_upload_preparation_browser.cjs",
     "server/tests/security/test_upload_resume_browser.cjs",
+    "server/tests/security/test_iphone_batch_browser.cjs",
     "server/tests/security/test_upload_review_browser.cjs",
     "server/tests/security/test_video_upload_review_browser.cjs",
     "server/tests/security/test_web_browser.cjs",
@@ -224,18 +229,20 @@ WEB_TOOLCHAIN = ("PLAYWRIGHT_MODULE", "PLAYWRIGHT_MODULE_PATH", "PLAYWRIGHT_BROW
                  "PH_BROWSER_PYTHON", "PH_BROWSER_EXECUTABLE", "PH_BROWSER_ARTIFACTS", "NODE_PATH")
 
 
-def api_tests(names, include_runtime_paths=False):
+def api_tests(names, include_runtime_paths=False, *, isolated=False):
     paths = [ROOT / "server" / "tests" / "security" / name for name in names]
     if include_runtime_paths:
         paths.append(ROOT / "server" / "backend" / "tests" / "test_runtime_paths.py")
     if any(not path.is_file() for path in paths):
         raise SystemExit("The supported source export is incomplete")
-    run([sys.executable, "-m", "pytest", "--noconftest", "-c", str(ROOT / "config" / "pytest.ini"),
+    interpreter = [sys.executable, "-I", "-B"] if isolated else [sys.executable]
+    run([*interpreter, "-m", "pytest", "--noconftest", "-c", str(ROOT / "config" / "pytest.ini"),
         "-q", *map(str, paths)], cwd=ROOT / "server", env=cpu_environment())
 
 
 def api():
     api_tests(API_TESTS, include_runtime_paths=True)
+    api_tests(PHOTO_WORKER_TESTS, isolated=True)
     run([sys.executable, "examples/generated-demo/check_demo.py"], env=cpu_environment())
 
 

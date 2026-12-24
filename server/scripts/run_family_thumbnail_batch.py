@@ -34,7 +34,7 @@ def candidates(db, scope, task_id=None):
           AND (t.scheduled_at IS NULL OR t.scheduled_at<=CURRENT_TIMESTAMP)
           AND u.account_id=? AND u.destination_library_id=? AND u.created_at>=?
           AND u.state='assigned' AND u.approval_mode='automatic'
-          AND a.status='active' AND a.mime IN ('image/jpeg','image/png')
+          AND a.status='active' AND a.mime IN ('image/jpeg','image/png','image/heic')
           AND (? IS NULL OR t.id=?)
         ORDER BY t.priority,t.id''', (*scope, task_id, task_id))
     # Count only rows that meet the approved worker's payload and mapping rules.
@@ -76,17 +76,19 @@ def prepare(row, *, renderer, originals, derived, staging, stop_file, deadline):
     cpu.sha_and_verify(path, row[6], row[7], derived, stop_file, deadline)
     stage = staging / str(row[0])
     stage.mkdir()
-    try:
-        cpu.run_child([str(renderer), str(path), str(stage)], cpu.ROOT, derived, stop_file, deadline)
-        pending = cpu.validate_thumbnails(stage)
-        backend = 'rust'
-    except (ValueError, SyntaxError, OSError):
-        # Keep partial native outputs separate from the existing Pillow fallback.
-        stage = stage / 'pillow'
-        stage.mkdir()
+    backend = 'pillow'
+    if row[8] != cpu.HEIC_MIME:
+        try:
+            cpu.run_child([str(renderer), str(path), str(stage)], cpu.ROOT, derived, stop_file, deadline)
+            pending = cpu.validate_thumbnails(stage)
+            backend = 'rust'
+        except (ValueError, SyntaxError, OSError):
+            # Keep partial native outputs separate from the existing Pillow fallback.
+            stage = stage / 'pillow'
+            stage.mkdir()
+    if backend == 'pillow':
         cpu.render_pillow_thumbnail(path, stage, derived, stop_file, deadline)
         pending = cpu.validate_thumbnails(stage)
-        backend = 'pillow'
     cpu.sha_and_verify(path, row[6], row[7], derived, stop_file, deadline)
     return path, before, pending, backend
 

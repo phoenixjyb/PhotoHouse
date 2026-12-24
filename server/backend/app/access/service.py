@@ -378,9 +378,14 @@ class AccessService:
             target_account,occurred_at) VALUES (?,'upload.create',NULL,NULL,?)''',
             (account_id, self._now()))
         enqueued = 0
-        jobs = (('video_probe', 40, None),) if mime.startswith('video/') else (
-            ('embed', 50, {'modality': 'image'}), ('phash', 60, None),
-            ('thumb', 80, None), ('caption', 110, None), ('face', 120, None))
+        if mime.startswith('video/'):
+            jobs = (('video_probe', 40, None),)
+        elif mime == 'image/heic':
+            # Only the bounded CPU image worker supports these originals.
+            jobs = (('phash', 60, None), ('thumb', 80, None))
+        else:
+            jobs = (('embed', 50, {'modality': 'image'}), ('phash', 60, None),
+                    ('thumb', 80, None), ('caption', 110, None), ('face', 120, None))
         for kind, priority, extra in jobs:
             payload = {'asset_id': asset_id}
             if extra:

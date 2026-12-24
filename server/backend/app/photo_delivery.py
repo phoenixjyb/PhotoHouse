@@ -24,6 +24,7 @@ def identity(path):
 
 PHOTO_BYTES = 64 * 1024**2
 PHOTO_PIXELS = 256_000_000
+HEIC_PIXELS = 50_000_000
 
 
 def source_pin(path, roots, expected=None):
@@ -58,15 +59,25 @@ class PhotoCache:
         with os.fdopen(os.open(source, flags),'rb') as stream:
             info = os.fstat(stream.fileno())
             if (info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns) != tuple(pin): raise Refused(409,'source_changed')
-            raw = self.render_opened(stream, pin, str(source), variant)
+            if source.suffix.lower() == '.heic':
+                raw = self.render_opened(stream, pin, str(source), variant, heic=True)
+            else:
+                raw = self.render_opened(stream, pin, str(source), variant)
             source_pin(source, roots, pin)
             return raw
 
-    def render_opened(self, opened, pin, namespace, variant):
+    def inspect_heic(self, opened, pin):
+        """Require a real, bounded primary decode before storage. Discard the trial JPEG."""
+        return self._process_opened(opened, pin, None, 'grid', heic=True, inspect=True)
+
+    def render_opened(self, opened, pin, namespace, variant, *, heic=False):
+        return self._process_opened(opened, pin, namespace, variant, heic=heic, inspect=False)
+
+    def _process_opened(self, opened, pin, namespace, variant, *, heic, inspect):
         """Caller supplies a currently authorized descriptor; never reopen its path."""
         if variant not in LIMITS or not 0 < pin[2] <= PHOTO_BYTES: raise Refused(404, 'unsupported_photo')
         key = hashlib.sha256(json.dumps([namespace, list(pin), variant, 'jpeg86-v1']).encode()).hexdigest()
-        target = self.root/(key+'.jpg')
+        target = None if inspect else self.root/(key+'.jpg')
 
         def require_source_pin():
             info = os.fstat(opened.fileno())
@@ -90,13 +101,16 @@ class PhotoCache:
                 if raw is not None:
                     require_source_pin()
                     return raw
-                self.evict(LIMITS[variant][2])
+                if not inspect:
+                    self.evict(LIMITS[variant][2])
             from importlib.util import spec_from_file_location, module_from_spec
             spec = spec_from_file_location('photohouse_owned_resources', self.worker.parent/'home_preparation_resources.py')
             module = module_from_spec(spec); spec.loader.exec_module(module)
             guard = self.guard_factory(self.root) if self.guard_factory else module.Guard(self.root, 2*1024**3)
             guard(force=True)
             policy = dict(pixels=20_000_000, jpeg_source_pixels=PHOTO_PIXELS, decoded_pixels=20_000_000)
+            if heic:
+                policy.update(heic=True, heic_pixels=HEIC_PIXELS)
             with tempfile.TemporaryDirectory(prefix='render-', dir=self.root) as temporary:
                 output = Path(temporary)
                 # Snapshot only this requested photo into the private temporary worker
@@ -127,11 +141,28 @@ class PhotoCache:
                     finally:
                         if process.poll() is None: process.kill()
                         process.wait(timeout=5)
+                if heic:
+                    try:
+                        plan = json.loads(bounded_read(output/'out', 4096))
+                    except (ValueError, OSError):
+                        raise Refused(503, 'preview_failed') from None
+                    if not isinstance(plan, dict):
+                        raise Refused(503, 'preview_failed')
+                    if plan.get('reason') == 'heic_decoder_unavailable':
+                        raise Refused(503, 'heic_decoder_unavailable')
+                    shape = plan.get('source_size')
+                    if (plan.get('format') != 'HEIF' or plan.get('reason') is not None
+                            or type(shape) is not list or len(shape) != 2
+                            or any(type(n) is not int or n < 1 for n in shape)
+                            or shape[0] * shape[1] > HEIC_PIXELS):
+                        raise Refused(404, 'unsupported_photo')
                 produced = output/(variant+'.jpg')
                 if not produced.exists(): raise Refused(404, 'unsupported_photo')
                 raw = bounded_read(produced, LIMITS[variant][2]); self.validate(raw, variant)
                 with self._cache_lock:
                     require_source_pin()
+                    if inspect:
+                        return tuple(shape)
                     produced.replace(target)
                 return raw
         except Exception as error:
@@ -161,7 +192,7 @@ class PhotoCache:
             raise Refused()
         if os.name != 'nt' and self.root.stat().st_mode & 0o077:
             raise Refused(503, 'cache_permissions')
-        if not target.exists():
+        if target is None or not target.exists():
             return None
         try:
             raw = bounded_read(target, LIMITS[variant][2])

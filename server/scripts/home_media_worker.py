@@ -34,13 +34,48 @@ def fingerprint(path, maximum, chunks=False):
     return {'sha256': digest.hexdigest(), 'bytes': size, 'chunks': parts}
 
 
+def open_photo(source, policy):
+    from PIL import Image
+    if not (policy.get('heic') or source.suffix.lower() in ('.heic', '.heif')):
+        return Image.open(source, formats=('JPEG', 'PNG'))
+
+    # Admit only HEVC stills. Identification by extension or the generic HEIF
+    # container alone would also permit sequences, video and AVIF.
+    if not 0 < source.stat().st_size <= 25 * 1024**2:
+        raise Deferred('photo_size_profile')
+    with source.open('rb') as stream:
+        head = stream.read(4096)
+    length = int.from_bytes(head[:4], 'big')
+    if (head[4:8] != b'ftyp' or not 16 <= length <= len(head) or length % 4
+            or head[8:12] not in {b'heic', b'heix', b'mif1'}):
+        raise Deferred('photo_format_profile')
+    brands = {head[8:12], *(head[i:i+4] for i in range(16, length, 4))}
+    if (not brands & {b'heic', b'heix'}
+            or brands & {b'msf1', b'hevc', b'hevx', b'avif', b'avis'}):
+        raise Deferred('photo_format_profile')
+    try:
+        import pillow_heif
+        if (pillow_heif.__version__ != '1.9.0'
+                or 'libde265' not in pillow_heif.libheif_info()['decoders']):
+            raise Deferred('heic_decoder_unavailable')
+        pillow_heif.register_heif_opener(decode_threads=1, thumbnails=False,
+                                         depth_images=False, aux_images=False)
+    except (ImportError, OSError):
+        raise Deferred('heic_decoder_unavailable') from None
+    return Image.open(source, formats=('HEIF',))
+
+
 def configure_image(image, policy):
     width, height = image.size
-    if image.format not in ('JPEG', 'PNG'): raise Deferred('photo_format_profile')
+    if image.format not in ('JPEG', 'PNG', 'HEIF'): raise Deferred('photo_format_profile')
     if getattr(image, 'n_frames', 1) != 1: raise Deferred('animation_profile')
     source_limit = (policy['jpeg_source_pixels'] or policy['pixels']) if image.format == 'JPEG' else policy['pixels']
-    if width * height > source_limit: raise Deferred('pixel_budget')
     decoded_limit = min(policy['pixels'], policy['decoded_pixels'])
+    if image.format == 'HEIF':
+        # libheif must decode the primary at full resolution. Use a separate
+        # explicit still budget, never the much larger JPEG subsampling limit.
+        source_limit = decoded_limit = min(policy.get('heic_pixels', decoded_limit), 50_000_000)
+    if width * height > source_limit: raise Deferred('pixel_budget')
     factor = 1
     if width * height > decoded_limit:
         if image.format != 'JPEG': raise Deferred('decoded_pixel_budget')
@@ -64,7 +99,7 @@ def photo(source, policy, output=None, limits=None):
     Image.MAX_IMAGE_PIXELS = max(policy['pixels'], policy['jpeg_source_pixels'])
     warnings.simplefilter('error', Image.DecompressionBombWarning)
     try:
-        with Image.open(source) as image:
+        with open_photo(source, policy) as image:
             plan = configure_image(image, policy)
             if output is None: return plan
             icc = image.info.get('icc_profile')
@@ -72,6 +107,10 @@ def photo(source, policy, output=None, limits=None):
             image.load()
             # Validate after load too; no automatic full-size fallback is allowed.
             if list(image.size) != plan['decoded_size']: raise ValueError('decoder_size_changed')
+            if image.format == 'HEIF':
+                # Avoid full-size copies during color conversion of 24/48 MP stills.
+                edge = max(limit[0] for limit in limits.values())
+                image.thumbnail((edge, edge), Image.Resampling.LANCZOS)
             upright = ImageOps.exif_transpose(image)
             if icc:
                 converted = ImageCms.profileToProfile(upright, ImageCms.ImageCmsProfile(io.BytesIO(icc)),

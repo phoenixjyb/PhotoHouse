@@ -382,11 +382,12 @@ class StagingConfiguration:
             feature_enabled=self.story_title_suggestions_enabled, rollback=rollback)
         return replace(self, **projection.bind_fields(vars(self)))
 
-    def build_app(self, *, prepared_index=None, prepared_root=None, prepared_sha256=None,
+    def build_app(self, *, photo_cache=None, prepared_index=None, prepared_root=None, prepared_sha256=None,
                   video_moment_catalog=None, video_moment_sha256=None):
         # Deliberate source root; no .env, legacy config or model entry point.
         sys.path.insert(0, str(ROOT/'backend'))
         from app.access.runtime import RuntimeConfiguration
+        from app.photo_delivery import PhotoCache
         from app.access.assistant_workspace_store import WorkspaceStoreUnavailable
         memory_group_vectors = None
         if self.memory_group_vector_identity is not None:
@@ -400,6 +401,7 @@ class StagingConfiguration:
         runtime = RuntimeConfiguration(database=self.database, web_origin=self.web_origin,
             original_roots=self.original_roots, derived_root=self.derived_root,
             incoming_root=self.incoming_root, discovery_indexes=self.discovery_indexes,
+            photo_cache=PhotoCache(photo_cache) if photo_cache is not None else None,
             upload_review_enabled=self.upload_review_enabled,
             annotation_intake_enabled=self.annotation_intake_enabled,
             assistant_enabled=self.assistant_enabled,
@@ -612,18 +614,11 @@ def serve(config, *, server_run=None, photo_cache=None, prepared_index=None,
     delivery_paths(config, photo_cache, prepared_index, prepared_root, prepared_sha256,
                    video_moment_catalog, video_moment_sha256)
     if video_moment_catalog is None:
-        app = config.build_app()
+        app = config.build_app(photo_cache=photo_cache)
     else:
-        app = config.build_app(prepared_index=prepared_index, prepared_root=prepared_root,
+        app = config.build_app(photo_cache=photo_cache, prepared_index=prepared_index, prepared_root=prepared_root,
                                prepared_sha256=prepared_sha256, video_moment_catalog=video_moment_catalog,
                                video_moment_sha256=video_moment_sha256)
-    if photo_cache is not None:
-        from dataclasses import replace
-        from app.photo_delivery import PhotoCache
-        cache = PhotoCache(photo_cache)
-        app.state.media_runtime = replace(app.state.media_runtime, photo_cache=cache)
-        if app.state.upload_review_runtime is not None:
-            app.state.upload_review_runtime = replace(app.state.upload_review_runtime, photo_cache=cache)
     if prepared_index is not None and video_moment_catalog is None:
         from dataclasses import replace
         from app.access.prepared_video import PreparedVideos

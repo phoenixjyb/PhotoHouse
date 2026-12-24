@@ -65,8 +65,12 @@ follows. Current installed-client and voice acceptance remain separate.
   with a private, phone-bound link. **Viewer** is the default. **Contributor**
   adds permission to create and edit their own stories. Owners can cancel
   unused links by phone number.
-- In **My uploads**, send up to 100 files for review. The Web picker accepts
-  JPEG/PNG photos up to 25 MiB and MP4/MOV videos up to 16 GiB each. After an
+- In **My uploads**, add files in multiple selections, check the total size,
+  remove individual items and send up to 100 files for review. Track both the
+  current file and the batch. The Web picker accepts JPEG/PNG photos and single
+  HEVC stills in HEIC/HEIF up to 25 MiB each. HEIC requires the
+  [photo worker](FAMILY_CONTRIBUTIONS.md#heic-on-the-server) for JPEG previews.
+  Videos in MP4 or MOV can be up to 16 GiB each. After an
   interruption, reopen the same account and library in the same browser and
   choose the unchanged file again to resume from confirmed progress.
 - Android can remember a user-selected upload folder in encrypted local

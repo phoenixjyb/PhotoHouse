@@ -90,6 +90,11 @@ SIGNATURES = ((b'\xff\xd8\xff', 'image/jpeg', '.jpg'),
               (b'\x89PNG\r\n\x1a\n', 'image/png', '.png'))
 
 
+def heic_candidate(data: bytes):
+    # This only routes the file. The bounded decoder must still prove a single HEVC still.
+    return data[4:8] == b'ftyp' and data[8:12] in {b'heic', b'heix', b'mif1'}
+
+
 def sniff(data: bytes):
     """Return (mime, suffix) from the leading bytes, or refuse."""
     if not isinstance(data, bytes) or not data:
@@ -149,6 +154,7 @@ class UploadRuntime:
     access: object
     incoming_root: Path
     original_roots: tuple[Path, ...]
+    photo_cache: object = None
 
     def __post_init__(self):
         if not isinstance(self.incoming_root, Path) or not self.incoming_root.is_absolute():
@@ -161,6 +167,29 @@ class UploadRuntime:
             resolved = root.resolve()
             if incoming.is_relative_to(resolved) or resolved.is_relative_to(incoming):
                 raise ValueError('The incoming root must sit outside every original root')
+
+    def inspect_heic(self, opened):
+        from ..photo_delivery import PhotoCache, Refused
+        from .transport import TransportError
+
+        pin = _identity(os.fstat(opened.fileno()))
+        if not 0 < pin[2] <= MAX_UPLOAD_BYTES:
+            raise TransportError(413, 'HEIC image too large')
+        cache = self.photo_cache
+        if not isinstance(cache, PhotoCache):
+            raise TransportError(503, 'HEIC decoder unavailable')
+        for root in (self.incoming_root, *self.original_roots):
+            resolved = root.resolve()
+            if cache.root.is_relative_to(resolved) or resolved.is_relative_to(cache.root):
+                raise TransportError(503, 'Preview storage unavailable')
+        try:
+            return cache.inspect_heic(opened, pin)
+        except Refused as exc:
+            if exc.status == 404:
+                raise TransportError(415, 'Unsupported HEIC photo') from None
+            if exc.code == 'heic_decoder_unavailable':
+                raise TransportError(503, 'HEIC decoder unavailable') from None
+            raise TransportError(exc.status, 'Preview unavailable') from None
 
     def store(self, token, data, filename, batch, destination_library_id=None):
         """Accept one upload and return its public result.
@@ -180,10 +209,14 @@ class UploadRuntime:
             raise AccessDenied('Access denied')
         if not isinstance(batch, str) or BATCH_PATTERN.fullmatch(batch) is None:
             raise AccessDenied('Access denied')
-        mime, suffix = sniff(data)
-        size = dimensions(data, mime)
-        if size is None or size[0] < 1 or size[1] < 1 or size[0] * size[1] > MAX_PIXELS:
-            raise AccessDenied('Access denied')
+        heic = heic_candidate(data)
+        if heic:
+            mime, suffix = 'image/heic', '.heic'
+        else:
+            mime, suffix = sniff(data)
+            size = dimensions(data, mime)
+            if size is None or size[0] < 1 or size[1] < 1 or size[0] * size[1] > MAX_PIXELS:
+                raise AccessDenied('Access denied')
         digest = hashlib.sha256(data).hexdigest()
 
         with access.connection_factory() as connection:
@@ -199,6 +232,10 @@ class UploadRuntime:
 
         temporary = _stage_candidate(self.incoming_root, data)
         try:
+            if heic:
+                with temporary.open('rb') as stream:
+                    size = self.inspect_heic(stream)
+                _verify_candidate(temporary, data)
             with access.connection_factory() as connection:
                 service = AccessService(connection, clock=access.clock)
                 with service._transaction(write=True):
@@ -259,7 +296,7 @@ class UploadRuntime:
         """
         from .service import AccessService, AccessDenied
         from .transport import TransportError
-        from .resumable import MAX_IMAGE_BYTES, MAX_VIDEO_BYTES
+        from .resumable import valid_receipt_media
 
         if type(page) is not int or not 1 <= page <= 100000:
             raise ValueError('Invalid page')
@@ -283,8 +320,7 @@ class UploadRuntime:
                 for asset, created, size, receipt, status, mime, mapped in rows:
                     if (type(asset) is not int or not 1 <= asset <= 2**63-1
                             or type(created) is not int or not 0 <= created <= 253402300799
-                            or type(size) is not int or not 1 <= size <= (MAX_VIDEO_BYTES if mime and mime.startswith('video/') else MAX_IMAGE_BYTES)
-                            or mime not in {'image/jpeg', 'image/png','video/mp4','video/quicktime'}):
+                            or not valid_receipt_media(mime, size)):
                         raise TransportError(503, 'Upload history unavailable')
                     state, library = 'unavailable', None
                     if status in (None, 'active'):

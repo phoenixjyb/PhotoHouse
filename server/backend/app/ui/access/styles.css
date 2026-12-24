@@ -1556,14 +1556,30 @@ body:has(#assistant-form[data-voice-dock])::after{content:"";display:block;heigh
 .upload-choice:has(input:disabled){opacity:.55}
 .upload-choice:has(input:disabled) input{cursor:default}
 .upload-choice:hover,#invite-roles label:hover{border-color:var(--accent)}
-#web-upload-details,#web-upload-recovery,#invitation-result{padding:.85rem 1rem;border-radius:.8rem;background:var(--surface-soft)}
+#web-upload-queue,#web-upload-recovery,#invitation-result{padding:.85rem 1rem;border-radius:.8rem;background:var(--surface-soft)}
+#web-upload-queue{margin:.75rem 0;border:1px solid var(--line)}
 .upload-file-line{display:flex;align-items:baseline;gap:.55rem;flex-wrap:wrap;justify-content:space-between;font-size:.95rem}
+#web-upload-queue-summary{margin:0;font-weight:650;font-variant-numeric:tabular-nums}
+#web-upload-queue-files{list-style:none;margin:.6rem 0 0;padding:0}
+#web-upload-queue-files.upload-queue-scroll{max-block-size:12rem;overflow:auto}
+#web-upload-queue-files:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+#web-upload-queue-files li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.5rem;padding:.45rem .2rem;border-top:1px solid var(--line)}
+#web-upload-queue-files li>button{align-self:start}
+.upload-queue-name{font-size:.95rem;unicode-bidi:isolate;overflow-wrap:anywhere}
+#web-upload-queue-files small{margin:.125rem 0 0;font-variant-numeric:tabular-nums}
+.upload-queue-result{max-inline-size:9ch;font-size:.875rem;color:var(--muted);text-align:end}
+.upload-queue-heic-rejection{grid-column:1/-1;max-inline-size:none;text-align:start;color:#834116}
+#web-upload-batch{margin-top:.5rem}
+#web-upload-batch-status{margin:0;font-size:.95rem;font-weight:600}
+#web-upload-details{margin:.65rem 0 .1rem;padding:.55rem .65rem;border-radius:.55rem;background:var(--surface)}
 #web-upload-name{min-width:0;unicode-bidi:isolate}
 #web-upload-size{font-size:.875rem;color:var(--muted);font-variant-numeric:tabular-nums}
-#web-upload-progress{display:block;width:100%;margin-top:.5rem;height:.625rem;accent-color:var(--accent)}
+#web-upload-progress,#web-upload-batch-progress{display:block;width:100%;margin-top:.5rem;height:.625rem;accent-color:var(--accent)}
 #web-upload-upload p:empty{display:none}
 #web-upload-status,#web-upload-recovery,#invite-result-role{color:var(--accent);font-size:.95rem;font-weight:600;margin:.8rem 0}
 #web-upload-upload #web-upload-skipped{color:#834116}
+#web-upload-upload #web-upload-heic-errors{color:#834116;padding-inline-start:1.15rem}
+#web-upload-heic-errors li+li{margin-top:.35rem}
 #web-upload-upload button,#owner-panel button{min-height:2.875rem;margin:0;font-size:.95rem;font-weight:600;line-height:1.35}
 #invite-form>label,#created-code,#invite-phone,#accept-code,#invite-roles legend{font-size:1rem}
 #created-code,#invite-phone,#accept-code,#auth-form input{font-size:max(16px,1rem)}
@@ -1577,8 +1593,8 @@ body:has(#assistant-form[data-voice-dock])::after{content:"";display:block;heigh
 #invitation-result label{font-size:.9rem;font-weight:400;margin:.45rem 0}
 @media(max-width:38rem){
   #web-upload-upload .upload-choices,.upload-actions,#owner-panel .invite-create-actions,#owner-panel .invite-actions{flex-direction:column}
-  #web-upload-upload button,#owner-panel button{width:100%}
+  #web-upload-upload .upload-actions button,#owner-panel button{width:100%}
   .upload-choice{justify-content:flex-start;min-height:3rem;padding:.65rem .85rem}
   #web-upload-folder-field{border-color:var(--line);font-size:.95rem;font-weight:500}
-  #invite-roles label,#web-upload-details,#web-upload-recovery,#invitation-result{padding:.75rem}
+  #invite-roles label,#web-upload-queue,#web-upload-recovery,#invitation-result{padding:.75rem}
 }

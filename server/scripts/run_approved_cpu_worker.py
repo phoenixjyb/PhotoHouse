@@ -8,6 +8,8 @@ application executor or model/runtime packages.
 import argparse
 from contextlib import closing, contextmanager
 import hashlib
+from importlib.metadata import PackageNotFoundError, version
+from importlib.util import find_spec
 import json
 import os
 from pathlib import Path
@@ -27,6 +29,8 @@ from home_preparation_resources import emit_worker_failure, memory as observe_me
 from home_memory_envelope import WindowsJob
 REVISIONS = {'a8d4c2e6f901', 'c3f7a91d5e20', 'd4a7e3c9b821', 'e6b2f8a1c903', 'f7c3a9d2e614', 'a0c9d2e4f817', 'b1d7e4a9c230', 'c2e6b8a1d490', 'd1f6a8c3e920', 'e7c1a9d5b304', 'f2a8c5d1e640'}
 KINDS = {'thumb', 'phash'}
+HEIC_MIME = 'image/heic'
+HEIC_DECODER_VERSION = '1.9.0'
 MAX_INPUT = 256 * 1024**2
 MAX_PIXELS = 64_000_000
 MAX_DECODED_PIXELS = 64_000_000
@@ -150,8 +154,19 @@ def eligible(db):
       ORDER BY t.priority,t.id''').fetchall()
 
 
+def heic_decoder_available():
+    # Probe the dependency without loading native decoder code in the parent.
+    try:
+        return (find_spec('pillow_heif') is not None
+                and find_spec('_pillow_heif') is not None
+                and version('pillow-heif') == HEIC_DECODER_VERSION)
+    except (PackageNotFoundError, ValueError):
+        return False
+
+
 def matching_candidates(db, task_rows=None, *, limit=None):
     result = []
+    heic_available = None
     for row in (eligible(db) if task_rows is None else task_rows):
         try:
             payload = json.loads(row[2])
@@ -166,10 +181,16 @@ def matching_candidates(db, task_rows=None, *, limit=None):
             JOIN access_libraries l ON l.id=m.library_id AND l.state='active'
             WHERE a.id=? AND (SELECT count(*) FROM access_asset_libraries x WHERE x.asset_id=a.id)=1''',
             (payload['asset_id'],)).fetchone()
-        if asset:
-            result.append((*row, *asset))
-            if len(result) == limit:
-                break
+        if not asset:
+            continue
+        if asset[4] == HEIC_MIME:
+            if heic_available is None:
+                heic_available = heic_decoder_available()
+            if not heic_available:
+                continue
+        result.append((*row, *asset))
+        if len(result) == limit:
+            break
     return result
 
 
@@ -197,7 +218,8 @@ def source_info(row, originals):
     info = path.stat(follow_symlinks=False)
     if not stat.S_ISREG(info.st_mode) or info.st_size != row[6]:
         raise ValueError('source_file_changed')
-    if row[8] not in ('image/jpeg', 'image/png') or row[9] != 'active':
+    if (row[8] not in ('image/jpeg', 'image/png', HEIC_MIME) or row[9] != 'active'
+            or (row[8] == HEIC_MIME and path.suffix.lower() != '.heic')):
         raise ValueError('source_media_profile')
     return path, info
 

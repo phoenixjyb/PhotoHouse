@@ -14,11 +14,16 @@ import tempfile
 from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parents[1]
+# Both the server and the synthetic browser bridge execute the real photo child.
+PHOTO_INPUTS = ("config/requirements-photos.lock", "server/scripts/home_media_worker.py",
+                "server/scripts/home_preparation_resources.py", "server/scripts/home_memory_envelope.py")
 PROFILE_INPUTS = {
-    "api": ("server/backend", "server/tests", "config", "examples/generated-demo"),
+    "api": ("server/backend", "server/tests", "config", "examples/generated-demo",
+            "server/scripts/staging_app.py", "server/scripts/run_approved_cpu_worker.py",
+            "server/scripts/run_family_thumbnail_batch.py", *PHOTO_INPUTS),
     "memory": ("server/backend", "server/tests", "config"),
     "windows-cpu": ("server/backend", "server/tests", "config"),
-    "web": ("server/backend", "server/tests/security"),
+    "web": ("server/backend", "server/tests/security", *PHOTO_INPUTS),
     "android": ("clients/android/android", "clients/android/contracts"),
 }
 COMMON_INPUTS = ("tools/check.py", "tools/check_receipt.py")

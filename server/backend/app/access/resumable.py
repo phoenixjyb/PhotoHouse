@@ -18,14 +18,27 @@ import struct
 
 from .service import AccessService, AccessDenied
 from .transport import TransportError
-from .upload import dimensions, sniff, MAX_PIXELS, _identity
+from .upload import dimensions, heic_candidate, sniff, MAX_PIXELS, MAX_UPLOAD_BYTES, _identity
 
 CHUNK_BYTES = 4 * 1024 * 1024
 MAX_IMAGE_BYTES = 256 * 1024 * 1024
 MAX_VIDEO_BYTES = 16 * 1024 * 1024 * 1024
+MEDIA_SUFFIXES = {
+    'image/jpeg': '.jpg', 'image/png': '.png', 'image/heic': '.heic',
+    'video/mp4': '.mp4', 'video/quicktime': '.mov',
+}
 FIELDS = 'id,account_id,request_id,batch,filename,bytes,sha256,kind,offset,state,asset_id,created_at,destination_library_id'
 HEX32 = re.compile('[0-9a-f]{32}')
 HEX64 = re.compile('[0-9a-f]{64}')
+
+
+def valid_receipt_media(mime, size):
+    """History, preparation and promotion must agree on accepted original files."""
+    if type(mime) is not str or mime not in MEDIA_SUFFIXES or type(size) is not int:
+        return False
+    if mime == 'image/heic':
+        return 0 < size <= MAX_UPLOAD_BYTES
+    return 0 < size <= (MAX_VIDEO_BYTES if mime.startswith('video/') else MAX_IMAGE_BYTES)
 
 
 def _is_windows():
@@ -52,9 +65,11 @@ def file_digest(stream):
     return digest.hexdigest()
 
 
-def media_header(stream, size, kind):
+def media_header(stream, size, kind, *, upload=None):
     stream.seek(0); head = stream.read(min(size, 1024 * 1024))
     if kind == 'image':
+        if heic_candidate(head) and upload is not None:
+            return 'image/heic', MEDIA_SUFFIXES['image/heic'], upload.inspect_heic(stream)
         try: mime, suffix = sniff(head)
         except AccessDenied: raise TransportError(415, 'Unsupported media') from None
         shape = dimensions(head, mime)
@@ -291,7 +306,7 @@ class Transfers:
                 pin=_identity(os.fstat(stream.fileno()))
                 if pin[2]!=row['bytes']: raise TransportError(409,'Upload storage changed')
                 if file_digest(stream)!=row['sha256']: raise TransportError(422,'File checksum mismatch')
-                mime,suffix,shape=media_header(stream,row['bytes'],row['kind'])
+                mime,suffix,shape=media_header(stream,row['bytes'],row['kind'],upload=self.upload)
                 if _identity(os.fstat(stream.fileno()))!=pin: raise TransportError(409,'Upload storage changed')
             with self.upload.access.connection_factory() as db:
                 access=self.service(db)

@@ -194,11 +194,26 @@ class CpuEnvironmentTests(unittest.TestCase):
         self.assertIn("test_approved_workers_f2_compatibility.py", check.API_TESTS)
         self.assertIn("test_approved_workers_f2_compatibility.py", check.WINDOWS_CPU_TESTS)
 
+    def test_photo_workers_run_in_a_fresh_child_even_under_the_windows_guard(self):
+        with mock.patch.object(check, "run") as run:
+            check.api_tests(check.PHOTO_WORKER_TESTS, isolated=True)
+        args = run.call_args.args[0]
+        self.assertEqual(args[:5], [check.sys.executable, "-I", "-B", "-m", "pytest"])
+        self.assertIn("--noconftest", args)
+        self.assertEqual(run.call_args.kwargs["env"]["PHOTOHOUSE_NO_DOTENV"], "1")
+
     def test_demo_uses_the_same_environment_after_api_checks(self):
         with mock.patch.object(check, "api_tests") as tests, mock.patch.object(check, "run") as run, \
                 mock.patch.dict(check.os.environ, {"ASR_URL": "synthetic-provider"}, clear=True):
             check.api()
-        tests.assert_called_once_with(check.API_TESTS, include_runtime_paths=True)
+        self.assertEqual(tests.call_args_list, [
+            mock.call(check.API_TESTS, include_runtime_paths=True),
+            mock.call(check.PHOTO_WORKER_TESTS, isolated=True),
+        ])
+        self.assertIn('test_heic_upload.py', check.API_TESTS)
+        self.assertIn('test_approved_cpu_worker.py', check.PHOTO_WORKER_TESTS)
+        self.assertIn('test_family_thumbnail_batch.py', check.PHOTO_WORKER_TESTS)
+        self.assertTrue(set(check.API_TESTS).isdisjoint(check.PHOTO_WORKER_TESTS))
         self.assertEqual(run.call_args.args[0][-1], "examples/generated-demo/check_demo.py")
         self.assertNotIn("ASR_URL", run.call_args.kwargs["env"])
         self.assertEqual(run.call_args.kwargs["env"]["PHOTOHOUSE_NO_DOTENV"], "1")

@@ -191,12 +191,27 @@
     },
     {
       "name": "pillow",
-      "version": "12.3.0",
+      "version": "13.0.0",
       "license_expression": "MIT-CMU",
       "license_files": [
         {
           "path": "third_party/licenses/python/pillow-12.3.0/LICENSE",
           "sha256": "dda12a98c1979cf3d94df1cff45d27a4cb3f04a60c76f76902ac54cac03ec0ce"
+        }
+      ]
+    },
+    {
+      "name": "pillow-heif",
+      "version": "1.9.0",
+      "license_expression": "BSD-3-Clause (Python source), GPL-2.0-only (upstream wheel)",
+      "license_files": [
+        {
+          "path": "third_party/licenses/python/pillow-heif-1.9.0/LICENSE.txt",
+          "sha256": "9e2635f155b00af5a46cb2f2c9b052072ec546d59837ee74efc9cba2cbb83f3d"
+        },
+        {
+          "path": "third_party/licenses/python/pillow-heif-1.9.0/LICENSES_bundled.txt",
+          "sha256": "9f02c84b28a25746433eb8cc92ddcec3fbe31429d457cfb468bd436775b1d9f2"
         }
       ]
     },

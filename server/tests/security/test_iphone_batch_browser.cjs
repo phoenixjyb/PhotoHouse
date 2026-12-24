@@ -1,0 +1,268 @@
+/* Mobile picker and multi-file recovery against a private synthetic ASGI database. */
+'use strict';
+const assert = require('node:assert/strict');
+const {spawn} = require('node:child_process');
+const {createHash} = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const {createInterface} = require('node:readline');
+
+const webkit = process.argv.includes('--webkit');
+const engine = require(process.env.PLAYWRIGHT_MODULE || 'playwright')[webkit ? 'webkit' : 'chromium'];
+const root = path.resolve(__dirname, '../..');
+const origin = 'https://photohouse.test';
+const artifacts = process.env.PH_BROWSER_ARTIFACTS;
+const bridge = spawn(process.env.PH_BROWSER_PYTHON || path.join(root, '.venv/bin/python'),
+  [path.join(__dirname, 'upload_preparation_browser_bridge.py')], {cwd: root, stdio: ['pipe', 'pipe', 'inherit']});
+const pending = new Map();
+const ready = new Promise((resolve, reject) => pending.set(0, {resolve, reject}));
+let sequence = 0;
+createInterface({input: bridge.stdout}).on('line', line => {
+  const result = JSON.parse(line), id = result.ready ? 0 : result.id;
+  pending.get(id).resolve(result);
+  pending.delete(id);
+});
+bridge.on('exit', () => {
+  for (const item of pending.values()) item.reject(new Error('Bridge exited'));
+});
+function rpc(request) {
+  return new Promise((resolve, reject) => {
+    const id = ++sequence;
+    pending.set(id, {resolve, reject});
+    bridge.stdin.write(JSON.stringify({...request, id}) + '\n');
+  });
+}
+
+const images = [
+  'iVBORw0KGgoAAAANSUhEUgAAAAMAAAADCAIAAADZSiLoAAAAE0lEQVR4nGNkYPjPAAZMEAqFBQAbXQEF2cdRlAAAAABJRU5ErkJggg==',
+  'iVBORw0KGgoAAAANSUhEUgAAAAMAAAADCAIAAADZSiLoAAAAE0lEQVR4nGP8z/CfAQyYIBQKCwA4QAIEbuBJkAAAAABJRU5ErkJggg==',
+];
+const payload = (name, mimeType) => ({name, mimeType, buffer: Buffer.from(images[0], 'base64')});
+const digest = bytes => createHash('sha256').update(Buffer.from(bytes, 'base64')).digest('hex');
+const writes = [], uploads = [], puts = [], errors = [], outside = [];
+const heicResponses = [];
+let holdPut, sessionCookie;
+async function intercept(route) {
+  const request = route.request(), url = new URL(request.url()), method = request.method();
+  if (url.origin !== origin) {outside.push(url.origin); return route.abort();}
+  const headers = await request.allHeaders();
+  delete headers['content-length'];
+  headers['sec-fetch-site'] ||= 'same-origin';
+  if (webkit && !headers.cookie && sessionCookie) headers.cookie = sessionCookie;
+  const bytes = request.postDataBuffer() || Buffer.alloc(0);
+  if (method === 'POST' && url.pathname.endsWith('/complete') && heicResponses.length) {
+    const [status, detail] = heicResponses.shift();
+    return route.fulfill({status, json: {detail}});
+  }
+  const response = await rpc({method, path: url.pathname + url.search, headers, body: bytes.toString('base64')});
+  const output = {...response.headers}, body = Buffer.from(response.body, 'base64');
+  if (webkit && output['set-cookie']) {
+    // The test transport can drop Set-Cookie in WebKit routing. Keep that
+    // context's synthetic cookie in the pipe, as in the resume browser test.
+    if (url.pathname === '/auth/login' && response.status === 200) sessionCookie = output['set-cookie'].split(';')[0];
+    if (/Max-Age=0/i.test(output['set-cookie'])) sessionCookie = null;
+  }
+  delete output['content-length'];
+  delete output['content-encoding'];
+  if (url.pathname.startsWith('/upload-sessions')) {
+    writes.push(method);
+    if (url.pathname === '/upload-sessions') uploads.push(request.postDataJSON());
+    if (method === 'PUT' && response.status === 200) {
+      puts.push(Number(headers['upload-offset']));
+      if (holdPut && puts.length === 2) {
+        holdPut.reached();
+        await holdPut.release;
+        return route.fulfill({status: 503, contentType: 'application/json', body: '{}'});
+      }
+    }
+  }
+  return route.fulfill({status: response.status, headers: output, body});
+}
+
+async function capture(form, name, target) {
+  const widths = await form.evaluate(el => ({
+    form: el.clientWidth, formContent: el.scrollWidth, viewport: innerWidth,
+    documentContent: document.documentElement.scrollWidth,
+  }));
+  // WebKit rounds the zoomed form's width and scroll width independently.
+  assert.ok(widths.formContent <= widths.form + 1, JSON.stringify(widths));
+  assert.ok(widths.documentContent <= widths.viewport, JSON.stringify(widths));
+  if (!artifacts) return;
+  fs.mkdirSync(artifacts, {recursive: true});
+  const options = {path: path.join(artifacts, name + '.png')};
+  if (target) {
+    await target.evaluate(async el => {
+      el.scrollIntoView({block: 'start'});
+      const nav = document.querySelector('.memory-navigation');
+      for (let i = 0; i < 8; i++) {
+        const delta = el.getBoundingClientRect().top - nav.getBoundingClientRect().bottom - 12;
+        if (Math.abs(delta) < 2) break;
+        window.scrollBy(0, delta);
+        await new Promise(resolve => requestAnimationFrame(resolve));
+      }
+    });
+    await form.page().screenshot(options);
+  } else await form.screenshot(options);
+}
+
+(async () => {
+  let browser, release;
+  try {
+    await ready;
+    browser = await engine.launch({headless: true, executablePath: process.env.PH_BROWSER_EXECUTABLE || undefined,
+      args: webkit ? [] : ['--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND']});
+    const context = await browser.newContext({viewport: {width: 390, height: 844}, hasTouch: true,
+      isMobile: true, deviceScaleFactor: 1, serviceWorkers: 'block'});
+    await context.route('**/*', route => intercept(route).catch(error => {
+      errors.push(error.message);
+      return route.abort().catch(() => {});
+    }));
+    const page = await context.newPage();
+    page.on('pageerror', error => errors.push(error.message));
+    const open = () => page.locator('#my-uploads-open').click({timeout: 9000});
+    const login = async phone => {
+      await page.locator('#phone').fill(phone);
+      await page.locator('#password').fill('Synthetic family passphrase!');
+      await page.locator('#auth-submit').click();
+      await open();
+    };
+    await page.goto(origin + '/ui');
+    await login('+12025550102');
+    const form = page.locator('#web-upload-upload');
+    const file = form.locator('#web-upload-file'), folder = form.locator('#web-upload-folder');
+    const queue = form.locator('#web-upload-queue'), rows = queue.locator('li');
+    const summary = queue.locator('#web-upload-queue-summary');
+    const issues = form.locator('#web-upload-skipped'), status = form.locator('#web-upload-status');
+    const clear = queue.locator('#web-upload-clear'), send = form.locator('#web-upload-send');
+    const names = () => rows.locator('.upload-queue-name').allTextContents();
+    assert.equal(await file.getAttribute('multiple'), '');
+    for (const token of ['.heic', '.heif', 'image/heic', 'image/heif']) {
+      assert.ok((await file.getAttribute('accept')).split(',').includes(token));
+    }
+    await file.setInputFiles([payload('IMG_0245.HEIC', ''), payload('Still', 'image/heif')]);
+    const longName = 'Holiday-'.repeat(12) + '.PNG';
+    await file.setInputFiles([payload(longName, 'image/png'), payload('animated.gif', 'image/gif')]);
+    assert.deepEqual(await names(), ['IMG_0245.HEIC', 'Still', longName]);
+    assert.match(await summary.innerText(), /3 .*[ ·]228 B/);
+    await issues.filter({hasText: /Unsupported format|不受支持/}).waitFor();
+    await page.evaluate(() => {document.documentElement.style.zoom = '150%';});
+    assert.ok(await queue.locator('#web-upload-queue-more').isHidden());
+    assert.ok(await queue.locator('ul').evaluate(list => list.scrollHeight <= list.clientHeight + 1));
+    assert.ok(await rows.nth(2).evaluate(row =>
+      row.querySelector('button').getBoundingClientRect().top - row.getBoundingClientRect().top < 20));
+    await capture(form, 'queue-phone-150-zh', queue);
+    await page.evaluate(() => {document.documentElement.style.zoom = '100%';});
+    await page.setViewportSize({width: 1200, height: 900});
+    await capture(form, 'queue-desktop-zh');
+    await page.setViewportSize({width: 390, height: 844});
+    const remove = rows.nth(1).getByRole('button');
+    await remove.focus();
+    await page.keyboard.press('Enter');
+    assert.deepEqual(await names(), ['IMG_0245.HEIC', longName]);
+    assert.equal(await rows.nth(1).getByRole('button').evaluate(el => el === document.activeElement), true);
+    await clear.click();
+    assert.ok(await queue.isHidden());
+    assert.ok(await send.isDisabled());
+    assert.equal(await file.evaluate(el => el === document.activeElement), true);
+
+    await file.evaluate(input => {
+      const files = [{name: 'oversized.heif', size: 25 * 1024 ** 2 + 1}];
+      for (let i = 0; i < 101; i++) files.push({name: 'photo-' + i + '.heic', size: 1});
+      Object.defineProperty(input, 'files', {value: files, configurable: true});
+      input.dispatchEvent(new Event('change'));
+      delete input.files;
+    });
+    assert.equal(await rows.count(), 100);
+    await issues.filter({hasText: /100/}).filter({hasText: /size limit|大小限制/}).waitFor();
+    assert.ok(await queue.locator('#web-upload-queue-more').isVisible());
+    assert.ok(await queue.locator('ul').evaluate(list => list.scrollHeight > list.clientHeight));
+    await clear.click();
+    assert.deepEqual(writes, [], 'adding and removing selections must make no upload requests');
+
+    // Three native File objects have identical picker metadata. The first and
+    // third bytes match each other, and the second file has different bytes.
+    for (const bytes of [...images, images[0]]) {
+      await file.evaluate((input, base64) => {
+        const selection = new DataTransfer();
+        const bytes = Uint8Array.from(atob(base64), byte => byte.charCodeAt(0));
+        selection.items.add(new File([bytes], 'IMG_0001.PNG', {type: 'image/png', lastModified: 1}));
+        input.files = selection.files;
+        input.dispatchEvent(new Event('change'));
+      }, bytes);
+      assert.equal(await file.inputValue(), '');
+    }
+    assert.deepEqual(await names(), Array(3).fill('IMG_0001.PNG'));
+    await page.evaluate(() => {
+      const get = Storage.prototype.getItem;
+      Storage.prototype.getItem = function(key) {
+        if (key === 'photohouse.upload.v1') throw new DOMException('Denied', 'SecurityError');
+        return get.call(this, key);
+      };
+    });
+    assert.deepEqual(writes, []);
+    const interrupted = new Promise(resolve => {
+      holdPut = {reached: resolve, release: new Promise(done => {release = done;})};
+    });
+    await send.click();
+    await interrupted;
+    const progress = queue.locator('#web-upload-batch-progress');
+    assert.equal(await progress.evaluate(el => el.value), 1);
+    assert.equal(await progress.evaluate(el => el.max), 3);
+    assert.match(await queue.locator('#web-upload-batch-status').innerText(), /2 remaining|剩余 2 个/);
+    assert.equal(await rows.nth(0).locator('.upload-queue-result').count(), 1);
+    assert.match(await rows.nth(0).innerText(), /Received for review|待审核/);
+    assert.match(await rows.nth(1).innerText(), /Current file|当前文件/);
+    assert.match(await rows.nth(2).innerText(), /Waiting|等待上传/);
+    assert.ok(await file.isDisabled());
+    assert.ok(await folder.isDisabled());
+    assert.ok(await clear.isHidden());
+    assert.ok(await send.isHidden());
+    assert.ok(await form.locator('#web-upload-progress').isVisible());
+    await capture(form, 'transfer-phone-zh');
+    release();
+    await status.filter({hasText: /Upload interrupted|上传中断/}).waitFor();
+    assert.equal(await rows.count(), 3);
+    await send.click();
+    await status.filter({hasText: /2 received for review|已收到 2 个待审核文件/})
+      .filter({hasText: /1 repeated selection|1 个重复选择/}).waitFor();
+    assert.deepEqual(uploads.map(row => row.sha256), [images[0], images[1], images[1], images[0]].map(digest));
+    assert.equal(new Set(uploads.map(row => row.request_id)).size, 2);
+    assert.equal(uploads[1].request_id, uploads[2].request_id);
+    assert.equal(uploads[0].request_id, uploads[3].request_id);
+    assert.equal(new Set(uploads.map(row => row.batch)).size, 1);
+    assert.ok(uploads.every(row => row.kind === 'image' && !('destination_library_id' in row)));
+    assert.deepEqual(puts, [0, 0], 'committed bytes are neither replayed nor duplicated');
+    assert.ok(await queue.isHidden());
+
+    // Exercise both future decoder responses without requiring this fixture
+    // server to install or configure a HEIC decoder.
+    heicResponses.push([503, 'HEIC decoder unavailable'], [415, 'Unsupported HEIC photo']);
+    await file.setInputFiles(payload('IMG_0008.HEIC', 'image/heic'));
+    await send.click();
+    await status.filter({hasText: /temporarily unavailable|暂时无法处理/}).filter({hasText: /JPEG/}).waitFor();
+    assert.match(await form.locator('#web-upload-name').textContent(), /IMG_0008.HEIC/);
+    assert.ok(await file.isDisabled());
+    assert.deepEqual(puts, [0, 0, 0]);
+    await send.click();
+    const heicError = form.locator('#web-upload-heic-errors li');
+    await heicError.filter({hasText: 'IMG_0008.HEIC'}).filter({hasText: /JPEG/}).waitFor();
+    assert.deepEqual(puts, [0, 0, 0], 'decoder retry reconciles the same committed offset');
+    assert.equal(uploads.at(-1).request_id, uploads.at(-2).request_id);
+    assert.ok(await queue.isHidden());
+
+    await file.setInputFiles(payload('Queue-private.heic', 'image/heic'));
+    await page.locator('#logout').click();
+    await page.locator('#auth').waitFor({state: 'visible'});
+    await login('+12025550100');
+    assert.deepEqual(await names(), []);
+    assert.ok(await send.isDisabled());
+    assert.ok(await queue.isHidden());
+    assert.deepEqual(errors, []);
+    assert.deepEqual(outside, []);
+    console.log('PASS', engine.name(), 'picker, queue limits, removal, batch progress, retry, content identity, HEIC recovery and account reset');
+  } finally {
+    release?.();
+    await browser?.close();
+    bridge.stdin.end(JSON.stringify({command: 'quit'}) + '\n');
+  }
+})().catch(error => {console.error(error); process.exitCode = 1;});

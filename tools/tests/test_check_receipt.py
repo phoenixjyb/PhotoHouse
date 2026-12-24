@@ -23,6 +23,9 @@ class CheckReceiptTests(unittest.TestCase):
         self._write("server/tests/security/browser-tooling/package-lock.json", b"{\"lockfileVersion\": 3}\n")
         self._write("config/pytest.ini", b"[pytest]\n")
         self._write("examples/generated-demo/check_demo.py", b"demo\n")
+        for path in (*check_receipt.PHOTO_INPUTS, "server/scripts/staging_app.py",
+                     "server/scripts/run_approved_cpu_worker.py", "server/scripts/run_family_thumbnail_batch.py"):
+            self._write(path, b"photo dependency\n")
         self._write("clients/android/android/settings.gradle", b"rootProject.name = 'fixture'\n")
         self._write("clients/android/contracts/v1/manifest.json", b"{\"version\": 1}\n")
         self._write("docs/ROADMAP.md", b"fixture roadmap\n")
@@ -144,6 +147,18 @@ class CheckReceiptTests(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertNotEqual(receipt["source_sha256_start"], receipt["source_sha256_end"])
         self.assertFalse(receipt["source_unchanged"])
+
+    def test_photo_receipts_identify_worker_and_codec_changes(self):
+        for profile, path in (("api", "server/scripts/run_family_thumbnail_batch.py"),
+                              ("web", "server/scripts/home_media_worker.py"),
+                              ("web", "config/requirements-photos.lock")):
+            with self.subTest(profile=profile, path=path):
+                destination = self.root / (Path(path).name + ".json")
+                with mock.patch.object(check, profile, side_effect=lambda: self._write(path, b"changed\n")):
+                    self.assertEqual(self._main([profile, "--receipt", str(destination)]), 0)
+                receipt = json.loads(destination.read_text(encoding="utf-8"))
+                self.assertNotEqual(receipt["source_sha256_start"], receipt["source_sha256_end"])
+                self.assertFalse(receipt["source_unchanged"])
 
     def test_android_profile_covers_shared_contract_resources(self):
         destination = self.root / "android-contract.json"

@@ -467,26 +467,39 @@
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="3" y="5" width="18" height="15" rx="3"/><circle cx="8" cy="10" r="1.5"/><path d="m3 17 4-3 3 2 5-5 6 6"/>
               </svg>
-              <span data-i18n="webUploadLabel">Choose photos or videos</span>
-              <input id="web-upload-file" type="file" multiple accept=".jpg,.jpeg,.png,.mp4,.mov,image/jpeg,image/png,video/mp4,video/quicktime" aria-describedby="web-upload-help">
+              <span data-i18n="webUploadLabel">Add photos or videos</span>
+              <input id="web-upload-file" type="file" multiple accept=".jpg,.jpeg,.png,.heic,.heif,.mp4,.mov,image/jpeg,image/png,image/heic,image/heif,video/mp4,video/quicktime" aria-describedby="web-upload-help">
             </label>
             <label id="web-upload-folder-field" class="upload-choice" for="web-upload-folder" hidden>
               <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
                 <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 10h18"/>
               </svg>
-              <span data-i18n="webUploadFolderLabel">Choose a folder</span>
+              <span data-i18n="webUploadFolderLabel">Add a folder</span>
               <input id="web-upload-folder" type="file" webkitdirectory multiple aria-describedby="web-upload-help">
             </label>
           </div>
-          <p class="fine" id="web-upload-help" data-i18n="webUploadHelp">Up to 100 files. JPEG or PNG up to 25 MiB each. MP4 or MOV up to 16 GiB each. An owner reviews uploads before sharing.</p>
+          <p class="fine" id="web-upload-help" data-i18n="webUploadHelp">Choose up to 100 items. Photos (HEIC, HEIF, JPEG, PNG) up to 25 MiB each. Videos (MOV, MP4) up to 16 GiB each. An owner reviews them before sharing.</p>
           <p class="fine" id="web-upload-guide" data-i18n="webUploadGuide"></p>
           <p id="web-upload-recovery" hidden></p>
-          <div id="web-upload-details" hidden>
-            <div class="upload-file-line"><strong id="web-upload-name" dir="auto"></strong><span id="web-upload-size"></span></div>
-            <progress id="web-upload-progress" max="100" aria-labelledby="web-upload-status" hidden></progress>
-          </div>
+          <section id="web-upload-queue" aria-labelledby="web-upload-queue-summary" hidden>
+            <div class="upload-file-line">
+              <p id="web-upload-queue-summary" role="status"></p>
+              <button id="web-upload-clear" class="quiet" type="button" data-i18n="webUploadClear">Clear selection</button>
+            </div>
+            <div id="web-upload-batch" hidden>
+              <p id="web-upload-batch-status"></p>
+              <progress id="web-upload-batch-progress" aria-labelledby="web-upload-batch-status"></progress>
+              <div id="web-upload-details" hidden>
+                <div class="upload-file-line"><strong id="web-upload-name" dir="auto"></strong><span id="web-upload-size"></span></div>
+                <progress id="web-upload-progress" max="100" aria-labelledby="web-upload-status" hidden></progress>
+              </div>
+            </div>
+            <ul id="web-upload-queue-files" tabindex="0" aria-labelledby="web-upload-queue-summary"></ul>
+            <p id="web-upload-queue-more" class="fine" data-i18n="webUploadQueueMore" hidden>Scroll the list to review more files.</p>
+          </section>
           <p id="web-upload-status" role="status"></p>
-          <p id="web-upload-skipped" class="fine" hidden></p>
+          <p id="web-upload-skipped" class="fine" role="status" hidden></p>
+          <ul id="web-upload-heic-errors" class="fine" hidden></ul>
           <div class="upload-actions">
             <button id="web-upload-send" class="primary" type="submit" disabled data-i18n="webUploadSend">Send for review</button>
             <button id="web-upload-pause" class="quiet" type="button" hidden data-i18n="webUploadPause">Pause upload</button>

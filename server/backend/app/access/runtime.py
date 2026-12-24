@@ -417,7 +417,7 @@ class RuntimeConfiguration:
         upload = None
         if self.incoming_root is not None:
             from .upload import UploadRuntime
-            upload = UploadRuntime(access, self.incoming_root, self.original_roots)
+            upload = UploadRuntime(access, self.incoming_root, self.original_roots, photo_cache=self.photo_cache)
         if type(self.upload_review_enabled) is not bool:
             raise ValueError('Explicit review opt-in required')
         if type(self.annotation_intake_enabled) is not bool:

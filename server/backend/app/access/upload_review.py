@@ -27,7 +27,7 @@ from .service import AccessDenied, AccessService
 from .transport import TransportError, _body, _runtime, credentials_from_request
 from .upload import UploadRuntime
 from .upload_preparation import automatic_photo_progress
-from .resumable import MAX_IMAGE_BYTES, MAX_VIDEO_BYTES
+from .resumable import MEDIA_SUFFIXES, valid_receipt_media
 from ..home_feed import Refused
 from ..photo_delivery import PhotoCache, source_pin
 
@@ -210,13 +210,13 @@ class UploadReviewRuntime:
                 or not (row[8:10] == ('incoming', None) or
                         (allow_assigned and row[8:10] == ('assigned', library)))):
             raise AccessDenied('Access denied')
-        if (row[3] != row[6] or row[4] != row[7] or not 0 < row[4] <= (MAX_VIDEO_BYTES if row[5] and row[5].startswith('video/') else MAX_IMAGE_BYTES)
-                or row[5] not in {'image/jpeg', 'image/png','video/mp4','video/quicktime'}):
+        if (row[3] != row[6] or row[4] != row[7]
+                or not valid_receipt_media(row[5], row[4])):
             raise TransportError(409, 'Upload changed; review again')
         return row
 
     def _pending_path(self, row):
-        suffix = {'image/jpeg':'.jpg','image/png':'.png','video/mp4':'.mp4','video/quicktime':'.mov'}[row[5]]
+        suffix = MEDIA_SUFFIXES[row[5]]
         root = self.upload.incoming_root
         path = Path(row[0])
         if (not row[1] or Path(row[1]).name != row[1] or row[1] in {'.', '..'}
