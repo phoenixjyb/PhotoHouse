@@ -938,6 +938,8 @@ def _workspace_search_turn(engine, token, library, words, previous, clock, *, la
             raise assistant_engine.AssistantChanged()
         previous = None
     if not isinstance(engine, SearchRuntime) or engine.search_version not in (2, 3):
+        if pending_intent is not None and pending_intent.get('question') == 'library_scope':
+            raise assistant_engine.AssistantChanged()
         return assistant_engine._turn(engine, token, library, words, previous, clock,
                                        language=language), None
     stamp = int(clock())

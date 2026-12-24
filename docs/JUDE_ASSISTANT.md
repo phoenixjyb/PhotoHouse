@@ -224,6 +224,31 @@ The focused client CJS and syntax checks and synthetic ASGI/Chromium case passed
 with screenshot review. This is local source-preview evidence, not Windows
 installation or family/device acceptance.
 
+### Rolling back a release with a pending “my photos” question
+
+The earlier reader in PR #165 rejects stored `library_scope` questions. The
+15-minute window limits answers. A question can remain in history much longer.
+Before deploying a writer, prepare the compatible fallback from commit
+[`df4fde2f`](https://github.com/phoenixjyb/PhotoHouse/commit/df4fde2ffed7d739905c4c24c21fc005c38fc704)
+or a newer reader that passes the same checks. This commit is the previous
+application with a narrow reader update. It creates no new scope questions.
+
+1. Verify both source trees with `tools/verify_current_source.py`. Run the
+   pending intent, description and exclusion tests on both. Keep the reviewed
+   configuration and the existing private workspace when switching readers.
+2. In an isolated generated library, ask “Find my photos from September” on
+   the writer. Reopen the same conversation on the fallback. Check its history
+   and replay the request. A name alone must prompt for a complete search,
+   with no results and no change to the original deadline.
+3. Switch back within the deadline and give one registered name. Check the
+   September and photo filters. Repeat after expiry and check that the old
+   request still opens but its answer no longer runs a search. A fresh full
+   search must work on either reader. Never delete private history to downgrade.
+
+**回退说明**　如果小贾刚问过“查整个相册库还是找某个人？”，请使用上面的兼容版本回退。
+旧版仍能打开原对话，收到简短回答时会请你重新说完整的条件。15 分钟是回答时限，
+对话记录会保留。不要为了回退而删除记录。
+
 ## Search conversation context and qualification history
 
 The October 30 release `daa7e14` introduced compact chat and a limited

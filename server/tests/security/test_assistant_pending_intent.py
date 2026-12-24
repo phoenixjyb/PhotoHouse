@@ -130,6 +130,9 @@ class AssistantPendingIntentTests(unittest.TestCase):
         self.month_correction_fixture()
         original = 'Show me my photos from September 2032'
         self.assertEqual(self.send(original).json()['result']['kind'], 'clarification')
+        legacy = self.send('Sample Child', 1, headers={'Authorization': self.headers['Authorization']})
+        self.assertEqual(legacy.status_code, 409)
+        self.assertNotIn('items', legacy.json())
         changed = self.send('Sample Child', 1,
                             headers={**self.headers, 'X-PhotoHouse-Search-Version': '2'})
         self.assertEqual(changed.status_code, 409)
