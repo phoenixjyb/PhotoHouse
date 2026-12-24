@@ -3769,6 +3769,21 @@
   {
    "source": "backend/app/access/upload_transport.py",
    "owner": "router",
+   "method": "POST",
+   "path": "/uploads/story-selection",
+   "handler": "upload_story_selection",
+   "surface": "photohouse",
+   "capabilities": [
+    "upload.history.read",
+    "story.write"
+   ],
+   "scope": "Current account's active assigned uploads in one library where the account is currently an owner or contributor.",
+   "current_control": "Opt-in upload runtime, cookie CSRF or explicit bearer, no query, bounded JSON with at most 48 distinct canonical asset IDs. One read snapshot checks current story and upload-history permissions and the current asset assignments. Returns only ordered IDs and media kinds if every selection is eligible. No-store response and no media reads or writes.",
+   "gap": "Deployment and family/device acceptance are separate."
+  },
+  {
+   "source": "backend/app/access/upload_transport.py",
+   "owner": "router",
    "method": "GET",
    "path": "/upload-preparation",
    "handler": "upload_preparation",

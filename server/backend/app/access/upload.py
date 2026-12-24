@@ -335,3 +335,49 @@ class UploadRuntime:
                     items.append(dict(asset_id=str(asset), created_at=created, bytes=size,
                                       kind='video' if mime.startswith('video/') else 'image', state=state, library_id=library))
                 return dict(page=page, page_size=10, total=total, items=items)
+
+    def story_selection(self, token, library_id, asset_ids):
+        """Resolve own approved receipts to ordered story references in one snapshot."""
+        from .library import _integer
+        from .resumable import valid_receipt_media
+        from .service import AccessService
+        from .story_outline import MAX_ITEMS
+        from .transport import TransportError
+
+        if (type(library_id) is not str or not 1 <= len(library_id) <= 128
+                or any(ord(char) < 32 for char in library_id)
+                or type(asset_ids) is not list or not 1 <= len(asset_ids) <= MAX_ITEMS
+                or any(type(value) is not str for value in asset_ids)):
+            raise TransportError(400, 'Invalid request')
+        ids = [_integer(value, 2**63 - 1) for value in asset_ids]
+        if len(set(ids)) != len(ids) or any(str(asset) != value for asset, value in zip(ids, asset_ids)):
+            raise TransportError(400, 'Invalid request')
+
+        with self.access.connection_factory() as connection:
+            service = AccessService(connection, clock=self.access.clock)
+            with service._transaction():
+                account = service._session(token)['account_id']
+                if not service._may_submit(account):
+                    raise TransportError(403, 'Access denied')
+                try:
+                    service._require(token, library_id, 'story.write')
+                except AccessDenied:
+                    raise TransportError(403, 'Access denied') from None
+
+                # The current assignment takes precedence over the originally requested
+                # destination. Older manually approved receipts may lack an approval mode.
+                placeholders = ','.join('?' for _ in ids)
+                rows = connection.execute(f'''SELECT u.asset_id,a.mime,u.bytes FROM access_uploads u
+                    JOIN assets a ON a.id=u.asset_id
+                    JOIN access_asset_libraries scope ON scope.asset_id=a.id
+                    WHERE u.account_id=? AND scope.library_id=? AND u.state='assigned'
+                    AND (a.status IS NULL OR a.status='active')
+                    AND a.id IN ({placeholders})''', (account, library_id, *ids)).fetchall()
+                if len(rows) != len(ids) or any(not valid_receipt_media(mime, size)
+                                                for _, mime, size in rows):
+                    raise TransportError(403, 'Access denied')
+                kinds = {asset: 'video' if mime.startswith('video/') else 'image'
+                         for asset, mime, _ in rows}
+                return {'library_id': library_id,
+                        'items': [{'id': value, 'kind': kinds[asset]}
+                                  for value, asset in zip(asset_ids, ids)]}

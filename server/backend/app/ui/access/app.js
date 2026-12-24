@@ -340,6 +340,7 @@
     }
   }
   function clearMyUploads(){
+    uploadStory.reset();
     if(annotationState.capture)void annotationState.capture.stop(false);
     $('my-uploads-list').querySelector('.annotation-dialog[open]')?.close();
     myUploadsState.load++;myUploadsState.page=1;myUploadsState.total=0;myUploadsState.busy=false;
@@ -993,11 +994,193 @@
       for(const card of cards)setPreparation(card,null,null,!unsupported,unsupported);
     }finally{if(myUploadsState.preparationController===controller)myUploadsState.preparationController=null;}
   }
+  Object.assign(words.en,{
+    uploadStoryPick:'Add to story',uploadStoryPicked:'In story · {order}',
+    uploadStoryTitle:'Story picks',uploadStoryClear:'Clear',uploadStoryStart:'Tell a story',
+    uploadStoryRemove:'Remove {asset} from story picks',
+    uploadStoryFull:'Story full. Remove a pick to add a different one.',
+    uploadStoryChecking:'Checking that these items are still available…',
+    uploadStoryRetry:'Couldn’t check these items. Your picks are here. Try again.',
+    uploadStoryChanged:'Access or availability changed. Refresh My uploads and choose again.',
+    uploadStoryBusy:'Finish your current edit or resolve the pending save first.',
+    uploadStoryHint:'Pick up to {limit} approved items across pages. You can change the order in your story.',
+  });
+  Object.assign(words.zh,{
+    uploadStoryPick:'选入故事',uploadStoryPicked:'已选 · 第 {order} 项',
+    uploadStoryTitle:'故事选材',uploadStoryClear:'清空',uploadStoryStart:'讲一个故事',
+    uploadStoryRemove:'从故事选材中移除{asset}',
+    uploadStoryFull:'画面已选满，移除一项后可换选其他画面。',
+    uploadStoryChecking:'正在确认这些画面是否仍可用…',
+    uploadStoryRetry:'暂时无法核对画面。已保留选择，请重试。',
+    uploadStoryChanged:'权限或画面状态已变化，请刷新“我的上传”后重新选择。',
+    uploadStoryBusy:'请先完成当前编辑，或确认上次保存的结果。',
+    uploadStoryHint:'可以翻页选择，最多选 {limit} 项已通过审核的照片和视频。编写故事时还可以调整顺序。',
+  });
+
+  function uploadThumbnail(id,kind){
+    const wrap=document.createElement('span');
+    wrap.className='upload-thumb';
+    wrap.setAttribute('aria-hidden','true');
+    const fallback=$(kind==='video'?'media-video-icon':'media-photo-icon');
+    wrap.append(fallback.content.cloneNode(true));
+    const image=document.createElement('img');
+    image.alt='';image.loading='lazy';image.decoding='async';
+    image.addEventListener('error',()=>image.remove(),{once:true});
+    image.src=safeMediaURL(id,'thumbnail');
+    wrap.append(image);
+    if(kind==='video')wrap.classList.add('is-video');
+    return wrap;
+  }
+
+  // Receipt history spans libraries. Picks are local to this open panel,
+  // in tap order, and must all be reauthorized together before editing.
+  const uploadStory=(()=>{
+    const chosen=new Map(),list=$('upload-story-list'),tray=$('upload-story-picks');
+    const start=$('upload-story-start'),clear=$('upload-story-clear'),notice=$('upload-story-status');
+    let limit=null,operation=null;
+    function author(){
+      return !state.locked&&state.profile?.memberships.some(m=>m.available===true&&
+        m.library_id===state.library&&['owner','contributor'].includes(m.role));
+    }
+    function eligible(item){
+      return item.state==='available'&&item.library_id===state.library&&author();
+    }
+    function sync(){
+      const enabled=limit>0&&author(),full=enabled&&chosen.size>=limit;
+      let order=0;
+      for(const item of chosen.values()){
+        item.position.textContent=String(++order);
+        item.remove.disabled=!!operation;
+      }
+      for(const input of $('my-uploads-list').querySelectorAll('.receipt-story-pick')){
+        const pick=chosen.get(input.value);
+        input.checked=!!pick;
+        input.disabled=!!operation||!enabled||(full&&!pick);
+        input.parentElement.hidden=!enabled;
+        const copy=pick?t('uploadStoryPicked').replace('{order}',pick.position.textContent):t('uploadStoryPick');
+        input.nextElementSibling.textContent=copy;
+        input.setAttribute('aria-label',copy+' · '+input.dataset.name);
+      }
+      tray.hidden=!chosen.size;
+      $('upload-story-count').textContent=String(chosen.size);
+      start.disabled=!!operation||!enabled||myUploadsState.busy;
+      clear.disabled=!!operation;
+      $('upload-story-note').hidden=!full;
+      $('upload-story-note').textContent=full?t('uploadStoryFull'):'';
+      if(enabled&&$('my-uploads-list').querySelector('.receipt-story-pick')&&
+         $('my-uploads-status').textContent===t('receiptHelp')){
+        $('my-uploads-status').textContent=t('uploadStoryHint').replace('{limit}',String(limit));
+      }
+    }
+    function reset(){
+      operation?.abort();operation=null;
+      chosen.clear();list.replaceChildren();notice.textContent='';sync();
+    }
+    function drop(id){
+      const item=chosen.get(id);
+      if(!item)return;
+      item.row.remove();chosen.delete(id);notice.textContent='';sync();
+    }
+    function focusChoice(id){
+      const box=[...$('my-uploads-list').querySelectorAll('.receipt-story-pick')].find(input=>input.value===id&&!input.disabled);
+      (box||$('my-uploads-refresh')).focus();
+    }
+    function pick(id,kind,name){
+      const row=document.createElement('li'),remove=document.createElement('button'),position=document.createElement('span');
+      row.dataset.asset=id;
+      const label=t('uploadStoryRemove').replace('{asset}',name);
+      remove.type='button';remove.title=label;remove.setAttribute('aria-label',label);
+      remove.addEventListener('click',()=>{
+        if(operation||chosen.get(id)?.row!==row)return;
+        const neighbor=row.nextElementSibling||row.previousElementSibling;
+        drop(id);
+        if(neighbor)neighbor.firstElementChild.focus();else focusChoice(id);
+      });
+      position.className='upload-story-position';
+      remove.append(uploadThumbnail(id,kind),position);
+      row.append(remove);list.append(row);
+      chosen.set(id,{kind,row,remove,position});
+      notice.textContent='';sync();
+      list.scrollLeft=list.scrollWidth;
+    }
+    function offer(card,item,name,current){
+      const id=item.asset_id;
+      if(!eligible(item))return;
+      const label=document.createElement('label'),input=document.createElement('input'),copy=document.createElement('span');
+      label.className='receipt-story-choice';label.hidden=true;
+      input.type='checkbox';input.className='receipt-story-pick';input.value=id;
+      input.dataset.name=name;
+      input.addEventListener('change',()=>{
+        if(!current()||!card.isConnected||!eligible(item)||!limit||operation){sync();return;}
+        if(!input.checked)drop(id);
+        else if(!chosen.has(id)&&chosen.size<limit)pick(id,item.kind,name);
+        else sync();
+      });
+      label.append(input,copy);card.append(label);
+    }
+    function invalidatePicks(){
+      reset();cancelUploadPreparation();
+      myUploadsState.load++;myUploadsState.busy=false;
+      $('my-uploads-list').querySelector('.annotation-dialog[open]')?.close();
+      $('my-uploads-list').replaceChildren();
+      $('my-uploads-pages').hidden=true;
+      $('my-uploads-refresh').disabled=false;
+      $('my-uploads-status').textContent=t('uploadStoryChanged');
+      $('my-uploads-refresh').focus();
+    }
+    function checkPage(items){
+      if(items.some(item=>chosen.has(item.asset_id)&&
+        (!eligible(item)||chosen.get(item.asset_id).kind!==item.kind)))invalidatePicks();
+    }
+    async function open(){
+      if(!chosen.size||!limit||!author()||operation||state.busy||myUploadsState.busy||!$('my-uploads-panel').open)return;
+      const epoch=state.generation,account=state.profile.account_id,library=state.library;
+      const controller=new AbortController(),ids=[...chosen.keys()];
+      operation=controller;
+      const current=()=>operation===controller&&!stale(epoch)&&state.profile?.account_id===account&&
+        state.library===library&&!state.locked&&$('my-uploads-panel').open;
+      notice.textContent=t('uploadStoryChecking');sync();
+      const timeout=setTimeout(()=>controller.abort(),30000);
+      try{
+        const response=await request('/uploads/story-selection',{method:'POST',epoch,signal:controller.signal,
+          body:{library_id:library,asset_ids:ids}});
+        if(!current())return;
+        if(controller.signal.aborted){notice.textContent=t('uploadStoryRetry');return;}
+        if(response?.library_id!==library||!Array.isArray(response.items)||response.items.length!==ids.length||
+          !response.items.every((item,index)=>item?.id===ids[index]&&item.kind===chosen.get(item.id)?.kind)){
+          invalidatePicks();return;
+        }
+        const frames=response.items.map(({id,kind})=>({id,kind}));
+        const opened=limit&&author()&&storyWorkspace?.fromUploads(frames);
+        notice.textContent=opened?'':t('uploadStoryBusy');
+      }catch(error){
+        if(!current())return;
+        if(error.status===401)await failure(error,epoch);
+        else if(error.status===403)invalidatePicks();
+        else notice.textContent=t('uploadStoryRetry');
+      }finally{
+        clearTimeout(timeout);
+        if(operation===controller){operation=null;sync();}
+      }
+    }
+    clear.addEventListener('click',()=>{
+      if(operation)return;
+      const first=chosen.keys().next().value;
+      reset();focusChoice(first);
+    });
+    start.addEventListener('click',()=>void open());
+    return {offer,reset,checkPage,sync,access(next){
+      if(limit===next)return;
+      limit=next;
+      if(next===0&&chosen.size)invalidatePicks();else sync();
+    }};
+  })();
+
   async function loadMyUploads(){
     if(state.locked||!state.profile||!$('my-uploads-panel').open)return;
     cancelUploadPreparation();const epoch=state.generation,account=state.profile.account_id,load=++myUploadsState.load,page=myUploadsState.page;
     const current=()=>!stale(epoch)&&account===state.profile?.account_id&&load===myUploadsState.load&&$('my-uploads-panel').open;
-    myUploadsState.busy=true;$('my-uploads-refresh').disabled=true;$('my-uploads-list').querySelector('.annotation-dialog[open]')?.close();$('my-uploads-list').replaceChildren();$('my-uploads-pages').hidden=true;$('my-uploads-status').textContent=t('loading');
+    myUploadsState.busy=true;uploadStory.sync();$('my-uploads-refresh').disabled=true;$('my-uploads-list').querySelector('.annotation-dialog[open]')?.close();$('my-uploads-list').replaceChildren();$('my-uploads-pages').hidden=true;$('my-uploads-status').textContent=t('loading');
     try{
       const data=await request(`/uploads?page=${page}`,{epoch});if(!current())return;
       if(!receiptPageValid(data,page))throw new Error('Invalid upload history');
@@ -1008,7 +1191,8 @@
         const meta=document.createElement('p');meta.className='fine';meta.textContent=`${new Date(item.created_at*1000).toLocaleString(state.language==='zh'?'zh-CN':'en')} · ${uploadSize(item.bytes)}`;
         const label=document.createElement('p');label.className='receipt-state';label.textContent=t(item.state==='available'?'receiptAvailable':item.state==='awaiting_review'?'receiptAwaiting':'receiptUnavailable');card.append(title,meta,label);
         const preparation=document.createElement('details');preparation.className='upload-preparation';preparation.dataset.asset=item.asset_id;const summary=document.createElement('summary');const summaryTitle=document.createElement('span');summaryTitle.textContent=t('preparationTitle');const compact=document.createElement('span');compact.className='preparation-compact';compact.textContent=t('preparationUnknown');summary.append(summaryTitle,compact);const body=document.createElement('div');body.className='preparation-body';preparation.append(summary,body);card.append(preparation);
-        if(item.state==='available'&&availableLibraries(state.profile).some(m=>m.library_id===item.library_id)){
+        const available=item.state==='available'&&availableLibraries(state.profile).some(m=>m.library_id===item.library_id);
+        if(available){
           const button=document.createElement('button');button.type='button';button.className='quiet';button.textContent=t('receiptOpen');button.addEventListener('click',async()=>{
             if(!current()||state.busy||!abandonStory())return;
             button.disabled=true;state.library=item.library_id;state.page=1;
@@ -1021,14 +1205,27 @@
         }
         if(state.library&&((item.state==='available'&&state.library===item.library_id)||item.state==='awaiting_review'))
           attachAnnotationDialog(card,{...item,library_id:state.library},epoch,account);
+        if(available&&item.library_id===state.library){
+          const heading=document.createElement('div'),body=document.createElement('div');
+          heading.className='receipt-summary';
+          body.append(title,meta,label);
+          heading.append(uploadThumbnail(item.asset_id,item.kind),body);
+          card.prepend(heading);
+          uploadStory.offer(card,item,title.textContent,current);
+        }
         $('my-uploads-list').append(card);
       }
       $('my-uploads-status').textContent=t(data.total?'receiptHelp':'myUploadsEmpty');$('my-uploads-pages').hidden=data.total===0;
       $('my-uploads-page-label').textContent=`${t('page')} ${page} ${t('of')} ${Math.max(1,Math.ceil(data.total/10))}`;
       $('my-uploads-previous').disabled=page<=1;$('my-uploads-next').disabled=page*10>=data.total;
-      void loadUploadPreparation(page,data,{epoch,account,load});
-    }catch(error){if(!current()||error.name==='AbortError')return;$('my-uploads-list').replaceChildren();$('my-uploads-status').textContent=t('myUploadsUnavailable');if(error.status===401)await failure(error,epoch);}
-    finally{if(current()){myUploadsState.busy=false;$('my-uploads-refresh').disabled=false;}}
+      uploadStory.checkPage(data.items);
+      if(current())void loadUploadPreparation(page,data,{epoch,account,load});
+    }catch(error){
+      if(!current()||error.name==='AbortError')return;
+      $('my-uploads-list').replaceChildren();$('my-uploads-status').textContent=t('myUploadsUnavailable');
+      if(error.status===401||error.status===403)await failure(error,epoch);
+    }
+    finally{if(current()){myUploadsState.busy=false;$('my-uploads-refresh').disabled=false;uploadStory.sync();}}
   }
   const storyState={asset:null,editing:null,dirty:false,busy:false,page:1,load:0,loading:false,history:0,deletes:new Map(),pending:null,search:null,suspended:null,notes:[]};
   const peopleState={page:1,total:0,load:0,query:'',named:'all'};
@@ -7281,7 +7478,7 @@
       onProposal:proposal=>{void storyWorkspace?.acceptProposal(proposal);},
       onOpenStory:value=>{if(typeof value==='string')void storyWorkspace?.reopen(value);else storyWorkspace?.openBook(value);},
       onOpenBookStory:context=>storyWorkspace?.openBookStory(context)??false});
-    storyWorkspace=window.PhotoHouseStoryWorkspace({scope:()=>({account:state.profile?.account_id,library:state.library,generation:state.generation,language:state.language,locked:state.locked}),
+    storyWorkspace=window.PhotoHouseStoryWorkspace({onStoryAccess:uploadStory.access,scope:()=>({account:state.profile?.account_id,library:state.library,generation:state.generation,language:state.language,locked:state.locked}),
       sourceAccessCheck:async owner=>{const epoch=state.generation;try{const profile=await request('/auth/session',{epoch});if(stale(epoch)||state.profile?.account_id!==owner.account||state.library!==owner.library)return null;if(typeof profile?.account_id!=='string'||!Array.isArray(profile.memberships))return null;return profile.account_id===owner.account&&profile.memberships.some(member=>member.library_id===owner.library&&member.available===true);}catch(error){if(error.status===401)throw error;return null;}},
       community:memoryCommunity,
       capture:annotationCapture,

@@ -5,12 +5,17 @@ configured: `app.state.upload_runtime` is `None` by default, so no existing depl
 behaviour. The capability itself (`upload.submit`) is enforced in the service, not here, so a
 direct caller of the service boundary cannot bypass it either.
 """
+import asyncio
+import json
+import threading
+
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
-from .transport import (TransportError, _runtime, _single,
+from .transport import (TransportError, _body, _runtime, _single,
                         credentials_from_request)
+from .resumable import CHUNK_BYTES, Transfers
 from .upload import MAX_UPLOAD_BYTES, UploadRuntime
 from .library import LibraryRoute, _integer
 from .upload_preparation import UploadPreparation
@@ -114,37 +119,54 @@ async def upload_preparation(request: Request):
 
 # Two bounded body/finalization slots per worker; one serialized transfer on disk.
 # Idle connections do not retain a buffer beyond 4 MiB or a database writer lock.
-import asyncio
-import json
-import threading
-from .transport import _body
-from .resumable import Transfers, CHUNK_BYTES
 _TRANSFER_SLOTS = threading.BoundedSemaphore(2)
 
 
-async def transfer_json(request):
-    if _single(request,'content-encoding') is not None or (_single(request,'content-type') or '').split(';')[0].strip().lower()!='application/json':
-        raise TransportError(400,'Invalid request')
+async def _upload_json(request, *, utf8_only=False):
+    if (_single(request, 'content-encoding') is not None
+            or (_single(request, 'content-type') or '').split(';')[0].strip().lower() != 'application/json'):
+        raise TransportError(400, 'Invalid request')
+
     async def read():
-        raw=bytearray()
+        raw = bytearray()
         async for chunk in request.stream():
-            if len(raw)+len(chunk)>4096: raise TransportError(413,'Request too large')
+            if len(raw) + len(chunk) > 4096:
+                raise TransportError(413, 'Request too large')
             raw.extend(chunk)
         return raw
+
     def unique(pairs):
-        out={}
-        for key,value in pairs:
-            if key in out: raise ValueError('Duplicate field')
-            out[key]=value
+        out = {}
+        for key, value in pairs:
+            if key in out:
+                raise ValueError('Duplicate field')
+            out[key] = value
         return out
+
     try:
-        body=json.loads(await asyncio.wait_for(read(),30),object_pairs_hook=unique)
-        if type(body) is not dict: raise ValueError()
+        raw = await asyncio.wait_for(read(), 30)
+        body = json.loads(raw.decode('utf-8') if utf8_only else raw, object_pairs_hook=unique)
+        if type(body) is not dict:
+            raise ValueError()
         for value in body.values():
-            if isinstance(value,str): value.encode('utf-8')
+            if isinstance(value, str):
+                value.encode('utf-8')
         return body
-    except (ValueError,UnicodeError,RecursionError): raise TransportError(400,'Invalid request') from None
-    except TimeoutError: raise TransportError(408,'Upload timed out') from None
+    except (ValueError, UnicodeError, RecursionError):
+        raise TransportError(400, 'Invalid request') from None
+    except TimeoutError:
+        raise TransportError(408, 'Upload timed out') from None
+
+
+@router.post('/uploads/story-selection')
+async def upload_story_selection(request: Request):
+    upload = runtime(request)
+    token, _mode = credentials_from_request(request)
+    body = await _upload_json(request, utf8_only=True)
+    if set(body) != {'library_id', 'asset_ids'}:
+        raise TransportError(400, 'Invalid request')
+    result = await run_in_threadpool(upload.story_selection, token, body['library_id'], body['asset_ids'])
+    return JSONResponse(result)
 
 
 @router.post('/upload-sessions')
@@ -152,7 +174,7 @@ async def create_transfer(request: Request):
     transfer=Transfers(runtime(request));token,_=credentials_from_request(request)
     await run_in_threadpool(transfer.actor,token)
     if not _TRANSFER_SLOTS.acquire(blocking=False): raise TransportError(429,'Upload busy')
-    try: result=await run_in_threadpool(transfer.create,token,await transfer_json(request))
+    try: result=await run_in_threadpool(transfer.create,token,await _upload_json(request))
     finally: _TRANSFER_SLOTS.release()
     return JSONResponse(result,status_code=201)
 

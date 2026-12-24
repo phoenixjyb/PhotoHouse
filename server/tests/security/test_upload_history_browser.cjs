@@ -29,6 +29,7 @@ function rpc(m){return new Promise((resolve,reject)=>{
 });}
 let historyUnavailable=false,holdHistory=false,releaseHistory,historyHeld,holdNoteTextSave=false,releaseNoteTextSave,noteTextSaveHeld,nextNoteTextFailure=false,holdNoteAudioSave=false,releaseNoteAudioSave,noteAudioSaveHeld,nextNoteAudioFailure=false,malformedNoteLimit=false;const errors=[],outside=[],requests=[],noteTextMutations=[],noteAudioMutations=[];
 let browser,guardPage=null,releaseBootstrapCatalogue,releaseFirstGallery;
+let selectionFailure=null,releaseSelection,selectionHeld;
 let bundledSession=false,legacySession=false;
 const bootstrapCatalogueRelease=new Promise(resolve=>releaseBootstrapCatalogue=resolve);
 const firstGalleryRelease=new Promise(resolve=>releaseFirstGallery=resolve);
@@ -62,6 +63,17 @@ function waitForRead(page,path){
     if(request.method()==='GET'&&legacy&&url.pathname==='/library-catalogue')await bootstrapCatalogueRelease;
     if(request.method()==='GET'&&!legacy&&url.pathname==='/photo-stacks/gallery')await firstGalleryRelease;
     const result=await rpc({method:request.method(),path:url.pathname+url.search,headers,body:(request.postDataBuffer()||Buffer.alloc(0)).toString('base64')});
+    if(url.pathname==='/uploads/story-selection'&&selectionFailure&&result.status===200){
+      const mode=selectionFailure;
+      selectionFailure=null;
+      if(mode==='stall')await new Promise(resolve=>{releaseSelection=resolve;selectionHeld();});
+      if(mode==='drop')return route.abort();
+      if(mode==='reorder'){
+        const data=JSON.parse(Buffer.from(result.body,'base64').toString());
+        data.items.reverse();
+        return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(data)});
+      }
+    }
     if(session&&result.status===200){
       const profile=JSON.parse(Buffer.from(result.body,'base64').toString());
       if(legacy)legacySession=profile.navigation_catalogue===undefined;
@@ -223,7 +235,80 @@ function waitForRead(page,path){
   await page.locator('#my-uploads-panel > summary').click();releaseHistory();
   await page.waitForFunction(()=>!document.querySelector('#my-uploads-panel').open&&document.querySelectorAll('.receipt-card').length===0);
   await page.locator('#my-uploads-open').click();await page.waitForFunction(()=>document.querySelectorAll('.receipt-card').length===10);
+  assert.equal(await page.locator('input.receipt-story-pick').count(),0,'viewers cannot start a story from a receipt');
+  const {first}=await rpc({command:'enable-story-picks'});
+  await page.clock.install();
+  await page.reload();
+  await page.locator('#my-uploads-open').click();
+  const uploadPick=id=>page.locator(`#my-uploads-list [data-asset="${id}"] input.receipt-story-pick`);
+  const picked=()=>page.locator('#upload-story-list li').evaluateAll(rows=>rows.map(row=>row.dataset.asset));
+  const start=page.locator('#upload-story-start');
+  const pickBoth=async()=>{
+    await uploadPick(seed.asset_id).check();
+    await page.locator('#my-uploads-next').click();
+    await uploadPick(first).check();
+    assert.deepEqual(await picked(),[seed.asset_id,first]);
+    await page.locator('#my-uploads-previous').click();
+    await uploadPick(seed.asset_id).waitFor();
+    assert.ok(await uploadPick(seed.asset_id).isChecked());
+    assert.deepEqual(await picked(),[seed.asset_id,first]);
+  };
+  await pickBoth();
+  assert.equal(await start.textContent(),'讲一个故事');
+  const tiles=page.locator('#upload-story-list li button');
+  await tiles.first().click();
+  assert.equal(await uploadPick(seed.asset_id).isChecked(),false);
+  await uploadPick(seed.asset_id).check();
+  assert.deepEqual(await picked(),[first,seed.asset_id]);
+  await page.locator('#my-uploads-list').evaluate(element=>element.scrollIntoView({block:'start'}));
+  await page.screenshot({path:path.join(artifacts,'upload-story-cross-page-zh.png')});
+  await page.locator('#my-uploads-panel > summary').click();
+  await page.waitForFunction(()=>!document.querySelector('#upload-story-list').children.length);
+  await page.locator('#my-uploads-open').click();
+  await pickBoth();
+  selectionFailure='drop';
+  await start.click();
+  await page.locator('#upload-story-status').filter({hasText:'重试'}).waitFor();
+  assert.deepEqual(await picked(),[seed.asset_id,first],'dropped read keeps the picks');
+  selectionFailure='stall';
+  const waiting=new Promise(resolve=>selectionHeld=resolve);
+  await start.click();
+  await waiting;
+  assert.ok(await start.isDisabled());
+  await page.clock.fastForward(31000);
+  await page.locator('#upload-story-status').filter({hasText:'重试'}).waitFor();
+  assert.ok(await start.isEnabled(),'the timeout unlocks retry');
+  releaseSelection();
+  assert.deepEqual(await picked(),[seed.asset_id,first],'timed out validation preserves tap order');
+  assert.ok(await page.locator('#story-workspace').isHidden());
+  await start.click();
+  await page.locator('#story-workspace[data-guide-step="frames"]').waitFor();
+  assert.deepEqual(await page.locator('#story-selection input:checked').evaluateAll(inputs=>inputs.map(n=>n.value)),
+    [seed.asset_id,first]);
+  await page.locator('#story-workspace-close').click();
+  await page.locator('#story-workspace').waitFor({state:'hidden'});
+  selectionFailure='reorder';
+  await start.click();
+  const changed=page.locator('#my-uploads-status').filter({hasText:'重新选择'});
+  await changed.waitFor();
+  assert.deepEqual(await picked(),[]);
+  assert.ok(await page.locator('#story-workspace').isHidden(),'unexpected order must not open the editor');
+  await page.locator('#my-uploads-refresh').click();
+  await pickBoth();
+  assert.ok((await rpc({command:'withdraw-story-pick'})).ok);
+  await start.click();
+  await changed.waitFor();
+  assert.ok(requests.some(([method,url,status])=>method==='POST'&&url==='/uploads/story-selection'&&status===403));
+  assert.deepEqual(await picked(),[]);
+  assert.ok(await page.locator('#story-workspace').isHidden());
+  assert.equal(await page.locator('#my-uploads-list .receipt-card').count(),0);
+  assert.equal(requests.filter(([method,url])=>method==='POST'&&['/story-workspace/preview','/memory-stories'].includes(url)).length,0);
+  await page.locator('#my-uploads-refresh').click();
+  await uploadPick(seed.asset_id).check();
+  console.log('PASS cross-page story picks, retry, explicit opening, altered response order and real approval withdrawal');
   await rpc({command:'revoke'});await page.locator('#my-uploads-refresh').click();
+  await page.locator('#upload-story-picks').waitFor({state:'hidden'});
+  assert.deepEqual(await picked(),[]);
   await page.locator('#auth').waitFor({state:'visible'});
   assert.equal(await page.locator('.receipt-card').count(),0);
   assert.equal(await page.locator('#my-uploads-open').isVisible(),false,'revocation clears upload-history access with the old account scope');

@@ -41,6 +41,22 @@ Each MP4 or MOV can be up to **16 GiB**.
 For long videos, use reliable Wi-Fi and keep the same copy in Files. Exporting
 a video again can change its bytes and start another transfer.
 
+### Make a story from your uploads
+
+Owners and contributors can open **My uploads** and tap **Add to story** on
+their approved photos and videos in the current library. You can choose up to
+48 items across pages. They stay in the order you tap them. Use the selection
+tray to remove individual items or clear the selection. Viewers cannot create
+stories this way. Items awaiting approval, unavailable items and items in
+another library are not eligible.
+
+Tap **Tell a story** to check access again and open the story editor at
+**Choose moments** with your choices. Arrange the moments, add your words and
+review the story. Choose **Save to library** when it is ready for members of
+that library to see. A preview does not save or publish the story. Closing
+**My uploads**, refreshing the browser, or switching accounts or libraries
+clears the temporary selection.
+
 ## 在 iPhone 上使用
 
 1. **相册主人**在目标相册库里邀请家人。输入对方的手机号，选择**浏览者**或
@@ -70,6 +86,18 @@ a video again can change its bytes and start another transfer.
 
 MP4、MOV 视频每个最多 **16 GiB**。长视频建议使用稳定的 Wi-Fi，保留同一份
 视频以便续传。重新导出可能改变文件内容，需要从头上传。
+
+### 用自己上传的照片和视频讲故事
+
+相册主人和协作者可以打开**我的上传**，在当前相册库中为自己已通过审核的照片
+和视频轻点**选入故事**。可以翻页选择，最多选 48 项，顺序按轻点的先后保留。
+在所选列表中可以取消单项或清空选择。浏览者不能通过这个入口创建故事，待审核、
+暂不可用或属于其他相册库的内容也不能选择。
+
+轻点**讲一个故事**后，系统会再次检查访问权限，再带着所选内容打开故事编辑器的
+**挑选画面**步骤。你可以调整顺序、添加文字并检查故事。准备好后轻点**保存到相册库**，
+相册库成员才能看到。预览不会保存或自动发布故事。关闭**我的上传**、刷新浏览器，
+或切换账号、相册库时，临时选择会清空。
 
 ## Operational details
 

@@ -90,6 +90,21 @@ try:
             with closing(fixture.connection()) as db:
                 db.execute('UPDATE access_sessions SET revoked=1'); db.commit()
             print(json.dumps(dict(id=message['id'], ok=True)), flush=True); continue
+        if message.get('command') == 'enable-story-picks':
+            # The newest receipt has already been approved. Make one on page
+            # two eligible as well, for the same synthetic contributor.
+            fixture.promote(int(uploads[0]['asset_id']))
+            fixture.mutate("UPDATE access_memberships SET role='contributor' WHERE account_id=? AND library_id='family-a'",
+                           (fixture.member_id,))
+            print(json.dumps(dict(id=message['id'], first=uploads[0]['asset_id'])), flush=True)
+            continue
+        if message.get('command') == 'withdraw-story-pick':
+            plan = fixture.planned('unassign', library_id='family-a',
+                                   operator_account_id=fixture.owner_id,
+                                   asset_ids=[int(uploads[0]['asset_id'])])
+            receipt = promotion_runtime.unassign_assets(plan, review=fixture.review(plan), clock=lambda: NOW)
+            print(json.dumps(dict(id=message['id'], ok=receipt['asset_count'] == 1)), flush=True)
+            continue
         if message.get('command') == 'approve':
             fixture.promote(int(upload['asset_id']))
             print(json.dumps(dict(id=message['id'], ok=True)), flush=True); continue

@@ -17,6 +17,13 @@ invited library opens with the role and shortcuts to browse or add photos or
 videos. Member uploads still require owner approval. Links expire with the
 invitation after 24 hours and can be cancelled by the owner.
 
+My uploads can pass up to 48 approved owner or contributor uploads from the
+current library to the guided story editor in selection order. The temporary
+selection spans history pages and is cleared when the panel closes, the browser
+refreshes, or the account or library changes. `POST /uploads/story-selection`
+rechecks access before opening the existing editor at frame selection. The
+editor saves to the library only when the user explicitly chooses to save.
+
 The web client requests `X-PhotoHouse-Invitation-View: joined-library` when
 posting to `/auth/invitations/accept`. It selects the returned `library_id`
 only after rechecking the same account's active memberships. Existing clients
