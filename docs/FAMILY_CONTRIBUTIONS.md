@@ -51,6 +51,13 @@ Each MP4 or MOV can be up to **16 GiB**.
 For long videos, use reliable Wi-Fi and keep the same copy in Files. Exporting
 a video again can change its bytes and start another transfer.
 
+While a file is uploading, some browsers offer **Keep screen on for this upload**.
+It starts off. Choose it to keep the display awake for up to 30 minutes.
+This uses extra battery and people nearby may see your library. Uncheck it
+anytime. Pausing, leaving the page, closing **My uploads** or finishing the
+batch ends the request. If the device declines or stops it, you can still
+upload. Keep the page in view or reselect the same file to resume later.
+
 You can switch between English and 中文 during an upload. Stay in the same
 tab and library to keep your queue and story picks.
 
@@ -144,6 +151,12 @@ is still being prepared, you can return to the story and try again later.
 
 MP4、MOV 视频每个最多 **16 GiB**。长视频建议使用稳定的 Wi-Fi，保留同一份
 视频以便续传。重新导出可能改变文件内容，需要从头上传。
+
+部分浏览器会在上传时显示**上传期间保持亮屏**。默认关闭，勾选后最长亮屏
+30 分钟。亮屏更耗电，旁人也可能看到相册。随时可以取消勾选。暂停上传、
+切换到其他页面、收起**我的上传**或传完本批文件后，亮屏请求会结束。
+如果设备不允许或提前结束亮屏，仍可继续上传。请保持页面打开，若中断，
+稍后可以重新选择原文件续传。
 
 上传时可以切换中文和英文。在同一标签页和相册库里切换语言，会保留上传队列
 和已经选好的故事画面。

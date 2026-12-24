@@ -17,9 +17,16 @@ account could read it without gaining edit access. A separate test selected
 The contributor could undo a page of picks and keep earlier choices. See the
 [bilingual contributor guide](FAMILY_CONTRIBUTIONS.md).
 
+Edge and WebKit on macOS played a prepared test clip from a shared story
+and returned to the same frame. The fixture supplied the prepared file.
+Chromium and WebKit each completed a generated 129 MiB transfer after
+interruption, with one receipt. The 16 GiB boundary used a virtual file.
+Screen-on requests used a simulated device, including refusal and release.
+
 **Still to verify.** The Windows server was offline during this work. The next
-trial needs a signed-in iPhone, a real interruption and resume, and playback
-after owner approval. The dated Windows records below cover earlier builds.
+trial needs a signed-in iPhone, a real interruption and resume, the optional
+screen control where available, and playback after owner approval and Windows
+video preparation. The dated Windows records below cover earlier builds.
 
 ## December 13 review
 

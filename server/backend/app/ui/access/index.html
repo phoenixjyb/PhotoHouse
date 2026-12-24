@@ -549,6 +549,13 @@
           </details>
           <ul id="web-upload-rejections" class="upload-issue-files" aria-labelledby="web-upload-status" hidden></ul>
           <p id="web-upload-rejections-more" class="fine" data-i18n="webUploadQueueMore" hidden>Scroll the list to review more files.</p>
+          <div id="web-upload-screen" hidden>
+            <label for="web-upload-keep-on">
+              <input id="web-upload-keep-on" type="checkbox" autocomplete="off" aria-describedby="web-upload-screen-help">
+              <span data-i18n="webUploadScreen">Keep screen on for this upload</span>
+            </label>
+            <small id="web-upload-screen-help" role="status"></small>
+          </div>
           <div class="upload-actions">
             <button id="web-upload-send" class="primary" type="submit" disabled data-i18n="webUploadSend">Send for review</button>
             <button id="web-upload-pause" class="quiet" type="button" hidden data-i18n="webUploadPause">Pause upload</button>

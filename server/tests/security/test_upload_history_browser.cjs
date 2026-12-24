@@ -248,6 +248,31 @@ function waitForRead(page,path){
   await pagePick.click();
   assert.deepEqual(await picked(),[seed.asset_id,another],'skip all eight unapproved receipts');
   assert.match(await pagePick.textContent(),/撤销刚选的 2 项/);
+  // A keyboard user must be able to reach the last receipt and the next
+  // page without losing the active control behind either sticky edge.
+  await page.setViewportSize({width:320,height:568});
+  await pagePick.evaluate(el=>{el.scrollIntoView({block:'center'});el.focus();});
+  async function visibleStep(key){
+    await page.keyboard.press(key);
+    return page.evaluate(async()=>{
+      await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+      const control=document.activeElement;
+      const box=(control.closest('.receipt-story-choice')||control).getBoundingClientRect();
+      const hit=document.elementFromPoint(box.left+box.width/2,box.top+box.height/2);
+      return {id:control.id,visible:control.contains(hit)||hit?.closest('label')?.control===control};
+    });
+  }
+  for(const [key,destination] of [['Tab','my-uploads-next'],['Shift+Tab','upload-story-page']]){
+    let id='';
+    for(let i=0;i<50&&id!==destination;i++){
+      const step=await visibleStep(key);
+      assert.ok(step.visible,key+' left a receipt control behind the navigation or story tray');
+      id=step.id;
+    }
+    assert.equal(id,destination,'normal keyboard order is preserved');
+  }
+  await page.screenshot({path:path.join(artifacts,'story-picks-keyboard-320.png')});
+  await page.setViewportSize({width:390,height:844});
   await pagePick.click();
   assert.deepEqual(await picked(),[]);
   const pickBoth=async()=>{

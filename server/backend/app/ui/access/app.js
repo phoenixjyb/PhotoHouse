@@ -140,6 +140,12 @@
     myUploadsHelp:'Only you can see your upload history. Refresh to check for an update.',
     myUploadsEmpty:'No uploads yet. Send photos or videos here or from the PhotoHouse phone app.',
     webUploadLabel:'Add photos or videos',webUploadFolderLabel:'Add a folder',
+    webUploadScreen:'Keep screen on for this upload',
+    webScreenHelp:'Up to 30 minutes. Uses more battery and leaves your library visible.',
+    webScreenPending:'Asking this device to keep the screen on…',
+    webScreenOn:'Screen stays on for up to 30 minutes. Uncheck to turn off early.',
+    webScreenDenied:'This device couldn’t keep the screen on. Stay on this page to continue uploading.',
+    webScreenOff:'The screen can sleep again. You can turn this back on while uploading.',
     webUploadHelp:'Choose up to 100 items. Photos (HEIC, HEIF, JPEG, PNG) up to 25 MiB each. Videos (MOV, MP4) up to 16 GiB each. An owner reviews them before sharing.',
     webUploadGuide:'Keep this page open. If the upload stops, choose the same files in this browser to resume.',
     webUploadDestination:'For review in {library}',
@@ -195,6 +201,12 @@
     myUploadsHelp:'只有你能查看自己的上传记录，点击刷新查看最新状态。',
     myUploadsEmpty:'暂无上传记录。可在此处或通过 PhotoHouse 手机应用发送照片和视频。',
     webUploadLabel:'添加照片或视频',webUploadFolderLabel:'添加文件夹',
+    webUploadScreen:'上传期间保持亮屏',
+    webScreenHelp:'最长 30 分钟。亮屏更耗电，旁人也可能看到相册。',
+    webScreenPending:'正在请求保持亮屏…',
+    webScreenOn:'已开启，最长 30 分钟。取消勾选即可提前关闭。',
+    webScreenDenied:'设备未能保持亮屏。请保持此页面打开，继续上传。',
+    webScreenOff:'已恢复自动息屏。如有需要，上传期间可以再次开启。',
     webUploadHelp:'一次最多选 100 项。照片（HEIC、HEIF、JPEG、PNG）每张不超过 25 MiB，视频（MOV、MP4）每个不超过 16 GiB。相册主人审核后，家人才能看到。',
     webUploadGuide:'上传时请保持页面打开。锁屏或中断后，用同一浏览器重新选择相同文件即可续传。',
     webUploadDestination:'提交至「{library}」审核',
@@ -483,7 +495,60 @@
     const rows=$('web-upload-queue-files').children;
     (rows[Math.min(index,rows.length-1)]?.querySelector('button')||$('web-upload-file')).focus();
   }
+  // A relative can opt in during one foreground transfer. Never restore this
+  // choice on resume or keep a late grant after the user leaves the panel.
+  const uploadScreen=(()=>{
+    const field=$('web-upload-screen'),toggle=$('web-upload-keep-on'),help=$('web-upload-screen-help');
+    let request=null,hint='webScreenHelp';
+    const eligible=()=>{
+      const op=webUploadState.operation;
+      return Boolean(op&&!op.cancel&&!op.controller.signal.aborted&&!state.locked&&!document.hidden&&
+        $('my-uploads-panel').open&&typeof navigator.wakeLock?.request==='function');
+    };
+    function release(lock){
+      if(lock&&!lock.released)void lock.release().catch(()=>{});
+    }
+    function end(next='webScreenHelp'){
+      const prior=request;
+      request=null;hint=next;
+      if(prior){clearTimeout(prior.timer);release(prior.lock);}
+    }
+    function render(){
+      const show=eligible();
+      if(!show)end();
+      field.hidden=!show;
+      toggle.checked=!!request;
+      const message=show?t(hint):'';
+      if(help.textContent!==message)help.textContent=message;
+    }
+    function finish(ticket,key){
+      if(request!==ticket)return;
+      end(key);render();
+    }
+    toggle.addEventListener('change',async event=>{
+      if(!event.isTrusted||!toggle.checked||!eligible()){
+        end();render();return;
+      }
+      if(request)return;
+      const ticket={};
+      request=ticket;
+      ticket.timer=setTimeout(()=>finish(ticket,'webScreenOff'),30*60*1000);
+      hint='webScreenPending';render();
+      try{
+        const lock=await navigator.wakeLock.request('screen');
+        if(request!==ticket||!eligible()){
+          release(lock);finish(ticket,'webScreenOff');return;
+        }
+        ticket.lock=lock;
+        if(lock.released){finish(ticket,'webScreenOff');return;}
+        lock.addEventListener('release',()=>finish(ticket,'webScreenOff'),{once:true});
+        hint='webScreenOn';render();
+      }catch{finish(ticket,'webScreenDenied');}
+    });
+    return {render};
+  })();
   function renderWebUpload(){
+    uploadScreen.render();
     const {plan,operation,status:message,progress,recovery}=webUploadState;
     const file=$('web-upload-file'),folder=$('web-upload-folder');
     $('web-upload-upload').hidden=!window.crypto?.subtle;
@@ -1248,6 +1313,22 @@
     const chosen=new Map(),list=$('upload-story-list'),tray=$('upload-story-picks');
     const start=$('upload-story-start'),clear=$('upload-story-clear'),notice=$('upload-story-status');
     const addPage=$('upload-story-page');
+    // Native tab navigation can land behind either sticky edge of My uploads.
+    // Check the label after the browser has scrolled and when a pick opens the tray.
+    const panel=$('my-uploads-panel');
+    function revealKeyboardFocus(control){
+      if(!panel.contains(control)||tray.contains(control)||!control.matches(':focus-visible'))return;
+      requestAnimationFrame(()=>{
+        if(!panel.open||document.activeElement!==control||!control.matches(':focus-visible'))return;
+        const rect=(control.closest('.receipt-story-choice')||control).getBoundingClientRect();
+        const top=Math.max(0,$('memory-navigation').getBoundingClientRect().bottom)+8;
+        const bottom=(tray.hidden?innerHeight:Math.min(innerHeight,tray.getBoundingClientRect().top))-8;
+        if(!rect.height||bottom<=top)return;
+        if(rect.top<top||rect.height>bottom-top)window.scrollBy(0,rect.top-top);
+        else if(rect.bottom>bottom)window.scrollBy(0,rect.bottom-bottom);
+      });
+    }
+    panel.addEventListener('focusin',event=>revealKeyboardFocus(event.target));
     let pageItems=[],added=[];
     let limit=null,operation=null,feedback=null;
     function message(key=null){
@@ -1341,6 +1422,7 @@
     function showPicks(){
       message();sync();
       list.scrollLeft=list.scrollWidth;
+      revealKeyboardFocus(document.activeElement);
     }
     // Batch only the local selection. Preserve earlier taps, including ones
     // from this page. The single story handoff still checks every source.
@@ -8195,7 +8277,10 @@
   $('member-previous').addEventListener('click',()=>{if(state.memberPage>1){state.memberPage--;void loadMembers();}});
   $('member-next').addEventListener('click',()=>{if(state.memberPage*25<state.memberTotal){state.memberPage++;void loadMembers();}});
   $('my-uploads-open').addEventListener('click',()=>{if(state.locked||state.busy)return;$('my-uploads-panel').open=true;$('my-uploads-panel').scrollIntoView({block:'start'});});
-  $('my-uploads-panel').addEventListener('toggle',()=>{if($('my-uploads-panel').open){void webUploadHint();void loadMyUploads();}else clearMyUploads();});
+  $('my-uploads-panel').addEventListener('toggle',()=>{
+    uploadScreen.render();
+    if($('my-uploads-panel').open){void webUploadHint();void loadMyUploads();}else clearMyUploads();
+  });
   $('web-upload-file').addEventListener('change',event=>selectWebMedia(event.target));
   $('my-uploads-filenames').addEventListener('change',renderReceiptNames);
   $('web-upload-folder').addEventListener('change',event=>selectWebMedia(event.target));

@@ -140,6 +140,45 @@ async function screenshot(page,name){
   assert.ok(await form.evaluate(el=>el.scrollWidth<=el.clientWidth&&document.documentElement.scrollWidth<=innerWidth));
   if(artifacts)await page.screenshot({path:path.join(artifacts,name+'.png')});
 }
+async function checkScreenChoice(page){
+  const toggle=page.locator('#web-upload-keep-on'),help=page.locator('#web-upload-screen-help');
+  assert.equal(await toggle.isChecked(),false);
+  assert.deepEqual(await page.evaluate(()=>powerTest.requests),[],'user opts in every time');
+  await toggle.check();
+  await help.filter({hasText:/已开启|Screen stays on/}).waitFor();
+  await screenshot(page,'awake');
+  await toggle.uncheck();
+  assert.equal(await page.evaluate(()=>powerTest.released),1);
+  await toggle.check();
+  await page.evaluate(()=>powerTest.last.release());
+  await help.filter({hasText:/已恢复|can sleep again/}).waitFor();
+  assert.ok(!await toggle.isChecked());
+  await page.evaluate(()=>{
+    const native=setTimeout;
+    window.setTimeout=function(callback,ms,...args){
+      if(ms===1800000){powerTest.expire=callback;window.setTimeout=native;}
+      return native(callback,ms,...args);
+    };
+  });
+  await toggle.check();
+  await page.evaluate(()=>powerTest.expire());
+  assert.ok(!await toggle.isChecked());
+  assert.equal(await page.evaluate(()=>powerTest.released),3);
+  await page.evaluate(()=>{powerTest.deny=true;});
+  await toggle.click();
+  await help.filter({hasText:/未能保持|couldn’t keep/}).waitFor();
+  assert.ok(!await toggle.isChecked());
+  await page.evaluate(()=>{powerTest.deny=false;});
+  await toggle.check();
+  await page.locator('#my-uploads-panel > summary').click();
+  await page.waitForFunction(()=>powerTest.released===4);
+  await page.locator('#my-uploads-open').click();
+  await toggle.waitFor();
+  assert.ok(!await toggle.isChecked(),'reopening never renews a screen request');
+  await page.evaluate(()=>{powerTest.wait=true;});
+  await toggle.check();
+  await help.filter({hasText:/正在请求|Asking/}).waitFor();
+}
 async function virtualFile(page,size){
   await page.evaluate(size=>{
     // A stable virtual File avoids allocating or writing a multi-GiB fixture.
@@ -186,6 +225,21 @@ async function runBoundary(page){
       deviceScaleFactor:1,serviceWorkers:'block'});
     await context.route('**/*',route=>intercept(route).catch(error=>{errors.push(error.message);return route.abort().catch(()=>{});}));
     await context.addInitScript(()=>{
+      // Simulate the device. This suite must never keep the host display awake.
+      const power=window.powerTest={requests:[],released:0};
+      Object.defineProperty(navigator,'wakeLock',{configurable:true,value:{async request(kind){
+        power.requests.push(kind);
+        if(power.deny)throw new DOMException('Declined','NotAllowedError');
+        if(power.wait)await new Promise(resolve=>power.grant=resolve);
+        const sentinel=power.last=new EventTarget();
+        sentinel.released=false;
+        sentinel.release=async()=>{
+          if(sentinel.released)throw new Error('Double release');
+          sentinel.released=true;power.released++;
+          sentinel.dispatchEvent(new Event('release'));
+        };
+        return sentinel;
+      }}});
       // Hold a single local slice, as when the phone is waiting for the
       // original to download. A pending read must not disable Pause forever.
       const read=Blob.prototype.arrayBuffer,readFile=FileReader.prototype.readAsArrayBuffer;
@@ -205,7 +259,11 @@ async function runBoundary(page){
       };
       let deferred=null;
       FileReader.prototype.readAsArrayBuffer=function(blob){
-        if(hold(blob)){deferred=this;return;}
+        if(hold(blob)){
+          deferred=this;
+          window.deliverSlice=()=>{deferred=null;readFile.call(this,blob);};
+          return;
+        }
         return readFile.call(this,blob);
       };
       FileReader.prototype.abort=function(){
@@ -235,15 +293,22 @@ async function runBoundary(page){
     assert.ok(await page.locator('#web-upload-queue-files').isHidden());
     assert.equal(await page.locator('#web-upload-upload progress:visible').count(),1);
     await screenshot(page,'checking-on-device');
+    await checkScreenChoice(page);
     await page.locator('#web-upload-pause').click();
     await page.locator('#web-upload-send').waitFor({state:'visible',timeout:3000});
     await expectStatus(page,/上传已暂停|Upload paused/);
     assert.ok(await page.evaluate(()=>window.sliceAborted));
+    await page.evaluate(()=>powerTest.grant());
+    await page.waitForFunction(()=>powerTest.released===5);
+    assert.deepEqual(await page.evaluate(()=>powerTest.requests),Array(6).fill('screen'));
+    assert.ok(await page.locator('#web-upload-screen').isHidden());
+    console.log('PASS explicit screen request, manual and system release, expiry, refusal, panel close and late permission after pause');
     assert.equal(creates.length,0,'a paused local check must not create a session');
     assert.equal(await page.evaluate(()=>localStorage.getItem('photohouse.upload.v1')),null);
     busy=dropPut=true;
     await send(page);
     await expectStatus(page,/相册正忙|PhotoHouse is busy/);
+    assert.equal(await page.evaluate(()=>powerTest.requests.length),6,'resuming does not opt back in');
     await expectStatus(page,/上传中断|Upload interrupted/);
     assert.equal(creates[0].body.sha256,expected);assert.equal(creates[0].body.kind,'video');
     assert.equal(creates[0].body.review_library_id,'family-a');
@@ -274,7 +339,12 @@ async function runBoundary(page){
     const sent=puts.length;
     await page.close();
     page=await uploadPage(context);
+    await page.evaluate(()=>{window.holdSlice=true;});
     await choose(page,movie);await send(page);
+    await page.waitForFunction(()=>window.waitingForSlice);
+    assert.equal(await page.evaluate(()=>powerTest.requests.length),0);
+    await page.locator('#web-upload-keep-on').check();
+    await page.evaluate(()=>window.deliverSlice());
     await expectStatus(page,/已收到 1|1 received/);
     assert.deepEqual(creates[0].body,creates[2].body);
     assert.equal(creates[2].result.asset_id,completions[0]);
@@ -283,6 +353,8 @@ async function runBoundary(page){
     assert.ok(await page.locator('#web-upload-phase').isHidden());
     assert.equal(await page.locator('#web-upload-phase').textContent(),'');
     assert.ok(await page.locator('#web-upload-choices').isVisible());
+    assert.equal(await page.evaluate(()=>powerTest.released),1,'completed receipt releases the display');
+    assert.ok(await page.locator('#web-upload-screen').isHidden());
     assert.ok(await page.evaluate(()=>window.maxRead<=4*1024*1024));
     console.log('PASS',engine.name(),position,'bytes,',sent,'PUTs, 429, reopen twice, one pending review receipt');
     await runBoundary(page);
@@ -296,7 +368,14 @@ async function runBoundary(page){
     const handle=fs.openSync(movie,'r+');
     try{fs.writeSync(handle,Buffer.from([1]),0,1,position-1);}finally{fs.closeSync(handle);}
     dropPut=true;
+    await page.evaluate(()=>{
+      Object.defineProperty(navigator,'wakeLock',{value:undefined});
+      window.holdSlice=true;
+    });
     await choose(page,movie);await send(page);
+    await page.waitForFunction(()=>window.waitingForSlice);
+    assert.ok(await page.locator('#web-upload-screen').isHidden(),'unsupported devices still upload');
+    await page.evaluate(()=>window.deliverSlice());
     await expectStatus(page,/上传中断|Upload interrupted/);
     assert.notEqual(creates.at(-1).body.request_id,creates[0].body.request_id);
     assert.equal(creates.at(-1).result.offset,0);

@@ -150,6 +150,14 @@ Node, Playwright, or Chromium.
 
 ## Existing local tools
 
+The upload history test tabs through a narrow page of receipts in both directions
+with the story tray open. The resumable upload test uses a simulated
+[Screen Wake Lock](https://developer.mozilla.org/en-US/docs/Web/API/Screen_Wake_Lock_API)
+to cover denial, release, expiry and permission arriving after a pause. It never
+asks the test computer to stay awake. Run that test with `--large --webkit`
+to check the larger generated video in a locally installed Playwright WebKit.
+Check real screen sleep and the Files picker separately on an iPhone.
+
 The photo-stack journey uses generated media and an authorized temporary
 library. It checks collapsed/expanded cards, current-view cover/separation,
 complete viewer navigation, unsupported/malformed extension fallback, scope

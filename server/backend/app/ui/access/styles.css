@@ -1549,6 +1549,10 @@ body:has(#assistant-form[data-voice-dock])::after{content:"";display:block;heigh
 #web-upload-destination{font-size:.9375rem;font-weight:600;color:var(--accent);margin:.15rem 0 .7rem;line-height:1.45}
 #web-upload-upload .fine,#invite-form .fine,#invite-phone-help{display:block;font-size:.875rem;line-height:1.5;color:var(--muted);margin:.5rem 0}
 .upload-choices,.upload-actions{display:flex;align-items:stretch;flex-wrap:wrap;gap:.625rem}
+#web-upload-screen{margin:.75rem 0;padding:.25rem .8rem .75rem;background:var(--surface-soft);border-radius:.85rem}
+#web-upload-screen label{display:flex;align-items:center;gap:.65rem;min-height:46px;margin:0;cursor:pointer;font-weight:600;line-height:1.35}
+#web-upload-screen input{flex:none;width:1.2rem;height:1.2rem;accent-color:var(--accent);margin:0}
+#web-upload-screen small{display:block;font-size:.875rem;color:var(--muted);line-height:1.5}
 .upload-choice{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:.6rem;flex:1 1 auto;min-height:3.25rem;margin:0;padding:.8rem 1rem;border:1px solid var(--control-line);border-radius:.8rem;background:var(--surface);color:var(--accent);font-size:1rem;font-weight:600;line-height:1.35}
 .upload-choice:first-child{flex-grow:2;background:var(--surface-soft)}
 .upload-choice svg{flex:none}
