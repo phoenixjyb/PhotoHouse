@@ -197,6 +197,40 @@ class AssistantIntentSearchTests(unittest.TestCase):
                     self.assertEqual(back['items'], first['items'])
         self.assertEqual(self.planner.calls, [])
 
+    def test_bilingual_turns_use_the_last_result_to_switch_media_and_move_months(self):
+        self.mutate("UPDATE assets SET taken_at='2024-09-15' WHERE id=102")
+        self.mutate("UPDATE assets SET taken_at='2024-09-02' WHERE id=103")
+        self.mutate("UPDATE assets SET taken_at='2024-10-15' WHERE id=101")
+        with self.connection() as db:
+            index = reviewed(AccessService(db, clock=lambda: NOW))
+        self.install(index)
+        september = {'from': '2024-09-01', 'to': '2024-09-30'}
+        october = {'from': '2024-10-01', 'to': '2024-10-31'}
+        for ask in (self.turn, self.intent):
+            context = None
+            for words, date, media, ids in (
+                    ('找2024年9月的照片', september, 'image', ['103']),
+                    ('Show me videos instead', september, 'video', ['102']),
+                    ('再换回照片', september, 'image', ['103']),
+                    ('只看视频', september, 'video', ['102']),
+                    ('Back to photos', september, 'image', ['103']),
+                    ('下个月呢', october, 'image', ['101']),
+                    ('What about videos from the previous month?', september, 'video', ['102']),
+                    ('换回照片', september, 'image', ['103']),
+                    ('下一月呢', october, 'image', ['101']),
+                    ('Can we switch to videos?', october, 'video', []),
+                    ('那上一个月的照片呢？', september, 'image', ['103'])):
+                with self.subTest(ask=ask.__name__, words=words):
+                    response = ask(words, context=context)
+                    self.assertEqual(response.status_code, 200, response.text)
+                    turn = response.json()
+                    self.assertEqual(turn['kind'], 'results', turn)
+                    self.assertEqual(turn['filters'], {'date': date, 'media': [media]})
+                    self.assertEqual([item['id'] for item in turn['items']], ids)
+                    self.assertIsNone(turn['effect'])
+                    context = turn['context']
+        self.assertEqual(self.planner.calls, [])
+
     def test_media_question_starts_a_search_then_only_changes_the_type(self):
         for ask in (self.intent, self.turn):
             for words in ('有没有视频', 'Any videos?', 'Do we have videos?', '有视频吗？'):
@@ -281,6 +315,12 @@ class AssistantIntentSearchTests(unittest.TestCase):
         self.assertEqual(videos['kind'], 'results', videos)
         self.assertEqual(videos['filters'], {**shifted['filters'], 'media': ['video']})
         self.assertEqual(videos['items'], [])
+        photos = self.intent('再换回照片', videos['context']).json()
+        self.assertEqual(photos['filters'], shifted['filters'])
+        self.assertEqual(photos['items'], shifted['items'])
+        later = self.intent('Do we have videos from the following month?', photos['context']).json()
+        self.assertEqual(later['filters'], {**initial['filters'], 'media': ['video']})
+        self.assertEqual(later['items'], [])
         back = self.intent('The following month', shifted['context']).json()
         self.assertEqual(back['kind'], 'results', back)
         self.assertEqual(back['filters'], initial['filters'])
@@ -339,7 +379,8 @@ class AssistantIntentSearchTests(unittest.TestCase):
 
                 day = turn('find videos on 2032-02-29').json()
                 self.assertEqual(day['kind'], 'results', day)
-                for words, guidance in (('the month before that', 'one full'), ('下一个月呢', '完整的拍摄月份')):
+                for words, guidance in (('the month before that', 'one full'), ('下一个月呢', '完整的拍摄月份'),
+                                        ('下一月呢', '完整的拍摄月份'), ('下个月呢', '完整的拍摄月份')):
                     refused = turn(words, context=day['context']).json()
                     self.assertEqual(refused['kind'], 'clarification', refused)
                     self.assertEqual(refused['context'], day['context'])

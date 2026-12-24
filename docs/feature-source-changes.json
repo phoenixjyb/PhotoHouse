@@ -42897,6 +42897,71 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Select complete additive photo generations after authorization. Preserve the original catalog, reviewed exclusions, model and default serving path."
+    },
+    {
+      "feature": "jude-bilingual-conversation-switches-20261224",
+      "source_commit": "bca168747f344e0dc545cf09c792ff48eb74350e",
+      "base_commit": "48d333686b970a5f0a563fcceef7c49029e4edd8",
+      "files": [
+        {
+          "path": "docs/JUDE_ASSISTANT.md",
+          "before_sha256": "cd4c9c8ee1f910cf657aa2a693ce9adbe67f3c6f3e6da41005e2efa17911838e",
+          "sha256": "2248d04cccdc73474e00484087cb541d454d1a756b00c996ef49135a1317ae35"
+        },
+        {
+          "path": "server/backend/app/access/assistant_query_plan.py",
+          "before_sha256": "4b74b1f489712e8be2d704fbca3a865213ce14307749de6f66647d38041793c2",
+          "sha256": "15d9e8dc47cd359cfa73320281c48da6f8f973f12cd98357723665c640bdda0f"
+        },
+        {
+          "path": "server/backend/app/access/search_refinement.py",
+          "before_sha256": "bfb4799b90502a11f7778549f06866884cbef15872b0df5ab3c9c97741314dc1",
+          "sha256": "b0bdcf3c0742d5b823c9c651d7d9e5810a72b8a0b8d586caeb274ea674a7a384"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "9a8d4a86000666d7b90925c97c9a410b06ce7fe6551354fcd7b629c481d399e1",
+          "sha256": "59837f75c03cb33d6fedd30e4576bc4bd74b9c44dbc7b981a3adcc5cf0082928"
+        },
+        {
+          "path": "server/backend/app/ui/access/voice-session-control.js",
+          "before_sha256": "422d5aa97ed7ec1e4c32f43229eaa1c2c4d3eb765759ecc43646fb2e7d2477d4",
+          "sha256": "d8cf0ddcd7448218a52fbfd915dcfdd8777622b19d079ff9bcd58c2169f7dedd"
+        },
+        {
+          "path": "server/tests/security/assistant_story_selection_browser_bridge.py",
+          "before_sha256": "140cc1935b9913775a857b1f68e78ddb54cde2fe972f11812b7c40a1b7fb62cd",
+          "sha256": "bf6f9f50f90664d22616a1ef4556f0e676bf6c778ca2b1e65e290f792ff4b953"
+        },
+        {
+          "path": "server/tests/security/test_assistant_intent_search.py",
+          "before_sha256": "1fc2ef602551be2358443cd80b713b71c82737de0ae058e59fd874291f8b683d",
+          "sha256": "8b02f48f670239b3f0a7c413325c08916f259b2acc164040040999cd696be358"
+        },
+        {
+          "path": "server/tests/security/test_assistant_query_plan.py",
+          "before_sha256": "c1f64cf2c382a060f3cf304f56d986d1048973cf95a7d670921cce1561ba6b85",
+          "sha256": "84180eaec4eba5641398b10f95873ffcf768d675f9f7b96dc283dc78bc9935e7"
+        },
+        {
+          "path": "server/tests/security/test_assistant_story_selection_browser.cjs",
+          "before_sha256": "ffa31b5b9d33452552069f858e9d75aa5734e42fb4c8baba68f405fed8ce5388",
+          "sha256": "2e127b3667e63caa780e2d9baf4595af38d5155bed99906f7f7d97823c4c3a56"
+        },
+        {
+          "path": "server/tests/security/test_search_refinement.py",
+          "before_sha256": "2fd36e796fb369e10ace228f9a15d80763f07aab0dd692af3c103d59e59af74a",
+          "sha256": "e6f68af7108024a52a543f07c4e309a71d0a0cc2625aa6928a3adf8ef0075574"
+        },
+        {
+          "path": "server/tests/ui/voice-session-control.test.mjs",
+          "before_sha256": "324e09e411018828c970f55dadd21486f170d2b8ba7c5c990482ff0c4b919c20",
+          "sha256": "391da2d0d2895730141671f882be1cb540e4ace1a4c41ead6e44a475e596f594"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Keep date and reviewed search filters through Chinese and English media switches. Resolve adjacent months from a complete selected month. Protect paged picks and restore the first thumbnail after the voice prompt settles."
     }
   ]
 }

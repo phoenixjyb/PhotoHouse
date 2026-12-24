@@ -1334,10 +1334,10 @@
     cancel.hidden=!assistantState.busy;
     renderAssistantSceneControls(privateAssistant?.state());
     if(assistantState.pendingTurn)renderAssistantPending();
-    // The idle voice prompt can wrap onto a second line. Finish positioning
-    // only the newly rendered strip, once the controls have their final size.
+    // A thread can finish loading while the voice prompt still says "checking".
+    // The ready prompt can wrap and move the first thumbnail under the composer.
     const results=$('assistant-results');
-    if(!privateAssistantBusy&&results?.__assistantRevealPending){
+    if(!privateAssistantBusy&&!assistantRestoreGate&&results?.__assistantRevealPending){
       results.__assistantRevealPending=false;
       const first=results.querySelector('.assistant-thumbnail-open');
       if(first&&$('assistant-workspace-dialog').open&&!assistantState.turnTrailHasNewer&&
@@ -3329,7 +3329,7 @@
     renderAssistantStoryControls(privateAssistant?.state());
     const reveal=useStrip&&!turn.result_page;
     root.__assistantRevealPending=reveal&&owner==='private'&&privateAssistantBusy&&
-      $('assistant-workspace-dialog').open&&!$('assistant-voice-session').hidden;
+      $('assistant-workspace-dialog').open&&(assistantRestoreGate!==null||!$('assistant-voice-session').hidden);
     placeAssistantResults(privateSelection,{revealThumbnails:reveal&&!root.__assistantRevealPending});
     // Measure the completed row after its results have moved into the modal.
     if(completion?.followLatest&&!stale(epoch)&&assistantBindingCurrent(assistantState.binding)&&

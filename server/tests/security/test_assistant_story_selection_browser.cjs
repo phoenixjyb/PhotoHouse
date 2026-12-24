@@ -43,7 +43,7 @@ let browser,context,page;
     if(url.origin!=='https://photohouse.test'){blocked.push(url.origin);await route.abort();return;}
     const entry={method:req.method(),path:url.pathname+url.search,body:req.postData()||''};requests.push(entry);
     if(holdResultAvailability&&req.method()==='GET'&&url.pathname==='/assistant/workspace/v1/result-page-capabilities'){
-      const gate=holdResultAvailability;holdResultAvailability=null;gate.arrive();await gate.wait;
+      const gate=holdResultAvailability;holdResultAvailability=null;gate.arrive?.();await gate.wait;
     }
     const isFreshReceipt=req.method()==='GET'&&freshReadPath(url.pathname+url.search);
     if(isFreshReceipt&&failNextFreshCheck){
@@ -279,6 +279,25 @@ let browser,context,page;
     await waitPhase('speaking');
     await finishPlayback();
     await speakNextPage();
+    const readsBeforeSwitch=freshReads().length;
+    for(const [words,expected] of [['Show me videos instead.',result],['再换回照片。',first.response.result]]){
+      await speak();
+      await waitPhase('speaking');
+      const current=turnPosts().at(-1);
+      assert.equal(current.path,first.path);
+      assert.equal(JSON.parse(current.body).text,words);
+      assert.equal(current.parent,transcripts().at(-1).id);
+      assert.equal(speech().at(-1).parent,current.id);
+      assert.deepEqual(current.response.result.filters,expected.filters);
+      assert.deepEqual(await pickIds(),expected.items.map(item=>item.id));
+      assert.equal(await composer.inputValue(),'A separate unsent question');
+      await finishPlayback();
+    }
+    assert.equal(freshReads().length,readsBeforeSwitch+1);
+    const completedTurns=turnPosts().length;
+    assert.equal(completedTurns,8);
+    pass('A page-two English switch and a Chinese switch back keep the month, person, cards and transcript links');
+    await speakNextPage();
     await page.locator('#assistant-voice-end').click();
     const firstOnSecondPage=(await pickIds())[0];
     const pick=page.locator(`.assistant-story-pick[value="${firstOnSecondPage}"]`);
@@ -289,7 +308,7 @@ let browser,context,page;
     await waitPhase('paused');
     assert.deepEqual(await selectedIds(),[firstOnSecondPage]);
     assert.equal(freshReads().length,beforePicks);
-    assert.equal(turnPosts().length,6);
+    assert.equal(turnPosts().length,completedTurns);
     await page.locator('#assistant-voice-end').click();
     await pick.uncheck();
     pass('A later-page voice filter with picked frames pauses and preserves their order');
@@ -308,8 +327,8 @@ let browser,context,page;
     await page.waitForFunction(()=>document.querySelectorAll('#assistant-results > .assistant-result').length===20&&
       document.querySelector('#assistant-result-page-return').hidden);
     await waitPhase('paused');
-    assert.equal(turnPosts().length,6);
-    assert.equal(speech().length,6);
+    assert.equal(turnPosts().length,completedTurns);
+    assert.equal(speech().length,completedTurns);
     assert.equal(await composer.inputValue(),'A separate unsent question');
     pass('Pausing during the current-result read prevents any late turn, audio or capture');
     await page.locator('#assistant-voice-end').click();
@@ -338,8 +357,8 @@ let browser,context,page;
     await waitPhase('idle');
     assert.equal(detailCount(),previewDetails+1);
     assert.equal(freshReads().length,previewStart+2);
-    assert.equal(turnPosts().length,6);
-    assert.equal(speech().length,6);
+    assert.equal(turnPosts().length,completedTurns);
+    assert.equal(speech().length,completedTurns);
     assert.equal(await composer.inputValue(),'A separate unsent question');
     assert.deepEqual(await selectedIds(),previewIds.slice(0,1));
     assert.deepEqual(await pickIds(),previewIds);
@@ -352,26 +371,37 @@ let browser,context,page;
     await speak();
     await waitPhase('paused');
     assert.equal(failNextFreshCheck,null);
-    assert.equal(turnPosts().length,6);
-    assert.equal(speech().length,6);
+    assert.equal(turnPosts().length,completedTurns);
+    assert.equal(speech().length,completedTurns);
     assert.equal(await composer.inputValue(),'A separate unsent question');
     assert.equal(await page.evaluate(()=>window.__phTracksStopped===window.__phGetUserMediaCalls),true);
     pass('Changed results refuse the follow-up without a broader search');
     await page.locator('#assistant-voice-end').click();
     const threadId=await page.locator('#assistant-private-select').inputValue();
     await page.setViewportSize({width:390,height:844});
+    // Restore the thread before the paging capability read finishes. On a
+    // phone the ready prompt can take up an extra line above the results.
+    let releaseStartup;
+    const startup=new Promise(resolve=>{releaseStartup=resolve;});
+    const pagingRequested=page.waitForRequest(req=>new URL(req.url()).pathname==='/assistant/workspace/v1/result-page-capabilities');
+    holdResultAvailability={wait:startup};
     await page.reload();await page.locator('#grid .asset').first().waitFor();
     if(!await page.locator('#assistant-workspace-dialog').isVisible()){
       await page.locator('[href="#assistant-panel"]').first().click();
     }
     const selector=page.locator('#assistant-private-select');
     if(!await selector.isVisible())await page.locator('#assistant-private-management-toggle').click();
-    await selector.selectOption(threadId);
-    await page.waitForFunction(()=>!document.querySelector('#assistant-private-new').disabled&&
-      document.querySelector('#assistant-turn-trail-list>li:last-child #assistant-results .assistant-thumbnail-open'));
+    try{
+      await pagingRequested;
+      await selector.selectOption(threadId);
+      await page.waitForFunction(()=>!document.querySelector('#assistant-private-new').disabled&&
+        document.querySelector('#assistant-turn-trail-list>li:last-child #assistant-results .assistant-thumbnail-open'));
+      assert.equal(await page.locator('#assistant-voice-start').isDisabled(),true);
+    }finally{releaseStartup();}
+    await page.waitForFunction(()=>!document.querySelector('#assistant-voice-start').disabled);
     await waitPhase('idle');
-    assert.equal(turnPosts().length,6);
-    assert.equal(speech().length,6);
+    assert.equal(turnPosts().length,completedTurns);
+    assert.equal(speech().length,completedTurns);
     assert.deepEqual(await pickIds(),previewIds);
     const restoredPreview=await page.evaluate(()=>{
       const tile=document.querySelector('#assistant-results .assistant-thumbnail-open');
@@ -383,6 +413,7 @@ let browser,context,page;
       };
     });
     assert.deepEqual(restoredPreview,{fits:true,reachable:true},'the restored thumbnail and its open button fit above the composer');
+    await page.screenshot({path:path.join(artifacts,'voice-restored-preview.png')});
     pass('Reopening a voice search keeps its first thumbnail reachable above the composer without replay');
     assert.deepEqual(blocked,[]);assert.deepEqual(errors,[]);
     const summary={checks,turns:turnPosts().length,transcripts:transcripts().length,
@@ -937,6 +968,7 @@ let browser,context,page;
     pass('Explicit page-two media filters recheck the current result, preserve picks and cancel on edits');
     const january='find photos of Sample Child in January 2026';
     await search(january);
+    const januaryPhotos=turnPosts().at(-1).response.result;
     await secondPage();
     const beforeEnglish=turnPosts().length;
     await composer.fill('Any videos?');
@@ -946,7 +978,9 @@ let browser,context,page;
     assert.deepEqual(turnPosts().at(-1).response.result.filters,{
       date:{from:'2026-01-01',to:'2026-01-31'},people:{ids:['301'],match:'any'},media:['video']
     });
-    await search(january);
+    await search('Back to photos');
+    assert.deepEqual(turnPosts().at(-1).response.result.filters,januaryPhotos.filters);
+    assert.deepEqual(await pickIds(),januaryPhotos.items.map(item=>item.id));
     await secondPage();
     await composer.fill('有照片吗？');
     const rejected=page.waitForResponse(r=>freshReadPath(r.url()));

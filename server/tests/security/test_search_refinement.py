@@ -26,6 +26,52 @@ def plan(words, previous=PREVIOUS, **kwargs):
 
 
 class SearchRefinementTests(unittest.TestCase):
+    def test_switch_media_only_replaces_the_media_slot(self):
+        for media, phrases in (
+                ('image', ('再换回照片', '换回照片', '那就切回相片吧。', '小贾，麻烦帮我改回照片好吗？',
+                           'Back to photos', 'Please go back to pictures.', 'Can we switch back to photos?',
+                           'Photos instead, please.', 'Can I see the photos instead?', 'Let’s go back to photos',
+                           '那还是看照片吧', '给我换回照片吧', '我想换回照片', '能换回照片吗？',
+                           'I’d like to go back to photos, please.')),
+                ('video', ('再换回视频', '能不能帮我切换到视频？', '那，换成视频吧', 'Show me videos instead',
+                           'Could you please show me the videos instead?', 'Change to just videos',
+                           'Videos instead!', 'Switch back to movies', 'Just show me videos instead',
+                           'Can you show me just the videos?', 'Please only show us videos.'))):
+            prior = {**PREVIOUS, 'media': ['video' if media == 'image' else 'image']}
+            expected = {**PREVIOUS, 'media': [media]}
+            for words in phrases:
+                with self.subTest(words=words):
+                    self.assertEqual(query_mode(words), 'refine')
+                    result = plan(words, deepcopy(prior))
+                    self.assertEqual(result.status, 'ready', result)
+                    self.assertEqual(result.filters, expected)
+                    self.assertEqual(plan(words, None).reason, 'refine_without_context')
+        self.assertEqual(query_mode('Show me videos'), 'search')
+
+    def test_spoken_month_shifts_anchor_to_one_month_and_accept_an_explicit_media_change(self):
+        previous = {**PREVIOUS, 'date': {'from': '2024-12-01', 'to': '2024-12-31'}}
+        january = {'from': '2025-01-01', 'to': '2025-01-31'}
+        for words in ('下个月呢', '下一月呢', '下一月份呢', '那下個月呢？', '再看下一个月', '下 一 个 月 呢？',
+                      '下一月，照片呢？', '给我看看下一月的照片', 'What about 下一个月呢', 'And the next month?',
+                      'How about next month?', 'Can we see the following month?'):
+            with self.subTest(words=words):
+                self.assertEqual(query_mode(words), 'refine')
+                result = plan(words, previous)
+                self.assertEqual((result.status, result.filters), ('ready', {**previous, 'date': january}))
+                self.assertEqual(plan(words, None).reason, 'refine_without_context')
+                partial = {**previous, 'date': {'from': '2024-12-01', 'to': '2024-12-05'}}
+                self.assertEqual(plan(words, partial).reason, 'adjacent_month_reference_unavailable')
+        for words in ('那下个月的视频呢？', '下一个月只看视频', '下个月还有视频吗？', 'Just videos from the following month',
+                      'What about videos in the next month?', 'Do we have videos from the next month?'):
+            with self.subTest(words=words):
+                result = plan(words, previous)
+                self.assertEqual(result.status, 'ready', result)
+                self.assertEqual(result.filters, {**previous, 'date': january, 'media': ['video']})
+        self.assertEqual(plan('上一月份呢', previous).filters['date']['from'], '2024-11-01')
+        self.assertEqual(plan('一月呢', previous).filters['date']['from'], '2024-01-01')
+        for literal in ('换回照片', 'Back to videos', '下一月呢'):
+            self.assertEqual(plan(f'photos containing "{literal}"').filters, {**PREVIOUS, 'text': literal})
+
     def test_about_questions_respect_explicit_people_and_slot_removals(self):
         for words in ('How about any date?', ' What about her videos, any date?'):
             with self.subTest(words=words):
@@ -70,7 +116,8 @@ class SearchRefinementTests(unittest.TestCase):
 
     def test_month_dialogue_refuses_colliding_names_and_unhandled_clauses(self):
         for words, label in (('October instead', 'October'), ('把月份换成八月', '八月'),
-                             ('只看那个月的视频', '那个月'), ('the previous month', 'previous month')):
+                             ('只看那个月的视频', '那个月'), ('the previous month', 'previous month'),
+                             ('换回照片', '换回'), ('Back to videos', 'Back'), ('下一月呢', '下一月')):
             with self.subTest(words=words):
                 entities = resolved_entities(words)
                 entities['groups']['people'] = ['301']
@@ -78,7 +125,9 @@ class SearchRefinementTests(unittest.TestCase):
                 result = plan_query(words, now=NOW, entities=entities, previous_filters=PREVIOUS, refine=True)
                 self.assertEqual((result.status, result.filters), ('clarification', PREVIOUS))
         for words in ('October instead and share them', '不对，是十月并删除', '把月份换成视频',
-                      '只看那个月的视频再发给我', 'only videos in that month and clear dates'):
+                      '只看那个月的视频再发给我', 'only videos in that month and clear dates',
+                      'Show me videos instead and share them', '不要换回照片', '换回照片，再删除',
+                      '下一月呢，发给我', '那下个月的视频呢，打开第一项'):
             with self.subTest(words=words):
                 result = plan(words)
                 self.assertEqual((result.status, result.filters), ('clarification', PREVIOUS))

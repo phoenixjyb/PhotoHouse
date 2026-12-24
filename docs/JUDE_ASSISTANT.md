@@ -8,13 +8,11 @@ you want to use. Jude can help you find photos and videos in that library.
 
 **Availability / 可用情况**
 
-The last verified Windows API and Web release was `dd5d2b24` on December 12,
-2026. The new draft, voice and date controls described here have passed local
-checks with generated data. Windows delivery and a real microphone test are
-still pending for those changes.
+The expanded bilingual follow-ups below have been tested locally with
+generated photos and videos. Windows rollout and a live microphone test
+are still pending for these changes.
 
-Windows 上次确认部署的 API 和网页版本为 2026 年 12 月 12 日的 `dd5d2b24`。
-这里介绍的新草稿、语音和日期操作已用模拟数据在本地验证，仍待部署到 Windows
+下方新增的中英文追问已用模拟照片和视频在本地验证，仍待部署到 Windows
 并用真实设备的麦克风试用。
 
 ## Find photos and videos / 查找照片和视频
@@ -23,8 +21,9 @@ Windows 上次确认部署的 API 和网页版本为 2026 年 12 月 12 日的 `
 
 1. Ask “Find photos in September 2024” and choose **Find**. Check **Filters**
    to see which conditions Jude used. Choose **Back to results** to browse.
-2. Say or type “only videos”. The September filter stays in place. Tap a
-   thumbnail to open it. Even on page two you can type “Any videos?” and
+2. Say or type “Show me videos instead”, then “Back to photos”. Both
+   turns keep September 2024 and any people or places you selected.
+   Tap a thumbnail to open it. Even on page two you can type “Any videos?” and
    choose **Find** if you have no picks. Jude checks the original results
    before sending. For other questions or if you have picks, **Return to
    first results and continue asking** keeps any text you have typed.
@@ -32,7 +31,9 @@ Windows 上次确认部署的 API 和网页版本为 2026 年 12 月 12 日的 `
    Use the number shown on a thumbnail. For example, say or type “Open item
    21” on page two. Close the viewer to return to that reply. Browsing by
    number and changing pages keep your picks. A new search clears them.
-4. Ask “the following month” to move from September to October 2024.
+4. From September 2024, ask “What about the next month?” to see October.
+   You can also ask “What about videos from the following month?” to
+   change both filters at once. Jude needs one full month to start from.
    “The same month the previous year” then selects October 2023. “Same month
    last year” uses the calendar year before today.
 5. When a full month has no matches, Jude can offer the last matching month
@@ -47,14 +48,16 @@ Windows 上次确认部署的 API 和网页版本为 2026 年 12 月 12 日的 `
 
 1. 输入“找 2024 年 9 月的照片”，点击 **查找**。点 **条件** 查看小贾实际使用的
    筛选条件，再点 **返回结果** 浏览。
-2. 继续说或输入“只看视频”，小贾会保留 9 月这个条件。点缩略图即可打开。
+2. 继续说或输入“只看视频”，再说“换回照片”或“再换回照片”。小贾会保留
+   2024 年 9 月和已选的人物、地点。点缩略图即可打开。
    翻页后，如果没有勾选照片或视频，可以直接输入“有没有视频”并点 **查找**。
    小贾会先确认原来的搜索结果仍然有效。想问别的问题或已有勾选时，点
    **返回首批结果并继续提问**，已输入的文字会保留。
 3. 要浏览更多结果，可以说或输入“下一页”或“上一页”。按缩略图上的编号打开
    画面，例如在第二页说或输入“打开第 21 项”。关闭预览会回到原来的回复。
    按编号预览和翻页都会保留已选画面，重新查找会清空勾选。
-4. 说“那下一个月呢”，就会从 2024 年 9 月切换到 10 月。接着说“上一年的同月”，
+4. 选中 2024 年 9 月整月后，说“下个月呢”或“下一月呢”，小贾会查找 10 月的照片。
+   也可以直接问“那下个月的视频呢？”同时切换月份和类型。接着说“上一年的同月”，
    就是 2023 年 10 月。“去年同期”则以今天为准，查找去年相同的日期范围。
 5. 如果选中的整月没有结果，小贾可以建议试试上一条回复中有结果的月份。
    点选建议只会填入空白输入框。你可以先修改，再点 **查找** 发送。
