@@ -43307,6 +43307,36 @@
       "runtime_changed": true,
       "authorization_changed": false,
       "notes": "Resolve the date of an authorized result, follow it to the same day, correct one name or place and clarify the scope of a personal search. Preserve ordered picks for unchanged results. Local checks use generated media and simulated speech."
+    },
+    {
+      "feature": "jude-scope-rollback-compatibility-20261224",
+      "source_commit": "8efa6961ccb3db0a945d78442d8e4489f4a906cc",
+      "base_commit": "ded3c5cfaa67910ea939ea0317c2ea5620add659",
+      "files": [
+        {
+          "path": "docs/JUDE_ASSISTANT.md",
+          "before_sha256": "170a95ffdb5f83b59ac6a126d72821b63f3c97e736e1e77d4ca132e2eb7cf69b",
+          "sha256": "51d1a1c3ffec8911887d967a5d77342077f6b99a0e12c31e220c1eae58c68242"
+        },
+        {
+          "path": "server/backend/app/access/assistant_workspace_transport.py",
+          "before_sha256": "d1abf5800eb1c4bfa4094ee31b8b6e7aeb1b33b94b2fb1a870f17972174550c0",
+          "sha256": "446c49880d8a0a61a354566d2876d17ae5acb5db05c4b21629c3c579af650874"
+        },
+        {
+          "path": "server/tests/security/test_assistant_pending_intent.py",
+          "before_sha256": "2b6dfe5f049f4032229442e40b5dc0a9118f35e5e71679fc34e20700c97e240e",
+          "sha256": "226232f53ba7b5a82732b319aa8406cd2319b6786778126ddf0c9a6bd8525b01"
+        },
+        {
+          "path": "server/tests/security/test_assistant_pending_intent_store.py",
+          "before_sha256": "2e6602b73f41821d28c30361fa6889583cec5421b536e8ca15322882db64f5a6",
+          "sha256": "22faeff44df741eaa127e470322daf412529b5c6b06127d93dfe91c086665bfc"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "notes": "Refuse legacy downgrades of open scope questions. Retain the reader-only rollback revision df4fde2f as a merge parent with its own verified source ledger. Exercise stored questions beyond the answer deadline."
     }
   ]
 }
