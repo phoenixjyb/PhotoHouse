@@ -44055,6 +44055,47 @@
       "authorization_changed": false,
       "schema_changed": false,
       "notes": "Show skipped items with per-file advice and a separate rejection list for the current batch. Keep at most 100 skipped names in memory, discard them on account change and preserve earlier uploads."
+    },
+    {
+      "feature": "family-file-pause-20261224",
+      "source_commit": "22c03d1f9cab8dc3a3b8b68dceed51498482c7a7",
+      "base_commit": "2553295e9b491f8c3f55154f97f477feabb971bb",
+      "files": [
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": "fda1b3bac6f30cb0d6de53468ff1c0e58f6258248f718b2426690f0629fd6744",
+          "sha256": "8831ff1a680d6630816d87cdb5a18db239a475246cced05c8f3a9d442c35b1ae"
+        },
+        {
+          "path": "docs/WEB_DEVELOPMENT.md",
+          "before_sha256": "c34f6f70d0ef41fbb9f5bbaca1a604e9e20bf964e9ee9bf67c44b730376a6972",
+          "sha256": "aa100b47605a384273829f064ffa3d9fd0b72d056d3d3fa60a3f861f39e5ed3f"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "e2862e95f25545210669432053bf1af28b0aaf364d6661f3ccb31480a3a9fadd",
+          "sha256": "7fe414acdd7479ef8a4bcac22ef8c3a8592b246073cb5c3c990c6a958f72c087"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "70fd43062ed14794df5b632a9f987ada29fa00437bfd8c60419565b568ccba4f",
+          "sha256": "38ae4d2f18f6999acdf5ed38d051654a02a4f5333b22b44c30593c5110a64af0"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "e446e82ae8d362a444530a4d869f3a25a4cd12f3345fbf3f2ebe0628de36ac50",
+          "sha256": "25487cc1ce6814ed2e07ca4f6729cbd56fb5c03d17994b95e477bee4318a3f1a"
+        },
+        {
+          "path": "server/tests/security/test_upload_resume_browser.cjs",
+          "before_sha256": "7c4ecd55303d4337999568bbf684c1a347ca5e997f414535e2d9a150830419b6",
+          "sha256": "4d3fbfd136c5d04fc04f11afe9e42b55200fb4091a4f70100271446bb9586152"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Cancel the active local reader immediately on pause or sign-out and distinguish local checks, confirmed bytes and final review receipts. Keep the digest, resume and request contracts unchanged."
     }
   ]
 }
