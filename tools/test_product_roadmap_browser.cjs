@@ -127,10 +127,11 @@ async function checkHistory(page, url) {
  assert.match(await sharing.innerText(),/did not enable automatic video preparation/);
  await page.locator('#search-input').fill('HEIC');
  assert.equal(await page.locator('.feature-card').count(),1);
- // A matched Windows rehearsal and the earlier browser test appear separately.
+ // Keep the local worker check distinct from the Windows upload and browser tests.
  const matching=sharing.locator('.evidence-record:visible');
- assert.equal(await matching.count(),2);
- assert.match(await matching.first().innerText(),/#174.*HEIC/);
+ assert.equal(await matching.count(),3);
+ assert.match(await matching.first().innerText(),/Mac.*HEIC.*Photo approved.*Photo ready to view/);
+ assert.match(await matching.nth(1).innerText(),/#174.*HEIC/);
  assert.match(await matching.last().innerText(),/Chromium and WebKit.*HEIC/);
  await sharing.locator('.evidence-toggle[aria-expanded=false]').click();
  for(const [language,width,title] of [['en',1280,'Invite relatives'],['zh',390,'邀请亲友'],['en',320,'Invite relatives']]){
@@ -138,10 +139,11 @@ async function checkHistory(page, url) {
    await page.locator('[data-language='+language+']').click();
    const text=await sharing.innerText();
    assert.ok(text.includes(language==='en'?'Did my uploads get through?':'我的上传怎么样了？'));
-   assert.equal(await matching.count(),6);
+   assert.equal(await matching.count(),7);
+   assert.ok((await matching.first().innerText()).includes(language==='en'?'Photo ready to view':'照片已可查看'));
    assert.ok(text.includes(language==='en'?'two files waiting for review':'2 项待审核'));
-   const updates=language==='en'?['Upload centre','silent video preview','4 seconds','“Preview now” is still in local review','two queued files','video preparation has stopped','video number and upload date']:
-     ['上传中心','预览视频','4 秒','「立即预览」仍在本地评审中','队列中的两个文件','视频播放准备已停止','视频编号和上传时间'];
+   const updates=language==='en'?['Upload centre','silent video preview','4 seconds','“Preview now” and background previews for manually approved photos are in local review','two queued files','video preparation has stopped','video number and upload date']:
+     ['上传中心','预览视频','4 秒','「立即预览」和手动审核后的后台缩略图生成功能仍在本地评审中','队列中的两个文件','视频播放准备已停止','视频编号和上传时间'];
    for(const word of [title,'HEIC','16 GiB','25 MiB','48','#167–172','129 MiB','2026-12-29','2026-12-30','#174',...updates])assert.ok(text.includes(word),word);
    assert.equal(await page.locator('#search-input').inputValue(),'HEIC');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
@@ -165,6 +167,10 @@ async function checkHistory(page, url) {
    const box=await sharing.boundingBox();
    assert.ok(box.y>=0&&box.y+Math.min(box.height,850)<=950,'family card in view at '+width+'px '+JSON.stringify(box));
    await screenshot(page,'ph-sharing-'+language+'-'+width+'.png');
+   if(screenshots){
+     await matching.first().evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+     await screenshot(page,'ph-sharing-ready-'+language+'-'+width+'.png');
+   }
    if(width<=390){
      await sharing.getByText(updates.at(-1)).first().evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
      await screenshot(page,'ph-playback-review-'+language+'.png');

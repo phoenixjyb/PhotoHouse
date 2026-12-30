@@ -490,7 +490,7 @@ the source. The worker and the API need the same database and library.
   apply to both groups. This option leaves the hash queue alone.
 - Before Windows activation, check the batch counts without `--execute`. Use
   generated photos to verify that approval releases the job, both previews
-  open, the uploader sees **Ready**, and a second run produces no duplicates.
+  open, the uploader sees **Photo ready to view**, and a second run produces no duplicates.
   JPEG and PNG keep the Rust path with Pillow fallback. HEIC needs the pinned
   Pillow decoder in the worker environment too.
 - Before rolling back, retain a reader and review path that understands

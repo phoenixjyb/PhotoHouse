@@ -102,7 +102,7 @@ A relative joins one library, sends a batch from their phone and adds a memory. 
 - Choose up to 100 items. Each photo can be up to 25 MiB, including supported HEIC stills. MOV and MP4 videos can resume up to 16 GiB each. / 每批最多 100 项。单张照片不超过 25 MiB，支持符合要求的 HEIC 静态照片。MOV 和 MP4 视频每个最多 16 GiB，可断点续传。
 - Open the Upload centre in My uploads to see how many of your files still need to finish, await review or have been approved in this library. The remaining size reflects what the server received. To resume, reselect the same file in the same browser. / 打开「我的上传」里的「上传中心」，查看自己在当前相册库中未完成、待审核和已通过的文件数。剩余大小按服务器实际收到的数据计算。中断后，请在原浏览器中重新选择同一文件续传。
 - The gallery bell shows your recent approvals in this library. A new dot appears when the photo or video is ready to open, even if you read the approval earlier. Read marks stay in this browser. / 点相册上方的铃铛打开「上传动态」，查看自己在当前相册库最近通过审核的上传。即使审核通知已读，照片可查看或视频可播放时也会再次出现未读圆点。已读标记仅保存在此浏览器中。
-- In local testing, choose “Preview now” to open an approved photo while its thumbnail is being prepared. The usual ready notice still arrives later. / 本地测试版中，照片通过审核后，点「立即预览」就能先看这张照片。后台缩略图生成后，仍会收到就绪提醒。
+- In the local version, choose “Preview now” after approval. You can close the gallery while the larger preview is prepared. Look for “Photo ready to view” in Upload updates. / 在本地测试版中，照片通过审核后，点「立即预览」就能先看。关掉相册也不影响后台处理。较大的预览图生成后，「上传动态」会显示「照片已可查看」。
 - In local testing, Upload updates tells you when video preparation has stopped. The original is saved. With playback preparation enabled, an authorized owner can find the video number and upload date in Upload review. Choose “Check playback again” to see the latest status without restarting the job. / 在本地测试版中，如果视频播放准备已停止，「上传动态」会提示你。原视频已保存。启用播放准备功能后，有审核权限的相册主人可在「上传审核」中核对视频编号和上传时间。「重新检查播放状态」只会更新状态，不会重新处理视频。
 - When video processing is configured, an authorized owner can request a silent video preview of up to 4 seconds. Press Play to watch. The original stays private and approval is a separate choice. / 配置视频处理工具后，有审核权限的相册主人可以点「预览视频」，再点播放，观看最长 4 秒的无声片段。原视频仍然保密，是否批准由相册主人另行决定。
 - Owners can read Family notes and approve each upload. Contributors can choose up to 48 approved items across pages. A photo and video kept their order after saving and reopening a story locally. / 相册主人可查看家庭留言并逐条审核。协作者可跨页选取最多 48 项已通过审核的内容。本地测试中，保存故事后再次打开，照片和视频的顺序保持不变。
@@ -110,11 +110,12 @@ A relative joins one library, sends a batch from their phone and adds a memory. 
 
 **Gaps / 差距**
 
+- On Windows, test background previews for manually approved photos alongside automatic imports. Check that both queues keep moving and that each photo appears once. / 还需在 Windows 上同时测试手动审核通过的照片和自动导入的照片，确认两类照片都能持续生成缩略图，每张只出现一次。
 - A real iPhone transfer over a changing connection and playback of the approved video still need a household test. / 还需用家里的 iPhone 在切换网络时试传，并在视频审核通过后确认能正常播放。
 
 **Next / 下一步:** Invite a relative with an iPhone. Interrupt a video upload, resume it and check for one receipt. Approve each item, then reopen the story from a second account. / 邀请一位使用 iPhone 的家人，中断视频上传再续传，确认只有一份回执。逐项审核后，用另一账号打开保存的故事。
 
-**Delivery / 交付背景:** The Windows release includes invitations and upload recovery from PRs #167–172, the upload centre from #173 and Upload updates from #174. “Preview now” is still in local review. / Windows 版本已包含 PR #167–172 的邀请与上传恢复、#173 的上传中心和 #174 的上传动态。「立即预览」仍在本地评审中。
+**Delivery / 交付背景:** Windows includes invitations and upload recovery from PRs #167–172, the upload centre from #173 and Upload updates from #174. “Preview now” and background previews for manually approved photos are in local review. / Windows 版本已包含 PR #167–172 的邀请与上传恢复、#173 的上传中心和 #174 的上传动态。「立即预览」和手动审核后的后台缩略图生成功能仍在本地评审中。
 
 **Acceptance / 验收背景:** A real iPhone trial is pending. This release did not enable automatic video preparation. Check approval and playback separately. / 仍需用真实 iPhone 试用。本次发布未启用视频自动转码，收到上传回执后还要分别确认审核结果和播放状态。
 
@@ -126,6 +127,7 @@ A relative joins one library, sends a batch from their phone and adds a memory. 
 - 2026-12-29 · Edge and WebKit on Mac · Jude showed two files waiting for review, then two approved. From My uploads, a contributor saved and reopened a story with the test video and photo in the chosen order. / Mac 上的 Edge 与 WebKit · 小贾先显示 2 项待审核，审核后显示 2 项已通过。协作者从「我的上传」选取测试视频和照片，保存并重新打开故事后，顺序与选择一致。
 - 2026-12-30 · PR #174 · A generated HEIC upload resumed once, stayed private until approval and opened upright. Windows served the release over HTTPS. / PR #174 · 测试用 HEIC 照片续传成功，批准前保持私密，打开后方向正确。Windows 已通过 HTTPS 提供该版本。
 - 2026-12-30 · Edge and WebKit on Mac · A 512-pixel preview opened by touch and keyboard. The later ready notice opened the 720-pixel thumbnail. / Mac 上的 Edge 与 WebKit · 通过触摸和键盘打开 512 像素预览，就绪提醒出现后打开了 720 像素缩略图。
+- 2026-12-30 · Mac · A generated HEIC upload went from “Photo approved” to “Photo ready to view”. Both preview sizes opened. A repeat run created no duplicates. / Mac · 测试用 HEIC 照片的状态从「照片已通过审核」变为「照片已可查看」。两种尺寸的预览都能打开，再次运行没有产生重复项。
 
 <a id="automatic-intake"></a>
 

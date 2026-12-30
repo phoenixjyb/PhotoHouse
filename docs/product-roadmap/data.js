@@ -294,8 +294,8 @@ window.PHOTOHOUSE_ROADMAP = {
           "zh": "点相册上方的铃铛打开「上传动态」，查看自己在当前相册库最近通过审核的上传。即使审核通知已读，照片可查看或视频可播放时也会再次出现未读圆点。已读标记仅保存在此浏览器中。"
         },
         {
-          "en": "In local testing, choose “Preview now” to open an approved photo while its thumbnail is being prepared. The usual ready notice still arrives later.",
-          "zh": "本地测试版中，照片通过审核后，点「立即预览」就能先看这张照片。后台缩略图生成后，仍会收到就绪提醒。"
+          "en": "In the local version, choose “Preview now” after approval. You can close the gallery while the larger preview is prepared. Look for “Photo ready to view” in Upload updates.",
+          "zh": "在本地测试版中，照片通过审核后，点「立即预览」就能先看。关掉相册也不影响后台处理。较大的预览图生成后，「上传动态」会显示「照片已可查看」。"
         },
         {
           "en": "In local testing, Upload updates tells you when video preparation has stopped. The original is saved. With playback preparation enabled, an authorized owner can find the video number and upload date in Upload review. Choose “Check playback again” to see the latest status without restarting the job.",
@@ -316,6 +316,10 @@ window.PHOTOHOUSE_ROADMAP = {
       ],
       "gaps": [
         {
+          "en": "On Windows, test background previews for manually approved photos alongside automatic imports. Check that both queues keep moving and that each photo appears once.",
+          "zh": "还需在 Windows 上同时测试手动审核通过的照片和自动导入的照片，确认两类照片都能持续生成缩略图，每张只出现一次。"
+        },
+        {
           "en": "A real iPhone transfer over a changing connection and playback of the approved video still need a household test.",
           "zh": "还需用家里的 iPhone 在切换网络时试传，并在视频审核通过后确认能正常播放。"
         }
@@ -325,8 +329,8 @@ window.PHOTOHOUSE_ROADMAP = {
         "zh": "邀请一位使用 iPhone 的家人，中断视频上传再续传，确认只有一份回执。逐项审核后，用另一账号打开保存的故事。"
       },
       "delivery_note": {
-        "en": "The Windows release includes invitations and upload recovery from PRs #167–172, the upload centre from #173 and Upload updates from #174. “Preview now” is still in local review.",
-        "zh": "Windows 版本已包含 PR #167–172 的邀请与上传恢复、#173 的上传中心和 #174 的上传动态。「立即预览」仍在本地评审中。"
+        "en": "Windows includes invitations and upload recovery from PRs #167–172, the upload centre from #173 and Upload updates from #174. “Preview now” and background previews for manually approved photos are in local review.",
+        "zh": "Windows 版本已包含 PR #167–172 的邀请与上传恢复、#173 的上传中心和 #174 的上传动态。「立即预览」和手动审核后的后台缩略图生成功能仍在本地评审中。"
       },
       "acceptance_note": {
         "en": "A real iPhone trial is pending. This release did not enable automatic video preparation. Check approval and playback separately.",
@@ -383,6 +387,15 @@ window.PHOTOHOUSE_ROADMAP = {
           "label": {
             "en": "Edge and WebKit on Mac · A 512-pixel preview opened by touch and keyboard. The later ready notice opened the 720-pixel thumbnail.",
             "zh": "Mac 上的 Edge 与 WebKit · 通过触摸和键盘打开 512 像素预览，就绪提醒出现后打开了 720 像素缩略图。"
+          },
+          "at": "2026-12-30",
+          "state": "verified"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Mac · A generated HEIC upload went from “Photo approved” to “Photo ready to view”. Both preview sizes opened. A repeat run created no duplicates.",
+            "zh": "Mac · 测试用 HEIC 照片的状态从「照片已通过审核」变为「照片已可查看」。两种尺寸的预览都能打开，再次运行没有产生重复项。"
           },
           "at": "2026-12-30",
           "state": "verified"
