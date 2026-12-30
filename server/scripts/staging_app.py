@@ -7,6 +7,7 @@ Importing this module never imports the application, opens storage or starts ser
 """
 import argparse
 from dataclasses import dataclass
+from inspect import signature
 import ipaddress
 import json
 import math
@@ -635,12 +636,19 @@ def serve(config, *, server_run=None, photo_cache=None, prepared_index=None,
           upload_playback_root=None, upload_playback_library=None):
     delivery_paths(config, photo_cache, prepared_index, prepared_root, prepared_sha256,
                    video_moment_catalog, video_moment_sha256, upload_playback_root, upload_playback_library)
-    if video_moment_catalog is None:
-        app = config.build_app(photo_cache=photo_cache)
+    # Legacy wrappers bind their own media and expose a zero-argument factory.
+    # Inspect before construction: retrying a failed factory could start it twice.
+    build = config.build_app
+    if not signature(build).parameters:
+        if photo_cache is not None or video_moment_catalog is not None:
+            raise InvalidConfiguration()
+        app = build()
+    elif video_moment_catalog is None:
+        app = build(photo_cache=photo_cache)
     else:
-        app = config.build_app(photo_cache=photo_cache, prepared_index=prepared_index, prepared_root=prepared_root,
-                               prepared_sha256=prepared_sha256, video_moment_catalog=video_moment_catalog,
-                               video_moment_sha256=video_moment_sha256)
+        app = build(photo_cache=photo_cache, prepared_index=prepared_index, prepared_root=prepared_root,
+                    prepared_sha256=prepared_sha256, video_moment_catalog=video_moment_catalog,
+                    video_moment_sha256=video_moment_sha256)
     if prepared_index is not None and video_moment_catalog is None:
         from dataclasses import replace
         from app.access.prepared_video import PreparedVideos

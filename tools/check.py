@@ -111,7 +111,7 @@ API_TESTS = (
     "test_visual_vector_worker.py", "test_immutable_image_worker.py",
     "test_approved_workers_c2_compatibility.py", "test_approved_workers_d1_compatibility.py", "test_approved_workers_e7_compatibility.py", "test_approved_workers_f2_compatibility.py",
     "test_initialize_original_deletions.py",
-    "test_staging_config.py", "test_staging_package.py",
+    "test_staging_config.py", "test_staging_launcher.py", "test_staging_package.py",
     "test_database_preparation.py", "test_fullsize_preparation.py",
     "test_bad_video_recovery.py", "test_protected_prepared_video.py", "test_prepared_gallery.py",
     "test_uploaded_video_tasks.py", "test_video_moments.py",

@@ -43,6 +43,48 @@ class StagingLauncherTests(unittest.TestCase):
         self.assertIs(app.state.upload_review_runtime.photo_cache, app.state.media_runtime.photo_cache)
         self.assertEqual(app.state.upload_review_runtime.upload.original_roots, config.original_roots)
 
+    def test_fixed_media_factory_needs_no_cache_keyword_and_preserves_tls(self):
+        calls = []
+        class FixedMedia(staging_app.StagingConfiguration):
+            def build_app(self):
+                calls.append('built')
+                return super().build_app()
+
+        config = FixedMedia(**vars(staging_app.parse_configuration(self.value)))
+        server = Mock()
+        staging_app.serve(config, server_run=server)
+        self.assertEqual(calls, ['built'])
+        server.assert_called_once()
+        self.assertEqual(server.call_args.kwargs, config.server_options())
+        self.assertIsNone(server.call_args.args[0].state.media_runtime.photo_cache)
+
+        # An older factory must not silently discard an explicit option.
+        for options in [dict(photo_cache=self.root/'cache'),
+                        dict(prepared_index=self.root/'index', prepared_root=self.root/'prepared',
+                             prepared_sha256='1'*64, video_moment_catalog=self.root/'moments',
+                             video_moment_sha256='2'*64)]:
+            with self.subTest(options=list(options)), self.assertRaises(staging_app.InvalidConfiguration):
+                staging_app.serve(config, server_run=server, **options)
+        self.assertEqual(calls, ['built'])
+        server.assert_called_once()
+
+    def test_required_keyword_adapter_and_internal_factory_errors_are_not_retried(self):
+        calls = []
+        class Adapter(staging_app.StagingConfiguration):
+            def build_app(self, *, photo_cache):
+                calls.append(photo_cache)
+                if photo_cache is not None:
+                    raise TypeError('factory failure')
+                return super().build_app()
+
+        config = Adapter(**vars(staging_app.parse_configuration(self.value)))
+        server = Mock()
+        staging_app.serve(config, server_run=server)
+        with self.assertRaisesRegex(TypeError, 'factory failure'):
+            staging_app.serve(config, server_run=server, photo_cache=self.root/'cache')
+        self.assertEqual(calls, [None, self.root/'cache'])
+        server.assert_called_once()
+
     def write(self, value=None):
         self.path.write_text(json.dumps(self.value if value is None else value))
 
