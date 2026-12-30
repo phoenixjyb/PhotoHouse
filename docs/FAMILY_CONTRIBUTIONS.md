@@ -482,11 +482,17 @@ the source. The worker and the API need the same database and library.
   The original stays private until approval. Review and display use JPEG previews
   stripped of embedded metadata. Unsupported sequences and other HEIF codecs
   need conversion. Live Photo pairing is separate.
-- On approval the supported CPU jobs are thumbnails and perceptual hashing.
-  JPEG and PNG retain the existing Rust thumbnail path with Pillow fallback.
-  Before activating on Windows, update separately packaged worker selectors and
-  verify both derivative sizes and the hash using generated files. Existing
-  image embedding, face and caption workers remain unchanged.
+- Approval queues separate thumbnail and perceptual hash jobs. By default the
+  [Family thumbnail worker](../rust/family-thumbnail/README.md) handles only
+  automatic uploads from its configured intake account. To include manually
+  approved contributor photos, qualify the current worker package with
+  `--include-reviewed-photos`. The configured library and earliest upload time
+  apply to both groups. This option leaves the hash queue alone.
+- Before Windows activation, check the batch counts without `--execute`. Use
+  generated photos to verify that approval releases the job, both previews
+  open, the uploader sees **Ready**, and a second run produces no duplicates.
+  JPEG and PNG keep the Rust path with Pillow fallback. HEIC needs the pinned
+  Pillow decoder in the worker environment too.
 - Before rolling back, retain a reader and review path that understands
   `image/heic`. Older upload histories and review lists can reject pages with
   these receipts. Keep the sources, pending transfers and review records intact.

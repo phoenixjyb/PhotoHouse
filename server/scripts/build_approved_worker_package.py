@@ -31,6 +31,7 @@ FILES = tuple(sorted([
         'visual_vector_loader', 'visual_vector_publication', 'visual_vector_worker')),
     *('scripts/' + name + '.py' for name in (
         'home_media_worker', 'home_preparation_resources', 'home_memory_envelope',
+        'bounded_windows_job', 'run_family_thumbnail_batch',
         'image_embedding_receipts', 'image_preprocessing_receipts',
         'run_approved_cpu_worker', 'run_approved_video_worker',
         'run_approved_image_embed_worker', 'run_approved_video_embed_worker',

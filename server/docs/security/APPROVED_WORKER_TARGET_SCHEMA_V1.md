@@ -9,7 +9,12 @@ python scripts/build_approved_worker_package.py \
   --out /absolute/path/to/new-workers.zip
 ```
 
-The supported packaging targets are `a0c9d2e4f817` and `b1d7e4a9c230`. Omitting the option preserves the existing a0 archive metadata and byte format. The option changes only `manifest.json`'s `schema_revision`; the same fixed 21 Git blobs, source hashes and inactive/source-only flags remain in the archive. Unknown targets are rejected before archive creation. The CLI receipt reports the selected target along with the actual ZIP hash.
+Supported packaging targets are `a0c9d2e4f817` (default), `b1d7e4a9c230`,
+`c2e6b8a1d490`, `d1f6a8c3e920`, `e7c1a9d5b304` and `f2a8c5d1e640`.
+For a fixed commit, selecting a different target changes only
+`schema_revision` in `manifest.json`. All source members, hashes and inactive
+flags stay the same. The builder refuses unknown targets and reports the
+selected target and ZIP hash on success.
 
 This metadata is the intended qualification target, not a runtime compatibility probe. It neither installs nor migrates a database, starts a worker, includes dependencies or qualifies native execution. Each worker's actual schema admission and native checks still apply. An explicit b1 synthetic canary also needs its own `--schema-revision b1d7e4a9c230`; packaging a b1 manifest does not select that canary option automatically.
 

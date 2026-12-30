@@ -18,6 +18,20 @@ in Unix seconds. Supply the catalog, private derivative and stop paths, and an
 `--originals-root` for each allowed root. The default invocation reports the
 eligible count read-only.
 
+To include contributor photos after manual approval, pass
+`--include-reviewed-photos`. The read-only result then splits the next batch
+into `automatic` and `reviewed` counts. Both use the same `--library` and
+`--since` (upload time). Automatic uploads from other accounts stay out of
+scope. Only a single active library assignment matching the upload destination
+qualifies. Intake goes first, then the queues alternate until one empties.
+They share one eight-photo limit. A changed upload receipt cancels publication
+of the staged result.
+
+The [worker source package](../../server/scripts/build_approved_worker_package.py)
+includes the dispatcher and Job helper. HEIC stills bypass the Rust executable
+and use the [pinned photo decoder](../../config/requirements-photos.lock).
+When it is missing, HEIC jobs stay pending without using a batch slot.
+
 Execution takes `--execute`, `--renderer`, and `--renderer-sha256` under an
 operator-launched Windows Job with a 20% hard CPU cap, 1,536 MiB aggregate
 memory, six processes and kill-on-close. Use the existing 145-second supervisor
