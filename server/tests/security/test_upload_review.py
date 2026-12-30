@@ -441,7 +441,7 @@ class UploadReviewTests(unittest.TestCase):
             base = f'/admin/uploads/{asset}/review?library=family-a'
             prior = self._review(asset).json()
             self.assertNotIn('notes_available', prior)
-            for version in ('0', '3', '2&version=2'):
+            for version in ('0', '4', '2&version=2'):
                 invalid = self.client.post(base + '&version=' + version,
                                            headers=self._headers(f.owner_token), json={})
                 self.assertEqual(400, invalid.status_code)
@@ -457,6 +457,141 @@ class UploadReviewTests(unittest.TestCase):
             self.assertIn(denied.status_code, (401, 403))
             self.assertNotIn('notes_available', denied.text)
             self.assertEqual([], self._rows('SELECT * FROM access_asset_libraries WHERE asset_id=?', (asset,)))
+
+    def _addressed_photo(self, width=640):
+        f = self.fixture
+        return f.uploads.store(f.member_token, promotion_base.png(width, 480),
+                               'one.png', 'a' * 32, 'family-a')['asset_id']
+
+    def _decision(self, asset):
+        response = self.client.post(f'/admin/uploads/{asset}/review?library=family-a&version=3',
+                                    headers=self._headers(self.fixture.owner_token), json={})
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()
+
+    def _reject(self, asset, plan, *, token=None, library='family-a'):
+        return self.client.post(f'/admin/uploads/{asset}/reject?library={library}',
+                                headers=self._headers(token or self.fixture.owner_token),
+                                json={'plan': plan})
+
+    def test_reject_keeps_original_and_jobs_private_across_retry_and_old_approval(self):
+        from app.access.service import Conflict
+        from app.access.upload_updates import upload_updates
+        f = self.fixture
+        aid = self._addressed_photo()
+        # Old unassignments can still have a historical approval mode.
+        f.mutate("UPDATE access_uploads SET approval_mode='automatic' WHERE asset_id=?", (aid,))
+        source = Path(self._rows('SELECT path FROM assets WHERE id=?', (aid,))[0][0])
+        keep = source.read_bytes()
+        before = self._rows('SELECT * FROM tasks ORDER BY id')
+        first, stale = self._decision(aid), self._decision(aid)
+        self.assertNotIn(str(f.incoming), first['reject_plan'])
+        self.assertEqual(self._reject(aid, first['plan']).status_code, 400)
+        self.assertEqual(self._approve(aid, first['reject_plan']).status_code, 400)
+        for _ in range(2):
+            response = self._reject(aid, first['reject_plan'])
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.json(), dict(asset_id=aid, library_id='family-a', state='rejected'))
+            self.assertIn('no-store', response.headers['cache-control'])
+        self.assertEqual(self._reject(aid, stale['reject_plan']).status_code, 409)
+        self.assertEqual(self._approve(aid, stale['plan']).status_code, 409)
+        self.assertEqual(self.runtime.list(f.owner_token, 'family-a', 1)['total'], 0)
+        self.assertEqual(f.uploads.centre(f.member_token, 'family-a')['awaiting_review'], 0)
+        self.assertEqual(f.uploads.history(f.member_token)['items'][0]['state'], 'unavailable')
+        updates = upload_updates(f.uploads, f.member_token, 'family-a', 1, None)
+        self.assertEqual((updates['items'], updates['pending']), ([], False))
+        self.assertNotIn(aid, f.gallery(f.owner_token))
+        self.assertEqual(self._rows('SELECT * FROM access_asset_libraries WHERE asset_id=?',(aid,)), [])
+        self.assertEqual(len(self._rows("SELECT 1 FROM access_audit WHERE action='web.reject_upload'")), 1)
+        self.assertEqual(len(self._rows("SELECT 1 FROM access_provisioning_receipts")), 1)
+        self.assertEqual(self._review(aid).status_code, 401)
+        self.assertEqual(self.client.get(f'/admin/uploads/{aid}/preview?library=family-a',
+                         headers=self._headers(f.owner_token)).status_code, 401)
+        self.runtime.set_policy(f.owner_token, 'family-a', f.member_id, 'on')
+        with self.assertRaises(Conflict):
+            f.uploads.store(f.member_token, keep, 'again.png', 'c'*32, 'family-a')
+        self.assertEqual(self._rows('SELECT * FROM tasks ORDER BY id'), before)
+        self.assertEqual(source.read_bytes(), keep)
+        self.assertEqual(list(f.originals.iterdir()), [])
+
+    def test_rejected_video_completion_retry_is_unavailable_and_never_mapped(self):
+        from app.access.resumable import Transfers
+        f = self.fixture
+        data = (ROOT / 'tests/security/fixtures/home-video.mp4').read_bytes()
+        transfers = Transfers(f.uploads)
+        digest = sha256(data).hexdigest()
+        row = transfers.create(f.member_token, dict(request_id='a'*32, batch='b'*32,
+            filename='private.mp4', bytes=len(data), sha256=digest, kind='video',
+            destination_library_id='family-a'))
+        uid = row['upload_id']
+        transfers.append(f.member_token, uid, 0, data, digest)
+        aid = transfers.complete(f.member_token, uid)['asset_id']
+        path = Path(self._rows('SELECT path FROM assets WHERE id=?', (aid,))[0][0])
+        decision = self._decision(aid)
+        self.assertEqual(self._reject(aid, decision['reject_plan']).status_code, 200)
+        self.assertEqual(transfers.complete(f.member_token, uid)['approval_state'], 'unavailable')
+        self.assertEqual(path.read_bytes(), data)
+        self.assertEqual(self.runtime.list(f.owner_token, 'family-a', 1)['items'], [])
+        self.assertNotIn(aid, f.gallery(f.member_token))
+
+    def test_rejection_blocks_late_auto_approval_and_notes_but_not_new_media(self):
+        from app.access.annotations import Annotations
+        f = self.fixture
+        aid = self._addressed_photo()
+        plan = self._decision(aid)['reject_plan']
+        self.assertEqual(self._reject(aid, plan).status_code, 200)
+        self.runtime.set_policy(f.owner_token, 'family-a', f.member_id, 'on')
+        self.assertFalse(self.runtime.auto_approve(f.member_token, 'family-a', int(aid)))
+        with f.access.connection_factory() as db:
+            notes = Annotations(promotion_base.AccessService(db, clock=f.access.clock))
+            with self.assertRaises(promotion_base.AccessDenied):
+                notes.list(f.owner_token, 'family-a', int(aid), 1)
+        newer = self._addressed_photo(659)
+        self.assertTrue(self.runtime.auto_approve(f.member_token, 'family-a', int(newer)))
+        gallery = f.gallery(f.owner_token)
+        self.assertNotIn(aid, gallery)
+        self.assertIn(newer, gallery)
+
+    def test_rejection_cannot_cross_owners_targets_or_an_approval(self):
+        f = self.fixture
+        legacy = self._upload(promotion_base.png(643, 480))['asset_id']
+        self.assertNotIn('reject_plan', self._decision(legacy))
+        aid = self._addressed_photo()
+        decision = self._decision(aid)
+        plan = decision['reject_plan']
+        changed = json.loads(plan)
+        changed['seal'] = '0' * 64
+        self.assertEqual(self._reject(legacy, plan).status_code, 400)
+        self.assertEqual(self._reject(aid, json.dumps(changed)).status_code, 409)
+        self.assertEqual(self._reject(aid, plan, token=f.member_token).status_code, 401)
+        self.assertEqual(self._reject(aid, plan, token=f.other_token, library='family-b').status_code, 400)
+        self.client.cookies.set(COOKIE, f.owner_token)
+        self.assertEqual(self.client.post(f'/admin/uploads/{aid}/reject?library=family-a',
+                                        json={'plan':plan}).status_code, 403)
+        self.client.cookies.clear()
+        self.assertEqual(self._approve(aid, decision['plan']).status_code, 200)
+        self.assertEqual(self._reject(aid, plan).status_code, 409)
+        self.assertIn(aid, f.gallery(f.owner_token))
+        self.assertEqual(self._rows("SELECT 1 FROM access_audit WHERE action='web.reject_upload'"), [])
+
+    def test_rejection_preserves_authority_and_rolls_back_on_receipt_failure(self):
+        f = self.fixture
+        aid = self._addressed_photo()
+        plan = self._decision(aid)['reject_plan']
+        f.mutate("""CREATE TRIGGER refuse_audit BEFORE INSERT ON access_audit
+                    BEGIN SELECT RAISE(ABORT,'synthetic failure'); END""")
+        self.assertEqual(self._reject(aid, plan).status_code, 503)
+        self.assertEqual(self._rows("SELECT 1 FROM access_provisioning_receipts"), [])
+        self.assertEqual(self.runtime.list(f.owner_token, 'family-a', 1)['total'], 1)
+        f.mutate("DROP TRIGGER refuse_audit")
+        f.mutate('UPDATE access_memberships SET revision=revision+1 WHERE account_id=?', (f.member_id,))
+        self.assertEqual(self._reject(aid, plan).status_code, 409)
+        plan = self._decision(aid)['reject_plan']
+        f.mutate("UPDATE access_memberships SET status='revoked' WHERE account_id=?", (f.member_id,))
+        self.assertEqual(self._reject(aid, plan).status_code, 409)
+        f.mutate("DELETE FROM access_operators WHERE account_id=?", (f.owner_id,))
+        self.assertEqual(self._reject(aid, plan).status_code, 401)
+        self.assertEqual(self._rows('SELECT status FROM assets WHERE id=?', (aid,))[0][0], 'active')
 
     def test_shared_member_inbox_counts_and_rows_exclude_other_destinations(self):
         f = self.fixture

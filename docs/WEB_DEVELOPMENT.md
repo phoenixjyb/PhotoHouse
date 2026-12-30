@@ -49,13 +49,35 @@ It describes what this browser remembers. Only the server can confirm whether
 there are unfinished transfers. An old local pointer can outlive a successful
 transfer when a reply is lost or another tab finishes it.
 
-Owners can step through a snapshot of up to ten inbox items. Each item needs
-its own review plan and explicit approval. Skipping makes no write. If an
-approval receipt is lost, an explicit retry uses the same plan. The page
-summary reloads the inbox once and lets the owner open the gallery separately.
-The optional `version=2` review response advertises whether the item has a
-matching destination for notes. The notes endpoint checks access again when
-the owner expands the section. The original review response stays unchanged.
+### Upload review / 上传审核
+
+An authorized library owner can open one upload or review up to ten items in
+sequence. Each decision applies to the photo or video shown in the dialog.
+
+| Action | What happens |
+| --- | --- |
+| **Skip / 跳过** | Leaves the upload in the queue for later. |
+| **Reject upload / 拒绝上传** | **Confirm rejection / 确认拒绝** removes this item from review. The original stays private, outside the gallery. There is no undo in the web app. |
+| **Approve upload / 批准上传** | Adds the upload to the selected library and releases its staged processing jobs. |
+
+Rejection is available only for an upload addressed to the selected library.
+An older upload without a destination may be reviewable in several libraries.
+The owner can still skip it. If a response is lost, retry the same decision
+or close the dialog to refresh. The page summary counts each outcome separately.
+
+The web client requests `version=3` on `POST /admin/uploads/{asset_id}/review`.
+It falls back to version 2 and then the original response on an unsupported
+version. Version 2 adds the destination-bound notes flag. Version 3 can also
+return a separate `reject_plan`. Only an explicit confirmation sends that
+plan to `POST /admin/uploads/{asset_id}/reject?library=…`. Both decisions
+require an active owner with operator access and a current uploader membership.
+
+Rejection leaves the receipt in private incoming storage, with no library
+mapping. The asset status becomes `rejected` in the same transaction as the
+decision receipt and audit entry. Existing files and job records stay intact.
+The uploader's history shows the item as unavailable. It no longer counts as
+pending or generates an approval or readiness notice. Retrying identical bytes
+from the same account to the same library cannot reopen that review.
 
 My uploads can pass up to 48 approved owner or contributor uploads from the
 current library to the guided story editor in selection order. The temporary

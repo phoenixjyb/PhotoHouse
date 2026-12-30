@@ -107,6 +107,24 @@ try:
     for line in sys.stdin:
         message = json.loads(line)
         if message.get('command') == 'quit': break
+        if message.get('command') == 'addressed-pair':
+            from app.access.resumable import Transfers
+            output = io.BytesIO()
+            with Image.new('RGB', (640, 480), '#9bb8c4') as photo:
+                photo.paste('#d1ded9', (0, 280, 640, 480))
+                photo.save(output, 'JPEG')
+            uploads_runtime = client.app.state.upload_runtime
+            photo_id = uploads_runtime.store(fixture.member_token, output.getvalue(),
+                'synthetic.jpg', '1'*32, 'family-a')['asset_id']
+            transfer = Transfers(uploads_runtime)
+            digest = hashlib.sha256(short_clip).hexdigest()
+            uid = transfer.create(fixture.member_token, dict(request_id='3'*32, batch='2'*32,
+                filename='clip.mp4', bytes=len(short_clip), sha256=digest, kind='video',
+                destination_library_id='family-a'))['upload_id']
+            transfer.append(fixture.member_token, uid, 0, short_clip, digest)
+            clip_id = transfer.complete(fixture.member_token, uid)['asset_id']
+            print(json.dumps(dict(id=message['id'], photo=photo_id, video=clip_id)), flush=True)
+            continue
         if message.get('command') == 'phone-fixtures':
             import pillow_heif
             with Image.new('RGB', (720, 480), '#ab293a') as photo:

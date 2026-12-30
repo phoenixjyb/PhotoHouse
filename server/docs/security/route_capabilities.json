@@ -32,7 +32,7 @@
   "home.discovery.delivery.read": "Anonymous reviewed discovery for the exact Home catalog and source index, preserving v3 media capabilities; no identity inference, account grant or live database access.",
   "upload.submit": "Verified principal holding at least one approved, unexpired membership in an active library. A new upload may explicitly bind one current member library as its destination; without eligible automatic policy it stays private until reviewed promotion.",
   "caption.write": "Any approved membership in the selected library. Viewers retain this permission alongside contributors and owners. Only where the asset has no current caption, so this cannot take a description away.",
-  "upload.review": "Explicit enabled runtime AND current operator and approved owner of selected active library. Pending upload must belong to a current approved member of this library. Sealed single-photo approval moves bytes and maps the asset atomically; no TV publication or job control.",
+  "upload.review": "Enabled runtime, current operator and approved owner of the selected active library. The uploader must be a current approved member. Approval moves and assigns one file. A separately sealed rejection keeps an explicitly addressed original private and unmapped.",
   "upload.auto_policy.manage": "Current owner of the selected active library may read the default-off per-member policy; enabling additionally requires registered operator authority and a current approved target member. A policy only affects future destination-bound uploads, never anonymous TV publication.",
   "upload.auto_progress.read": "Current registered operator and approved owner of the selected active library. Read-only access to automatic photo processing status.",
   "library.transfer": "Active system operator and approved owner of both source and destination. Sealed bounded review of assets, audiences, stories and albums; atomic mapping and story move, replay validation; no media bytes, person ownership or Home publication changes.",
@@ -3681,6 +3681,20 @@
    "scope": "Single selected library and currently approved uploader; pending incoming photos only.",
    "current_control": "Operator plus owner, same-origin cookie CSRF or explicit bearer, no-store. Explicit runtime opt-in; sealed audience and actor-bound single-photo review; fresh authorization inside writer lock; idempotent exact receipt; bounded private JPEG preview with post-render authorization.",
    "gap": "Source and synthetic tests; live activation and family acceptance remain separate."
+  },
+  {
+   "source": "backend/app/access/upload_review.py",
+   "owner": "router",
+   "method": "POST",
+   "path": "/admin/uploads/{asset_id}/reject",
+   "handler": "reject_upload",
+   "surface": "photohouse",
+   "capabilities": [
+    "upload.review"
+   ],
+   "scope": "One unmapped incoming photo or video addressed to this library.",
+   "current_control": "Current owner and operator, current uploader membership, same-origin cookie CSRF or explicit bearer, no-store. A separate sealed decision is rechecked under the writer lock. Receipt, audit and inactive status commit together. The original remains private.",
+   "gap": "Older uploads without a destination retain their existing review path."
   },
   {
    "source": "backend/app/access/upload_review.py",

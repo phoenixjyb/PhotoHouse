@@ -84,6 +84,7 @@ class Annotations:
         session = self.access._session(token)
         upload = self.access._one('''SELECT u.account_id,u.batch,u.destination_library_id,
             u.state,m.library_id AS assigned_library FROM access_uploads u
+            JOIN assets a ON a.id=u.asset_id AND (a.status IS NULL OR a.status='active')
             LEFT JOIN access_asset_libraries m ON m.asset_id=u.asset_id
             WHERE u.asset_id=?''', (asset,))
         if upload is None or upload['destination_library_id'] != library:
@@ -114,6 +115,7 @@ class Annotations:
         account = member['account_id']
         if asset is None:
             row = self.access._one('''SELECT 1 FROM access_uploads u
+                JOIN assets a ON a.id=u.asset_id AND (a.status IS NULL OR a.status='active')
                 LEFT JOIN access_asset_libraries m ON m.asset_id=u.asset_id
                 WHERE u.account_id=? AND u.destination_library_id=? AND u.batch=?
                 AND ((u.state='incoming' AND m.library_id IS NULL)
@@ -187,8 +189,9 @@ class Annotations:
                 library, asset or self._first_asset(author, library, batch))
 
     def _first_asset(self, author, library, batch):
-        row = self.db.execute('''SELECT asset_id FROM access_uploads WHERE account_id=?
-            AND destination_library_id=? AND batch=? ORDER BY asset_id LIMIT 1''',
+        row = self.db.execute('''SELECT u.asset_id FROM access_uploads u
+            JOIN assets a ON a.id=u.asset_id AND (a.status IS NULL OR a.status='active')
+            WHERE u.account_id=? AND u.destination_library_id=? AND u.batch=? ORDER BY u.asset_id LIMIT 1''',
             (author, library, batch)).fetchone()
         if row is None:
             raise AccessDenied('Access denied')

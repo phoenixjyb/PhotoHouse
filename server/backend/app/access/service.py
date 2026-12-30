@@ -328,14 +328,19 @@ class AccessService:
         session = self._session(token)
         if not self._may_submit(session['account_id']):
             raise AccessDenied('Access denied')
-        return self._one("""SELECT u.asset_id,u.incoming_label,u.batch,u.sha256,
-            u.bytes,a.mime,a.width,a.height,a.path,u.destination_library_id FROM access_uploads u
+        existing = self._one("""SELECT u.asset_id,u.incoming_label,u.batch,u.sha256,
+            u.bytes,a.mime,a.width,a.height,a.path,u.destination_library_id,a.status FROM access_uploads u
             JOIN assets a ON a.id=u.asset_id
             WHERE u.account_id=? AND u.sha256=? AND u.destination_library_id IS ?
             AND u.state='incoming'
             AND NOT EXISTS (SELECT 1 FROM access_asset_libraries m WHERE m.asset_id=u.asset_id)
             ORDER BY u.asset_id LIMIT 1""",
             (session['account_id'], digest, destination_library_id))
+        # A retry of rejected bytes must neither queue a fresh upload nor
+        # report that the existing one is waiting for approval.
+        if existing and existing['status'] == 'rejected':
+            raise Conflict('Upload unavailable')
+        return existing
 
     def _record_upload_in_transaction(self, token, label, batch, path, original_name,
                                       digest, size_bytes, mime, size,

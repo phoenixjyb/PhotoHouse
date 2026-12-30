@@ -2088,6 +2088,17 @@ body:has(#assistant-form[data-voice-dock])::after{content:"";display:block;heigh
 #upload-review-dialog .upload-review-actions{display:flex;justify-content:flex-end;gap:.65rem;margin-top:.8rem}
 #upload-review-dialog .upload-review-actions button{flex:1 1 auto;min-height:46px;min-width:0}
 #upload-review-dialog .upload-review-actions button.primary{flex-grow:3}
+#upload-review-dialog .upload-review-actions button{white-space:normal;overflow-wrap:anywhere}
+#upload-review-dialog .upload-review-actions button[hidden]{display:none}
+#upload-review-reject{color:#963828;border-color:#dcb8ac}
+#upload-review-reject:hover{background:#fff1eb}
+#upload-reject-copy{border-radius:.75rem;padding:.85rem 1rem;color:#772c20;background:#fff1eb;
+  font-size:.96rem;line-height:1.55;margin:.9rem 0 .25rem}
+#upload-review-confirm-reject{color:white;background:#933725;border-color:#933725;font-weight:600}
+#upload-review-confirm-reject:hover{background:#752819}
+@media(max-width:480px){
+  #upload-review-dialog .upload-review-actions:has(#upload-review-reject:not([hidden])) #upload-review-approve{flex-basis:100%}
+}
 #upload-review-copy{font-size:.9rem;line-height:1.5;margin:.9rem 0 .25rem}
 #upload-review-copy .upload-reader-counts{display:block;color:var(--muted);margin-top:.32rem}
 #upload-review-notes{border-bottom:1px solid var(--line);padding:.12rem 0}

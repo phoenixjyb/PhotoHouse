@@ -49850,6 +49850,87 @@
       "authorization_changed": false,
       "schema_changed": false,
       "notes": "Use the exact photo status labels in both languages and distinguish the local worker check from Windows delivery."
+    },
+    {
+      "feature": "family-private-upload-rejection-20261230",
+      "source_commit": "d0161652286f2d1c27469c824666323f59b79af3",
+      "base_commit": "53b1410505349129864358441943667ce256a3b4",
+      "files": [
+        {
+          "path": "docs/WEB_DEVELOPMENT.md",
+          "before_sha256": "ec58004f2e15b4a5eb0012e8c6cb321f6692a1ffa09412ea6c635bbfa4783c32",
+          "sha256": "54801ca45bc6c6506fd3a5d60f28ebce1539370dd555cd50a68d4a3b794f5b54"
+        },
+        {
+          "path": "server/backend/app/access/annotations.py",
+          "before_sha256": "fa6391d0164c7edc3b3d3377745ba1ec3b052e91ad26af6bb0f43f1feb8d2a9d",
+          "sha256": "93ef3dc36c0200bedac0206d0de3a31d411723590091cb54a5277070cc1d0910"
+        },
+        {
+          "path": "server/backend/app/access/boundary.py",
+          "before_sha256": "425a323f02d5507ae28277c81c7d4bec858022a0d134cfd3640407d0c8b81b35",
+          "sha256": "b07e7b1507403808f160193c4a19b1a103f07fa1d53a72c512334ecf985f29c6"
+        },
+        {
+          "path": "server/backend/app/access/resumable.py",
+          "before_sha256": "20c5dea738ba56df5dd90ac7fb833f7f22f5da97c24440ea745be0a2ed93501c",
+          "sha256": "d16b67272c1056e7af10f977fa2b1299b85698ddee4320c8f98f6673ec204ef8"
+        },
+        {
+          "path": "server/backend/app/access/service.py",
+          "before_sha256": "5fc54f353198d0e6840a0c1764a62d775b55f68367f02d798f31ab3edd508349",
+          "sha256": "8d7f7ac6584d926914ac88f98c2784f91eac777e1f889041f21d93f11aa64b1c"
+        },
+        {
+          "path": "server/backend/app/access/upload_review.py",
+          "before_sha256": "fd6bbdeaf7c9acf2f008bc4a967b90f1d783f3331cd486a76b9b8309bf4380db",
+          "sha256": "e9099fd0a75ebfd313d14b006c1115cd84779808686a45bea3a5d86e2bd814cd"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "d749ea79aa7acdd907dc0568c9af4fc4bb482e133fb797c1391889e97621c13a",
+          "sha256": "06ba5394c7e1900d2e96fa5e9c655351699cb2b91b2392d35f0284eab43a8e32"
+        },
+        {
+          "path": "server/backend/app/ui/access/index.html",
+          "before_sha256": "c5c57166d31fac5b902a17f95b99bf531a1420b5b58139ceff8699ecb03d7d2f",
+          "sha256": "c9413bd179d8ab0130bcc3b6c202ebce25a7280c2a67ca2a865759fad5595a23"
+        },
+        {
+          "path": "server/backend/app/ui/access/styles.css",
+          "before_sha256": "4e0af985d1d18835a604c7acc19ecdc48fe24fd9271f085a253a1c59a2ed31fb",
+          "sha256": "132e055e764891b17f8821ab21cd8bd58674ad22d9c676a95fb0b788d64acad7"
+        },
+        {
+          "path": "server/docs/security/route_capabilities.json",
+          "before_sha256": "256cb50a789e3e853b76c1b5029940cd79e256fd3409d169d96e9cf5ed2e641b",
+          "sha256": "0219f21f70b1029e90e711b539664c07e2f633883a58d53bfecd38256d34b9e7"
+        },
+        {
+          "path": "server/tests/security/test_closed_application.py",
+          "before_sha256": "9bf114b0c806a690b62f1d21e01b5def6362578323e15576d13f97662327a9db",
+          "sha256": "3b9589ae601c1d0f9b0885ab0797b3804b2e2d35d1c463677b787763aeae977b"
+        },
+        {
+          "path": "server/tests/security/test_upload_review.py",
+          "before_sha256": "4ff5c47d258b0891029e5d045fb34af90267b7249a2514472dace9c1ddf8c75e",
+          "sha256": "13c64b38e6a19e33c94274f6fc54e2d6bc0dea8b54b1aa706d5d7f54aeae76bb"
+        },
+        {
+          "path": "server/tests/security/test_upload_review_browser.cjs",
+          "before_sha256": "6ffe0948555a99543302599eb1391cc8dea45a4ce9fea324865c7d71eb0315cc",
+          "sha256": "bafe53de071691a2c5e26cd4a360ee33fe88c97dc377272106f27b994ec68d00"
+        },
+        {
+          "path": "server/tests/security/upload_review_browser_bridge.py",
+          "before_sha256": "65147b07722defd9907ff4264d29b53623c51922ece3d3d31c23ae313c99fe86",
+          "sha256": "a228a916cf181b8013a6837a0e8cc06e16ca7d13b30683bc5280afb36aa6f4e5"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": true,
+      "schema_changed": false,
+      "notes": "Allow a current owner with operator access to reject one explicitly addressed incoming photo or video after confirmation. Retain original files privately and guard stale approvals and retries."
     }
   ]
 }

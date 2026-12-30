@@ -1,4 +1,4 @@
-"""Explicit operator/owner inbox for private previews and sealed upload approval.
+"""Explicit operator/owner inbox for private previews and sealed upload decisions.
 
 Pending bytes stay outside normal media roots. An admin can see uploads only from
 current members of the selected library; system operator status alone grants no
@@ -22,7 +22,7 @@ from .library import LibraryRoute, _integer, _query
 from .media import MediaRuntime, verified_prepared_video_provider
 from .promotion import (PROMOTE_OPERATION, PromotionPlanner, PromotionReview,
                         _operator, promote_and_assign)
-from .provisioning import PlanRejected
+from .provisioning import PlanRejected, _PlanState
 from .provisioning_apply import _identity, plan_digest
 from .resumable import MEDIA_SUFFIXES, valid_receipt_media
 from .runtime import ExistingDatabase
@@ -70,17 +70,74 @@ def _stopped_receipts(media, db):
     return stopped
 
 
-SOURCE = ''' FROM access_uploads u JOIN assets a ON a.id=u.asset_id
+_MEMBER_UPLOAD = ''' FROM access_uploads u JOIN assets a ON a.id=u.asset_id
     JOIN access_accounts p ON p.id=u.account_id
     JOIN access_memberships m ON m.account_id=p.id AND m.library_id=?
     LEFT JOIN access_asset_libraries scope ON scope.asset_id=a.id
     WHERE p.state='active' AND m.status='approved'
-    AND (m.expires_at IS NULL OR m.expires_at>?)
-    AND (a.status IS NULL OR a.status='active')'''
+    AND (m.expires_at IS NULL OR m.expires_at>?)'''
+SOURCE = _MEMBER_UPLOAD + " AND (a.status IS NULL OR a.status='active')"
 # Match the same destination rule as _item before counting and paginating.
 # Older incoming files without a requested library keep their review path.
 PENDING = """ AND u.state='incoming' AND scope.asset_id IS NULL
     AND (u.destination_library_id IS NULL OR u.destination_library_id=m.library_id)"""
+
+
+def _rejected(access, library, asset):
+    return access.db.execute('SELECT 1' + _MEMBER_UPLOAD + PENDING + """
+        AND a.id=? AND u.destination_library_id=m.library_id AND a.status='rejected'""",
+        (library, access._now(), asset)).fetchone() is not None
+
+
+class _UploadRejection(_PlanState):
+    """A private decision on one explicitly addressed upload. No media operations."""
+
+    OPERATION = 'reject_upload'
+
+    def _state(self, operation, target):
+        if operation != self.OPERATION:
+            raise PlanRejected('Invalid review')
+        library, asset = target['library_id'], int(target['asset_id'])
+        now = self.access._now()
+        owner_revision = _operator(self.access.db, target['operator_account_id'], library, now)
+        # Legacy uploads without a destination can be reviewed by more than one
+        # household. No one household may retire such an item for the others.
+        row = self.access.db.execute('''SELECT u.id,u.account_id,u.batch,u.created_at,
+            u.sha256,u.bytes,a.path,a.mime,m.revision''' + SOURCE + PENDING + '''
+            AND a.id=? AND u.destination_library_id=m.library_id
+            AND u.sha256=a.hash_sha256 AND u.bytes=a.file_size''',
+            (library, now, asset)).fetchone()
+        if row is None or not valid_receipt_media(row[7], row[5]):
+            raise PlanRejected('Upload changed')
+        return dict(owner_revision=owner_revision, upload=self._mac(self.OPERATION, row))
+
+    def apply(self, envelope, target):
+        db = self.access.db
+        library, asset = target['library_id'], int(target['asset_id'])
+        plan_id = envelope['plan']['plan_id']
+        digest = plan_digest(envelope)
+        prior = db.execute('SELECT plan_digest FROM access_provisioning_receipts WHERE plan_id=?',
+                           (plan_id,)).fetchone()
+        if prior:
+            # A retry after a lost response still requires live owner and uploader
+            # authority. A different plan cannot claim this decision.
+            if prior[0] != digest or not _rejected(self.access, library, asset):
+                raise PlanRejected('Review changed')
+            return
+        self._validate_in_transaction(envelope)
+        # Provenance stays incoming and unmapped. The inactive asset excludes
+        # it from approval, previews, library assignment and processing even
+        # for older readers. Leave the original and all job records intact.
+        if db.execute("""UPDATE assets SET status='rejected'
+                WHERE id=? AND (status IS NULL OR status='active')""", (asset,)).rowcount != 1:
+            raise PlanRejected('Upload changed')
+        receipt = dict(version=1, operation=self.OPERATION, channel='web', plan_id=plan_id,
+                       plan_digest=digest, applied_at=self.access._now(), media_writes=False,
+                       actor_account_id=target['operator_account_id'], library_id=library,
+                       asset_id=target['asset_id'])
+        db.execute('INSERT INTO access_provisioning_receipts VALUES (?,?,?)',
+                   (plan_id, digest, json.dumps(receipt, separators=(',', ':'))))
+        self.access._audit(target['operator_account_id'], 'web.reject_upload', library)
 
 
 @dataclass(frozen=True)
@@ -189,6 +246,7 @@ class UploadReviewRuntime:
                     row = access._one('''SELECT u.account_id,u.destination_library_id,u.state,
                         u.approval_mode,p.enabled,p.revision,p.enabled_by
                         FROM access_uploads u JOIN access_libraries l ON l.id=?
+                        JOIN assets a ON a.id=u.asset_id AND (a.status IS NULL OR a.status='active')
                         LEFT JOIN access_upload_auto_policies p
                         ON p.library_id=l.id AND p.account_id=u.account_id
                         WHERE u.asset_id=?''', (library, asset))
@@ -248,6 +306,8 @@ class UploadReviewRuntime:
             a.mime,a.hash_sha256,a.file_size,u.state,scope.library_id,
             u.destination_library_id''' + SOURCE + ' AND a.id=?',
             (library, access._now(), asset)).fetchone()
+        if row is None and allow_assigned and _rejected(access, library, asset):
+            raise PlanRejected('Upload changed')
         if (row is None or row[10] not in (None, library)
                 or not (row[8:10] == ('incoming', None) or
                         (allow_assigned and row[8:10] == ('assigned', library)))):
@@ -358,11 +418,36 @@ class UploadReviewRuntime:
                 plan=json.dumps(envelope, separators=(',', ':')),
                 current_readers=expected['current_readers'],
                 current_original_readers=expected['current_original_readers'])
-            if version == 2:
+            if version >= 2:
                 # The notes endpoint authorizes a new read on explicit request.
                 # Unbound legacy uploads have no library-scoped notes action.
                 result['notes_available'] = current[10] == library
+            if version == 3 and current[10] == library:
+                rejection = _UploadRejection(db, clock=access.clock)
+                envelope = rejection._plan(rejection.OPERATION, dict(
+                    library_id=library, operator_account_id=actor, asset_id=str(asset)))
+                result['reject_plan'] = json.dumps(envelope, separators=(',', ':'))
             return result
+
+    def reject(self, token, library, asset, raw):
+        try:
+            envelope = json.loads(raw)
+            plan = envelope['plan']
+            if (plan['operation'] != _UploadRejection.OPERATION
+                    or not isinstance(plan['plan_id'], str)
+                    or str(uuid.UUID(plan['plan_id'])) != plan['plan_id']):
+                raise ValueError()
+        except (ValueError, TypeError, KeyError, RecursionError):
+            raise TransportError(400, 'Invalid review') from None
+        with self._database()() as db:
+            rejection = _UploadRejection(db, clock=self.upload.access.clock)
+            with rejection.access._transaction(write=True):
+                actor = self._owner(rejection.access, token, library)
+                target = dict(library_id=library, operator_account_id=actor, asset_id=str(asset))
+                if plan.get('target') != target:
+                    raise TransportError(400, 'Invalid review')
+                rejection.apply(envelope, target)
+        return dict(asset_id=str(asset), library_id=library, state='rejected')
 
     def approve(self, token, library, asset, raw):
         try:
@@ -502,7 +587,17 @@ async def review_upload(asset_id: str, request: Request):
     query = _query(request, {'library', 'version'})
     await _body(request, set())
     result = await run_in_threadpool(_call, _review_runtime(request), 'review', token,
-        query['library'], _integer(asset_id, 2**63-1), _integer(query.get('version', '1'), 2))
+        query['library'], _integer(asset_id, 2**63-1), _integer(query.get('version', '1'), 3))
+    return JSONResponse(result)
+
+
+@router.post('/admin/uploads/{asset_id}/reject')
+async def reject_upload(asset_id: str, request: Request):
+    token, _ = credentials_from_request(request, allow_query=True)
+    query = _query(request, {'library'})
+    body = await _body(request, {'plan'})
+    result = await run_in_threadpool(_call, _review_runtime(request), 'reject', token,
+        query['library'], _integer(asset_id, 2**63-1), body['plan'])
     return JSONResponse(result)
 
 
