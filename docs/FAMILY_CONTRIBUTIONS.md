@@ -77,8 +77,13 @@ upload centre. Only you can see your updates for the selected library. The list
 covers files uploaded in the last 30 days, eight at a time. Choose **Next** to
 check earlier uploads.
 
-Approval can come first. Once a preview or playable copy is available, the
-item gets a new dot even if you already read the approval. Choose **Open photo**
+Approval can come first. If an approved photo shows **Preview now** (立即预览),
+tap it to view that photo while the server prepares its thumbnail. If the
+server is busy, close the viewer and try again. Your original is already saved.
+The button appears only on servers with on-demand photo previews.
+
+Once the background thumbnail or playable copy is ready, the item gets a new
+dot even if you already read the approval or tried a preview. Choose **Open photo**
 to browse the ready photos on this page, newest uploads first. Use **Previous
 photo**, **Next photo** or the thumbnail strip. Close the viewer to return to your
 updates. Videos open separately and wait for you to press play.
@@ -257,7 +262,10 @@ is still being prepared, you can return to the story and try again later.
 点相册上方的铃铛，或在上传中心点**上传动态**。只有你能看到自己在当前相册库的动态。
 这里列出最近 30 天上传并已通过审核的文件，每页 8 项。点**下一页**可查看更早的上传。
 
-审核通过后，照片预览或视频播放可能还需要等一会儿。即使你已读过审核通知，准备好后
+照片通过审核后，如果看到**立即预览**，可以先打开这张照片，不必等后台生成缩略图。
+如果服务器繁忙，关闭预览稍后再试。原图已经保存，无需重新上传。
+
+后台缩略图或可播放的视频可能还需要等一会儿。即使你已读过审核通知或看过临时预览，准备好后
 也会再次出现未读圆点。点**打开照片**，用上一张、下一张或缩略图栏，按本页的顺序
 浏览已就绪的照片。关闭后会回到这一页的上传动态。视频单独打开，需手动点播放。
 
@@ -464,6 +472,12 @@ the source. The worker and the API need the same database and library.
   roots. Upload validation, owner review and gallery requests share one decoder
   slot. Missing codec support returns a retryable error. A pending transfer can
   resume after setup. Keep this path available while the library contains HEICs.
+- The version 2 upload updates response can advertise
+  `X-PhotoHouse-Photo-Preview: on-demand-v1` for approved photos. The browser
+  requests a single protected gallery thumbnail on tap. Checking updates never
+  fills the photo cache. A temporary preview leaves the receipt at `approved`
+  until the prepared thumbnail passes its own check. Older servers keep the
+  existing wait-for-preview behavior.
 - A disposable worker decodes one HEVC primary image up to 50 million pixels.
   The original stays private until approval. Review and display use JPEG previews
   stripped of embedded metadata. Unsupported sequences and other HEIF codecs

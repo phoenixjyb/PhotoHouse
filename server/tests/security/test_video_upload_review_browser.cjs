@@ -780,10 +780,53 @@ let browser,page,sessionCookie;
   const photoUpdate=updateFor(heicAsset),videoUpdate=updateFor(video.asset_id);
   await photoUpdate.filter({hasText:'Photo approved'}).waitFor();
   await videoUpdate.filter({hasText:'Video approved'}).waitFor();
-  assert.equal(await updates.locator('li button').count(),0,'approval alone never advertises playback or a preview');
+  assert.equal(await updates.locator('li button').count(),0,'old server approval alone offers no media actions');
   await markPage.tap();
   await bell.filter({hasText:'All read'}).waitFor();
   assert.ok(await page.locator('#upload-updates-jump').isHidden());
+  // A new session with the on-demand capability can open just this photo.
+  // It does not complete its pending job, offer a video or generate a new dot.
+  await page.reload();
+  await bell.filter({hasText:'All read'}).waitFor();
+  await bell.tap();
+  const previewNow=photoUpdate.getByRole('button',{name:'Preview now · Photo '+heicAsset,exact:true});
+  await previewNow.waitFor();
+  assert.equal(await videoUpdate.locator('button').count(),0);
+  assert.equal(await photoUpdate.getAttribute('data-stage'),'approved');
+  await assertFits(page,updates,'On-demand photo at 390px');
+  await updates.screenshot({path:path.join(artifacts,'updates-now-phone.png')});
+  await screenshotLargeText(page,updates,'updates-now-large.png','Preview button at 150%');
+  const startPreview=requests.length;
+  await previewNow.tap();
+  await page.waitForFunction(id=>{
+    const image=document.querySelector('#viewer-media .viewer-surface img');
+    return image?.naturalWidth===512&&new URL(image.src).pathname==='/assets/'+id+'/thumbnail'&&
+      new URL(image.src).searchParams.get('size')==='256';
+  },heicAsset);
+  assert.ok(await page.locator('#viewer-sequence').isHidden());
+  assert.deepEqual(requests.slice(startPreview).filter(([,url])=>url==='/assets/'+heicAsset+'/thumbnail')
+    .map(([method])=>method),['GET'],'one thumbnail read with no speculative HEAD');
+  assert.ok(requests.slice(startPreview).every(([method,url])=>
+    ['HEAD','GET'].includes(method)&&!url.endsWith('/media')&&!url.endsWith('/playback')));
+  await page.keyboard.press('Escape');
+  await page.locator('#viewer').waitFor({state:'hidden'});
+  await setLanguage('zh-CN');
+  if(await bell.getAttribute('aria-expanded')==='false')await bell.tap();
+  const previewZh=photoUpdate.getByRole('button',{name:'立即预览 · 照片 '+heicAsset,exact:true});
+  await previewZh.waitFor();
+  await page.setViewportSize({width:1200,height:840});
+  await assertFits(page,updates,'On-demand photo at 1200px');
+  await updates.screenshot({path:path.join(artifacts,'updates-now-desktop-zh.png')});
+  await previewZh.press('Enter');
+  await page.waitForFunction(()=>document.querySelector('#viewer-media img')?.naturalWidth===512);
+  await page.keyboard.press('Escape');
+  await page.locator('#viewer').waitFor({state:'hidden'});
+  await page.setViewportSize({width:390,height:844});
+  await setLanguage('en');
+  if(await bell.getAttribute('aria-expanded')==='false')await bell.tap();
+  await previewNow.waitFor();
+  assert.equal(await updates.locator('li.unread').count(),0);
+  console.log('PASS on-demand HEIC preview from an approved update by touch and keyboard, independent of readiness');
   await rpc({command:'prepare-fixture-photo',asset:heicAsset});
   await page.clock.fastForward(61000);
   await photoUpdate.filter({hasText:'Photo ready to view'}).waitFor({timeout:8000});
@@ -793,7 +836,10 @@ let browser,page,sessionCookie;
   await updates.screenshot({path:path.join(artifacts,'updates-photo-en.png')});
   await screenshotLargeText(page,updates,'updates-photo-large.png','Upload updates at 150%');
   await photoUpdate.getByRole('button',{name:/Open photo/}).tap();
-  await page.waitForFunction(()=>document.querySelector('#viewer-media img')?.naturalWidth===720);
+  await page.waitForFunction(()=>{
+    const image=document.querySelector('#viewer-media img');
+    return image?.naturalWidth===720&&new URL(image.src).searchParams.get('size')==='1024';
+  });
   assert.ok((await page.locator('#viewer-title').textContent()).includes(heicAsset));
   await page.keyboard.press('Escape');
   await page.locator('#viewer').waitFor({state:'hidden'});

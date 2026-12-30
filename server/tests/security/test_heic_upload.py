@@ -124,6 +124,18 @@ class HeicUploadTests(unittest.TestCase):
             receipt = self.client.get(history, headers=self.member)
             self.assertEqual(receipt.status_code, 200, receipt.text)
             self.assertEqual(receipt.json()['items'][0]['kind'], 'image')
+        updates = '/uploads?updates_for=family-a&version=2'
+        preview = f'/assets/{asset}/thumbnail?library=family-a&size=256'
+        notice = self.client.get(updates, headers=self.member)
+        self.assertEqual(notice.headers.get('x-photohouse-photo-preview'), 'on-demand-v1')
+        self.assertEqual(notice.json()['items'][0]['stage'], 'approved')
+        with self.cache.slot:
+            self.assertEqual(self.client.get(preview, headers=self.member).status_code, 429)
+        self.check_preview(preview, self.member, 512)
+        self.assertEqual(self.client.get(updates, headers=self.member).json(), notice.json())
+        self.assertEqual([tuple(row) for row in self.f.rows(jobs, (int(asset),))],
+                         [('phash', 'pending'), ('thumb', 'pending')])
+        self.assertEqual(Path(path).read_bytes(), self.data)
         self.check_preview(f'/assets/{asset}/thumbnail?library=family-a', self.member, 512)
         self.check_preview(f'/assets/{asset}/display?library=family-a', self.member, 4096)
         self.assertNotEqual(self.client.get(f'/assets/{asset}/display?library=family-b',
