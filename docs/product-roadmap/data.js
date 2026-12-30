@@ -1,10 +1,10 @@
 /* Public product records only. No runtime polling or household data. */
 window.PHOTOHOUSE_ROADMAP = {
   "schema_version": 1,
-  "updated_at": "2026-12-24",
+  "updated_at": "2026-12-29",
   "snapshot_label": {
-    "en": "24 December 2026 · Family sharing and Jude",
-    "zh": "2026 年 12 月 24 日 · 家人分享与小贾"
+    "en": "29 December 2026 · Family sharing and Jude",
+    "zh": "2026 年 12 月 29 日 · 家人分享与小贾"
   },
   "runtime_notice": {
     "severity": "info",
@@ -13,8 +13,8 @@ window.PHOTOHOUSE_ROADMAP = {
       "zh": "家人分享和小贾搜索的更新待部署到 Windows"
     },
     "body": {
-      "en": "In local tests, a relative resumed an upload and the owner previewed a video before approval. Jude found videos from the day a photo was taken. Next, we’ll try these journeys on family devices after the Windows rollout.",
-      "zh": "本地测试中，家人成功续传了文件，相册主人也能在批准前预览视频。小贾可以根据照片的拍摄日期查找当天的视频。部署到 Windows 后，还要用家里的设备试用这些功能。"
+      "en": "Local tests covered resumable uploads, video previews before approval and reopening stories in the chosen order. Jude now asks for a missing month or year and can suggest story frames from Search. Windows and family device checks are pending.",
+      "zh": "本地已验证断点续传、批准前预览视频和重开故事时保留画面顺序。小贾会追问缺少的月份或年份，还能从搜索结果中建议故事画面。仍待在 Windows 和家人的设备上验证。"
     }
   },
   "areas": [
@@ -86,16 +86,16 @@ window.PHOTOHOUSE_ROADMAP = {
     {
       "id": "now",
       "title": {
-        "en": "Measure the gallery and try a full conversation",
-        "zh": "实测相册速度，完整试用小贾对话"
+        "en": "Help relatives share a memory and find it again",
+        "zh": "让家人顺利分享，也能轻松找回"
       },
       "why": {
         "en": "In a local Edge test at phone width, the first gallery image appeared in 814 ms instead of 1,166 ms. Jude’s first photo took 797 ms instead of 1,057 ms. These are medians from generated data with 90 ms added to each request.",
         "zh": "在本地 Edge 模拟手机宽度时，相册首张图片的显示耗时中位数从 1,166 毫秒降至 814 毫秒，小贾首张照片从 1,057 毫秒降至 797 毫秒。测试使用模拟数据，每次请求额外增加 90 毫秒延迟。"
       },
       "done_when": {
-        "en": "On Windows, time the first visible photo after sign-in. On a family device, say “Only videos”, check the date, then open an item on page two and return to the same reply.",
-        "zh": "在 Windows 测量登录后首张照片的显示时间。在家庭设备上说「只看视频」，确认日期保留，再打开第二页的一项，关闭预览后回到同一条回复。"
+        "en": "Aim for four of five first-time relatives to join, resume an interrupted upload and play an approved video without help. Measure the first visible photo after sign-in. Ask Jude for “Only videos”, keep the date and return to the same reply after opening a result.",
+        "zh": "目标是让五位初次使用的家人中至少四位独立加入相册、续传中断的文件并播放已获批准的视频。实测登录后首张照片的显示时间。向小贾说「只看视频」，确认保留日期，打开预览后能回到原回复。"
       }
     },
     {
@@ -109,8 +109,8 @@ window.PHOTOHOUSE_ROADMAP = {
         "zh": "本地测试重新打开了含 12 章、48 项素材的故事，顺序正确。仍需登录家庭相册，试用最后一章的素材选择器。"
       },
       "done_when": {
-        "en": "A family member can refine Search, select sources across pages, add them to Chapter 12 and reopen a private draft with the same order.",
-        "zh": "家人能够逐轮细化搜索、跨页选择素材、加入第 12 章，并重新打开私有草稿确认顺序一致。"
+        "en": "A family member can refine Search, select sources across pages and add them to Chapter 12. All ten test drafts must reopen in the chosen order with the original media and the author’s words intact.",
+        "zh": "家人能逐轮细化搜索、跨页选择素材并加入第 12 章。十份测试草稿应全部按所选顺序重新打开，保留原始媒体和作者原话。"
       }
     },
     {
@@ -290,12 +290,24 @@ window.PHOTOHOUSE_ROADMAP = {
           "zh": "打开「我的上传」里的「上传中心」，查看自己在当前相册库中未完成、待审核和已通过的文件数。剩余大小按服务器实际收到的数据计算。中断后，请在原浏览器中重新选择同一文件续传。"
         },
         {
+          "en": "The gallery bell shows your recent approvals in this library. A new dot appears when the photo or video is ready to open, even if you read the approval earlier. Read marks stay in this browser.",
+          "zh": "点相册上方的铃铛打开「上传动态」，查看自己在当前相册库最近通过审核的上传。即使审核通知已读，照片可查看或视频可播放时也会再次出现未读圆点。已读标记仅保存在此浏览器中。"
+        },
+        {
+          "en": "In local testing, Upload updates tells you when video preparation has stopped. The original is saved. With playback preparation enabled, an authorized owner can find the video number and upload date in Upload review. Choose “Check playback again” to see the latest status without restarting the job.",
+          "zh": "在本地测试版中，如果视频播放准备已停止，「上传动态」会提示你。原视频已保存。启用播放准备功能后，有审核权限的相册主人可在「上传审核」中核对视频编号和上传时间。「重新检查播放状态」只会更新状态，不会重新处理视频。"
+        },
+        {
           "en": "When video processing is configured, an authorized owner can request a silent video preview of up to 4 seconds. Press Play to watch. The original stays private and approval is a separate choice.",
           "zh": "配置视频处理工具后，有审核权限的相册主人可以点「预览视频」，再点播放，观看最长 4 秒的无声片段。原视频仍然保密，是否批准由相册主人另行决定。"
         },
         {
           "en": "Owners can read Family notes and approve each upload. Contributors can choose up to 48 approved items across pages. A photo and video kept their order after saving and reopening a story locally.",
           "zh": "相册主人可查看家庭留言并逐条审核。协作者可跨页选取最多 48 项已通过审核的内容。本地测试中，保存故事后再次打开，照片和视频的顺序保持不变。"
+        },
+        {
+          "en": "Ask Jude “Did my uploads get through?” to see your own counts in this library. Open My uploads to check each file. An approved video may still be processing.",
+          "zh": "问小贾「我的上传怎么样了？」就能看到自己在当前相册库的上传统计。打开「我的上传」可逐项查看。视频通过审核后，可能还要等一会儿才能播放。"
         }
       ],
       "gaps": [
@@ -309,8 +321,8 @@ window.PHOTOHOUSE_ROADMAP = {
         "zh": "部署后邀请一位家人，中断视频上传再续传，确认只有一份回执。逐项审核后，用另一账号打开保存的故事。"
       },
       "delivery_note": {
-        "en": "PRs #167–172 merged invitation, upload, story, on-device preview and recovery improvements. The upload summary and reviewer video preview are local work awaiting rollout.",
-        "zh": "邀请、上传、故事、本机预览和续传改进已通过 PR #167–172 合入主分支。上传汇总和审核视频预览仍为本地开发，等待部署。"
+        "en": "PRs #167–172 merged invitation, upload, story, on-device preview and recovery improvements. PR #173 merged the upload centre and reviewer video preview. Upload updates are local work awaiting rollout.",
+        "zh": "邀请、上传、故事、本机预览和续传改进已通过 PR #167–172 合入主分支。上传中心和审核视频预览已通过 PR #173 合入。上传动态仍为本地开发，等待部署。"
       },
       "acceptance_note": {
         "en": "Windows deployment and an iPhone trial are pending. After getting a receipt, check approval and playback separately.",
@@ -333,6 +345,24 @@ window.PHOTOHOUSE_ROADMAP = {
             "zh": "Chromium 和 WebKit · 测试用 HEIC 照片和 MP4 视频"
           },
           "at": "2026-12-24",
+          "state": "verified"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Chromium and WebKit · Stop batch can cancel a confirmed upload after the start reply is lost. Opening an approved receipt kept two queued files. WebKit resumed a generated 129 MiB video with a single receipt.",
+            "zh": "Chromium 与 WebKit · 上传开始时若响应丢失，点「停止本批上传」可取消已核实的上传。打开已通过审核的回执后，队列中的两个文件仍能继续。WebKit 续传了 129 MiB 的测试视频，只生成一份回执。"
+          },
+          "at": "2026-12-29",
+          "state": "verified"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Edge and WebKit on Mac · Jude showed two files waiting for review, then two approved. From My uploads, a contributor saved and reopened a story with the test video and photo in the chosen order.",
+            "zh": "Mac 上的 Edge 与 WebKit · 小贾先显示 2 项待审核，审核后显示 2 项已通过。协作者从「我的上传」选取测试视频和照片，保存并重新打开故事后，顺序与选择一致。"
+          },
+          "at": "2026-12-29",
           "state": "verified"
         }
       ]
@@ -869,8 +899,20 @@ window.PHOTOHOUSE_ROADMAP = {
           "zh": "本地测试中，先问「前一天呢」，再说「只看当天的视频」，小贾会保留人物条件，依次调整日期和素材类型。范围有多天时，小贾会先问你指的是哪一天。"
         },
         {
-          "en": "In the local version, ask for just photos or videos from a later page if nothing is selected. If you have picks, return to the first page and review them before sending a new search.",
-          "zh": "在本地版本中，翻页后若没有勾选素材，可以直接要求只看照片或视频。已有勾选时，先返回第一页确认选择，再决定是否重新查找。"
+          "en": "In the local version, ask “Go back two searches” or “Go back to the first search”. Jude looks back up to 20 turns in this conversation. Asking for a count does not add a search step.",
+          "zh": "本地版本中，可以说「回到上上次搜索」或「回到最初的搜索」。小贾会回看本次对话最近 20 轮，询问数量不算一次新搜索。"
+        },
+        {
+          "en": "With Keep picks across searches on, you can reload the same tab while Jude waits for a month. After you answer, Jude checks access again and restores your picks in order. You can retry a busy page without resending the search.",
+          "zh": "开启「跨搜索保留选择」后，小贾追问月份时也可以刷新同一标签页。回答后，小贾会重新核对权限并按原顺序恢复选择。页面暂时繁忙时可以重试，不用重新搜索。"
+        },
+        {
+          "en": "Try “Which video is the longest?”, “How many?” and “那最短的呢？” in one chat. Jude can suggest adding up the watch time. Tap a suggestion to edit it before sending.",
+          "zh": "试试在同一段对话中问「哪段视频最长？」「有几段视频？」「Which one’s the shortest?」。小贾可以接着建议统计总时长。点选建议后，可以先修改再发送。"
+        },
+        {
+          "en": "Ask “Show me earlier videos at the same place”. Starting from January 2026, say “November”. Jude asks which year. Say “2025年” to find the same November 2025 videos as “Two months earlier”. The people and place stay selected. If nothing matches, you can go back to the last matches.",
+          "zh": "问「同一个地方早一点的视频呢？」从 2026 年 1 月往前找时，先说「2025 年」，小贾会问月份。再说「November」，就能找到和「往前两个月」一样的 2025 年 11 月视频。人物和地点不变。没有匹配项时，可以回到上次有结果的搜索。"
         }
       ],
       "gaps": [
@@ -880,8 +922,8 @@ window.PHOTOHOUSE_ROADMAP = {
         }
       ],
       "next_step": {
-        "en": "On a family device, switch languages mid-conversation and ask for videos from a photo’s date. Check the filters, reply and thumbnail together.",
-        "zh": "在家庭设备上试着中途切换语言，查找与某张照片同一天拍摄的视频。同时核对筛选条件、回复和缩略图。"
+        "en": "On a phone, ask where a photo was taken, then ask for earlier videos there. Say the month and year in separate turns, switching languages. Check the date, people, place and clip under the final answer.",
+        "zh": "在手机上问一张照片的拍摄地点，再问那里更早的视频。用中英文分两次说出月份和年份。核对日期、人物、地点和最后一条回复下方的视频。"
       },
       "delivery_note": {
         "en": "PRs #165 and #166 are merged. Follow-ups about a specific picture and corrections to names or places have passed local tests. Windows and microphone checks are pending.",
@@ -981,6 +1023,33 @@ window.PHOTOHOUSE_ROADMAP = {
           },
           "at": "2026-12-24",
           "state": "verified"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Edge and WebKit · simulated voice search, date clarification and pick review after zero matches",
+            "zh": "Edge 和 WebKit · 模拟语音查找、追问日期及零结果时核对已选画面"
+          },
+          "at": "2026-12-27",
+          "state": "verified"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Edge and WebKit · 17 turns with language changes, watch time, a reload and recovery from a temporary error",
+            "zh": "Edge 和 WebKit · 17 轮中英文对话，涵盖视频总时长、刷新和临时错误恢复"
+          },
+          "at": "2026-12-27",
+          "state": "verified"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Edge and WebKit · 26 turns, including 13 simulated voice turns, month and year in either order, and a return to the last matches",
+            "zh": "Edge 和 WebKit · 26 轮对话，其中 13 轮为模拟语音，验证先说月份或先说年份都能补全日期，并能回到上次有结果的搜索"
+          },
+          "at": "2026-12-28",
+          "state": "verified"
         }
       ]
     },
@@ -994,13 +1063,25 @@ window.PHOTOHOUSE_ROADMAP = {
         "zh": "结果选择与恢复"
       },
       "summary": {
-        "en": "Carry selected, authorized results into a detail or story task.",
-        "zh": "把已选且有权访问的结果带入详情或故事任务。"
+        "en": "Review the order of your photos and videos before opening them in an album or story.",
+        "zh": "先核对照片和视频的顺序，再用它们制作相册或故事。"
       },
       "implementation": [
         {
           "en": "Choose story frames across result pages. After a reload in the same tab, reopening the conversation can recover the selection after checking the exact current result and selected pages.",
           "zh": "可跨结果页选择故事画面。同一标签页重新加载后，再打开对话并核实原结果与相关页，即可恢复选择。"
+        },
+        {
+          "en": "In the local version, turn on Keep picks across searches and choose up to 24 photos or videos. Say “Make a story from my picks” to review them. You decide what to write and when to save.",
+          "zh": "在本地版本中开启「跨搜索保留选择」，最多可选 24 项。说「把我选的照片做成故事」就能核对顺序，由你决定怎么写、何时保存。"
+        },
+        {
+          "en": "In the local version, say “Sort my picks oldest first” or choose a date order. Review the thumbnails, then apply or cancel. Same-day picks keep their order and undated items stay in place.",
+          "zh": "在本地版本中，说「把我选的从早到晚排一下」，或点选日期顺序。看过缩略图后再确认或取消。同一天的画面保持原顺序，日期未知的留在原位。"
+        },
+        {
+          "en": "In local review, try “Find our Taiyuan trip, choose the best moments, and prepare a birthday story” or pick a theme after Search. Jude suggests up to six moments by date and media type. Confirm your picks to open an unsaved outline.",
+          "zh": "本地审阅版可以试试「找一下我们太原旅行的照片和视频，挑几个精彩瞬间，准备一个生日故事」，也可以在搜索后选主题。小贾会按日期和媒体类型建议最多六个画面，确认后才打开未保存的大纲。"
         },
         {
           "en": "A library owner can open the ordered selection in a new album draft, review the cover and explicitly save it in the current library.",
@@ -1018,12 +1099,12 @@ window.PHOTOHOUSE_ROADMAP = {
         }
       ],
       "next_step": {
-        "en": "Try selecting across pages, reloading and opening a private story draft on a household phone.",
-        "zh": "在家庭手机上试用跨页选择、重新加载及打开私密故事草稿。"
+        "en": "On a family phone, pick a photo and a video in different searches. Reorder them, reopen the chat in the same tab, then save and reopen the story.",
+        "zh": "在家人的手机上分两次搜索，勾选一张照片和一段视频。调整顺序，在同一标签页重新打开对话，再保存并重新打开故事。"
       },
       "delivery_note": {
-        "en": "Windows Web verified that ordered picks survive a same-tab reload after Why this match? and carry into a private story draft.",
-        "zh": "Windows 网页已验证，在使用「为什么匹配？」后重新加载同一标签页，可按原顺序恢复选择，并将画面带入私密故事草稿。"
+        "en": "Windows previously passed same-search recovery after “Why this match?”. Cross-search picks, ordering and story outlines have local checks only. Optional Qwen ordering still needs a real model and device trial.",
+        "zh": "Windows 此前已验证「为什么匹配？」后在同一次搜索中恢复选择。跨搜索选择、排序和主题故事大纲仅在本地验证。可选的 Qwen 排序建议仍待真实模型和设备验证。"
       },
       "acceptance_note": {
         "en": "The saved selection needs the same account, library, result and current source revisions.",
@@ -1064,6 +1145,33 @@ window.PHOTOHOUSE_ROADMAP = {
             "zh": "本地 Edge · 键入、点按和模拟语音打开预览再返回"
           },
           "at": "2026-12-13",
+          "state": "verified"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Generated media · video first, photo second after reload, chapter edits, save and reopen",
+            "zh": "合成素材 · 刷新、分章、保存并重新打开后，视频仍在照片前面"
+          },
+          "at": "2026-12-27",
+          "state": "verified"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Edge and WebKit · simulated speech and model reply, three photos and one video in approved order after reload and editor handoff",
+            "zh": "Edge 和 WebKit · 模拟语音与模型回复，刷新并打开编辑器后，三张照片和一段视频仍按确认的顺序排列"
+          },
+          "at": "2026-12-28",
+          "state": "verified"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Edge and WebKit · 45 synthetic matches, six suggestions and five approved frames in order after a simulated voice follow-up and retry",
+            "zh": "Edge 和 WebKit · 模拟语音追问，45 项合成结果中建议 6 项，重试后按顺序带入确认的 5 项"
+          },
+          "at": "2026-12-28",
           "state": "verified"
         }
       ]
@@ -1585,8 +1693,32 @@ window.PHOTOHOUSE_ROADMAP = {
           "zh": "「管理对话」可翻页查看超过前 50 条的较早对话，当前对话继续打开。"
         },
         {
-          "en": "Search by first-question label finds older conversations in the selected library. The query travels only in a private request body and signing out clears the field.",
-          "zh": "可按对话首问标签查找当前相册库中的较早对话。关键词只随私密请求正文发送，退出后会清空输入框。"
+          "en": "Say “Continue our conversation about Taiyuan” to find a question from the last 30 days, even a follow-up. Choose a matching chat in this library to resume it.",
+          "zh": "说“接着上次关于太原的对话”，就能在当前相册库近 30 天的提问里查找，包括追问。选中匹配的对话即可接着聊。"
+        },
+        {
+          "en": "Optional Qwen topic suggestions can find earlier questions in another language. A local model compares recent questions in this library. The generator sees only the current topic. Review the excerpt and choose Open to continue.",
+          "zh": "可选的 Qwen 话题推荐支持换一种语言找回对话。本地模型对比你在当前相册库中最近的提问，生成近义词的模型只接收当前话题。看过提问原文后，点「打开」接着聊。"
+        },
+        {
+          "en": "If Jude suggests the wrong chat, choose “Not this chat” and add a clue. Your current chat, photos and unsent question stay in place while you search again.",
+          "zh": "如果小贾找错了，点「不是这段对话」再补充一条线索。重新查找时，当前对话、照片和没发出去的问题都会保留。"
+        },
+        {
+          "en": "When two conversations look alike, choose “Compare two similar questions” to read the excerpts. Open one or choose “Neither, try again” to edit the topic. This option is in local review.",
+          "zh": "两段对话很相近时，可点「对比两条相近的提问」查看原文片段。选一段打开，或点「都不是，换个说法」修改话题。此功能正在本地评审。"
+        },
+        {
+          "en": "Remember the day but not the words? In the local version, include a full date and choose “Chats mentioning that date”. Read up to three earlier questions before opening a chat. Your draft stays in place.",
+          "zh": "记得日期，想不起原话？在本地测试版中，写明年月日，点「提到这一天的对话」，可先看最多 3 条提问，再选一段打开。还没发出去的文字会保留。"
+        },
+        {
+          "en": "Editing the topic dismisses a comparison and hides ordinary matches. Undo the edit to restore ordinary matches without a new search.",
+          "zh": "修改话题会关闭对比并隐藏普通结果。撤销修改即可恢复普通结果，无需再次搜索。"
+        },
+        {
+          "en": "Say “I prefer short answers and slower speech” to preview a change. Confirm before Jude remembers your reply language, Search summary length or speech speed across libraries.",
+          "zh": "说“以后用中文回答，简短一点，语速慢一点”，可先预览更改。确认后，小贾会为你的账号保存回复语言、搜索摘要长度或语速，适用于所有相册库。"
         },
         {
           "en": "The local version can hold an unsent question in the original tab for up to 15 minutes. Choose Resume editing after returning. Reloading or closing the tab clears it.",
@@ -1599,13 +1731,13 @@ window.PHOTOHOUSE_ROADMAP = {
       ],
       "gaps": [
         {
-          "en": "The new recovery interaction needs Windows and household acceptance, including a real interrupted session.",
-          "zh": "新的恢复交互仍待 Windows 与家庭验收，包括实际中断后的继续使用。"
+          "en": "Similar events can still be confused. Before wider use, aim for 20/24 correct first choices on new paraphrases, ten safe empty results on absent topics and a warm median below one second. Test a real interruption, spoken follow-up and preference changes across devices.",
+          "zh": "小贾仍可能混淆相似事件。扩大试用前，目标是 24 个新的改述问题中至少 20 个首选正确，10 个无匹配的问题都不误荐，预热后的耗时中位数低于一秒。还需实测中断恢复、语音追问和跨设备偏好更改。"
         }
       ],
       "next_step": {
-        "en": "Try reopening an interrupted conversation, then recover its reply or discard it while keeping earlier messages.",
-        "zh": "试用重新打开中断对话，恢复或丢弃待处理回复，并保留之前的消息。"
+        "en": "Find a chat by a later question on a second device. Check that the date filter and saved preferences carry over.",
+        "zh": "换一台设备，通过后续追问找回对话，检查日期条件和已保存的偏好是否保留。"
       },
       "delivery_note": {
         "en": "A local hour-long Edge test kept the date and person through 60 turns. After sign-in expired, the previous question could be edited and sent again explicitly.",
@@ -1642,6 +1774,105 @@ window.PHOTOHOUSE_ROADMAP = {
           },
           "at": "2026-12-13",
           "state": "verified"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Edge and WebKit · simulated voice and model, February video recall by paraphrase and conflicting changes in two tabs",
+            "zh": "Edge 与 WebKit · 模拟语音和模型，换种说法找回二月视频对话，验证双标签页设置冲突"
+          },
+          "at": "2026-12-28",
+          "state": "verified"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Mac CPU · Qwen embeddings found 22/24 paraphrases on the original set and 19/24 on a harder repeat. On a fresh family test, 20/24 first choices were correct, one was wrong and three had no suggestion. Two of ten absent topics drew a suggestion.",
+            "zh": "Mac 本机 CPU · Qwen 语义检索在原题中首选命中 22/24，难题复测命中 19/24。新编的家庭场景中，首选命中 20/24，误荐 1 次，未推荐 3 次。10 个无匹配问题中有 2 个被误荐。"
+          },
+          "at": "2026-12-29",
+          "state": "partial"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "After the weekday fix, the same family test scored 20/24 with four abstentions. All eight exact lookups passed. Jude stayed silent on 9/10 absent topics and confused a spoon with a cup. Warm median 0.51 s, p95 0.94 s. The slowest cold lookup took 8.69 s.",
+            "zh": "修正星期识别后，用同一组家庭场景复测，首选命中 20/24，另外 4 次未推荐。8 个原词查找均通过。无匹配问题中有 9/10 未误荐，剩下 1 次把量勺当成了量杯。预热后耗时中位数为 0.51 秒，95% 的查找在 0.94 秒内完成。冷启动时最慢为 8.69 秒。"
+          },
+          "at": "2026-12-29",
+          "state": "partial"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "A new bilingual test with similar objects and actions found 16/24 paraphrases, 8/8 exact phrases and 8/10 correct empty results. The initial warm median was 0.79 s. The slowest first lookup took 15.14 s. After a fix for direction and delivery, the same test kept 16/24 and returned 10/10 correct empty results.",
+            "zh": "新一组双语测试包含相似物品和动作。改述问题命中 16/24，原词命中 8/8，无匹配问题中有 8/10 未误荐。首轮预热后耗时中位数为 0.79 秒，首次测试最慢为 15.14 秒。修正方向和交付方式的识别后，同题复测仍命中 16/24，10 个无匹配问题均未误荐。"
+          },
+          "at": "2026-12-29",
+          "state": "partial"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Chromium and WebKit · local Qwen with simulated speech found a February correction after reload. The user chose Open before asking which video was longest. In WebKit a saved story kept both clips in the author’s chosen order and preserved the author’s words after a second reload.",
+            "zh": "Chromium 与 WebKit · 使用本机 Qwen 和模拟语音，页面重载后找回了改到二月的对话。用户点「打开」后能继续问哪段视频最长。WebKit 中另存为故事后再次刷新，两个视频的顺序和作者原文均保留。"
+          },
+          "at": "2026-12-29",
+          "state": "verified"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Mac · After choosing February over March in Chinese and English, Jude identified the longest February video as 103 seconds. On two earlier tests, Compare showed the right chat in 12 of 17 missed searches. Eight absent topics also offered a comparison.",
+            "zh": "Mac · 中英文测试都能从二月和三月的对话中选回二月，继续问出最长视频为 103 秒。此前两组测试中，17 次未命中的查询有 12 次点对比后出现目标。另有 8 个不存在的话题也出现了对比选项。"
+          },
+          "at": "2026-12-29",
+          "state": "partial"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "A separate test with dates and media types found 15/24 paraphrases and 8/8 exact phrases. Jude left 8/10 absent topics empty. Two mistakes involved a different recording type or object color. Repeat requests took 356 ms at the median on the Mac.",
+            "zh": "独立日期和媒体类型测试中，改述命中 15/24，原词命中 8/8，无匹配时正确留空 8/10。两次误荐分别混淆了录音和视频、物品颜色。Mac 复测耗时中位数为 356 毫秒。"
+          },
+          "at": "2026-12-29",
+          "state": "partial"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "For seasonal outings Jude found 10/24 new paraphrases. After changes it found 14/24 on the same questions. Correct empty answers rose from 7/10 to 10/10. The warm median was 200 ms on the Mac. Similar events still need a person to confirm the match.",
+            "zh": "按季节找出游对话时，新题改述命中 10/24。改进后同题复测命中 14/24，无匹配时正确留空从 7/10 提升到 10/10。Mac 预热后耗时中位数为 200 毫秒。相似活动仍需本人确认。"
+          },
+          "at": "2026-12-29",
+          "state": "partial"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Jude now checks which item you meant. The family test kept 20/24 paraphrases and stopped confusing a spoon with a cup. In a new test about belongings it found 15/24. After changes, correct empty answers rose from 7/10 to 9/10 on the same set. A car question still brought up a bicycle. Warm median on the Mac was 205 ms.",
+            "zh": "小贾会核对你说的是哪件物品。家庭测试仍命中 20/24 个改述问题，量勺和量杯不再混淆。物品新题命中 15/24。改进后同题复测，正确留空从 7/10 提高到 9/10。问汽车时仍误荐了自行车对话。Mac 预热后耗时中位数为 205 毫秒。"
+          },
+          "at": "2026-12-29",
+          "state": "partial"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Mac · Jude now distinguishes the car and bicycle questions in that test. The family names retest found 21/24 paraphrases. On new questions about specific dates, Jude found 10/24 and suggested a different repair for one absent topic.",
+            "zh": "Mac · 复测时，小贾能区分上次混淆的汽车和自行车。涉及人名的家庭场景复测命中 21/24 个改述问题。具体日期新题命中 10/24，另有 1 次在找不到时误荐了另一段维修对话。"
+          },
+          "at": "2026-12-29",
+          "state": "partial"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Mac · In 24 tests with two different events on the same day, Jude chose correctly 8 times and held back 16 times. Browsing by date showed both chats in all 24 tests. The person still chooses which to open.",
+            "zh": "Mac · 24 组同日不同事件测试中，小贾选对了 8 次，另有 16 次没有直接推荐。按日期查看时，24 组都能看到两段对话，由本人决定打开哪段。"
+          },
+          "at": "2026-12-29",
+          "state": "partial"
         }
       ]
     },
@@ -1868,6 +2099,15 @@ window.PHOTOHOUSE_ROADMAP = {
             "zh": "本地 Edge 模拟检查 · 320 像素宽度放大文字至 200%、390 像素与桌面版"
           },
           "at": "2026-12-13",
+          "state": "verified"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Chromium and WebKit · six tabs fit on one row at 390 px. Location filters and the Jude heading fit at 320 px with 200% text in both languages.",
+            "zh": "Chromium 与 WebKit · 390 像素宽时六个标签排成一行。320 像素宽、文字放大至 200% 时，中英文地点筛选和小贾标题都能完整显示。"
+          },
+          "at": "2026-12-29",
           "state": "verified"
         }
       ]

@@ -16,19 +16,21 @@ ACCEPTS = ['saved_memory_cards_v1', 'saved_memory_actions_v1']
 
 class MemoryActionParserTests(unittest.TestCase):
     def test_complete_chinese_and_english_commands(self):
-        for text, mode, ordinal in (
-            ('读第一篇回忆', 'read_opening', 1), ('请朗读第二个故事的开篇。', 'read_opening', 2),
-            ('帮我打开第三本回忆录', 'open', 3), ('查看第12段回忆', 'open', 12),
-            ('Read the second story!', 'read_opening', 2), ('please open 1st memoir', 'open', 1),
-            ('open the 99th saved memory', 'open', 99), ('朗读开篇', 'read_opening', None),
-            ('open this story', 'open', None)):
+        for text, mode, ordinal, kind in (
+            ('读第一篇回忆', 'read_opening', 1, None), ('请朗读第二个故事的开篇。', 'read_opening', 2, 'story'),
+            ('帮我打开第三本回忆录', 'open', 3, 'memoir'), ('查看第12段回忆', 'open', 12, None),
+            ('Read the second story!', 'read_opening', 2, 'story'), ('please open 1st memoir', 'open', 1, 'memoir'),
+            ('open the 99th saved memory', 'open', 99, None), ('朗读开篇', 'read_opening', None, None),
+            ('open this story', 'open', None, 'story'), ('读这本回忆录', 'read_opening', None, 'memoir'),
+            ('read this saved memory', 'read_opening', None, None), ('open the 11th story', 'open', 11, 'story')):
             with self.subTest(text=text):
-                self.assertEqual(parse_saved_memory_action(text), SavedMemoryFollowup(mode, ordinal))
+                self.assertEqual(parse_saved_memory_action(text), SavedMemoryFollowup(mode, ordinal, kind))
 
     def test_negations_suffix_mutations_and_arbitrary_text_do_not_dispatch(self):
         for text in ('不要读第一篇回忆', '读第一篇回忆然后删除', '打开第二个故事并分享',
                      'read the second story and delete it', 'do not open this story',
-                     'I said open this story yesterday', '介绍这个故事', '', None):
+                     'I said open this story yesterday', 'Open the 2st story', 'read 1th memoir',
+                     'open 11st story', 'read the 12nd saved memory', '介绍这个故事', '', None):
             with self.subTest(text=text):
                 self.assertIsNone(parse_saved_memory_action(text))
 
@@ -121,6 +123,166 @@ class MemoryActionHttpTests(unittest.TestCase):
         chosen = self.action('读第二个故事', parent=ident, revision=2)
         self.assertEqual(chosen.status_code, 200, chosen.text)
         self.assertEqual(chosen.json()['result']['memory_action']['ordinal'], 1)
+
+    def test_kind_mismatch_keeps_the_full_list_and_correction_uses_display_order(self):
+        self.fx._seed_story_and_memoir()
+        self.fx.enable()
+        self.thread, self.parent = self.fx.thread(), fixtures.new_id()
+        found = self.fx.turn(self.thread['thread_id'], request_id=self.parent,
+            text='Show me our saved memories about picnic', accepts=ACCEPTS)
+        self.assertEqual(found.status_code, 200, found.text)
+        cards = found.json()['result']['memory_cards']
+        self.assertCountEqual([card['kind'] for card in cards], ['story', 'memoir'])
+        wrong = cards[1]['kind']
+        for revision, words in enumerate((f'Read the first {wrong}', f'Open the first {wrong}',
+                                           f'What chapters does the first {wrong} have?'), 1):
+            with self.subTest(words=words):
+                ident = fixtures.new_id()
+                response = self.action(words, request_id=ident, revision=revision)
+                self.assertEqual(response.status_code, 200, response.text)
+                result = response.json()['result']
+                self.assertEqual(result['context']['references'], [
+                    {key: card[key] for key in ('kind', 'id', 'revision', 'source_revision')} for card in cards])
+                self.assertFalse(any('Chapters:' in card['excerpt'] for card in result['memory_cards']))
+                self.assertNotIn('memory_action', result)
+                self.assertIn(cards[0]['kind'], result['reply'])
+                self.assertNotIn('picnic', result['reply'])
+                self.assertIsNone(result['effect'])
+                self.parent = ident
+        self.assertEqual(self.fx.tts.calls, [])
+        corrected = self.action('打开第二个故事' if wrong == 'story' else '打开第二本回忆录', revision=4)
+        self.assertEqual(corrected.status_code, 200, corrected.text)
+        self.assertEqual(corrected.json()['result']['memory_action'], {'type': 'open', 'ordinal': 1})
+
+    def test_sole_story_cannot_authorize_a_memoir_action_or_skip_revalidation(self):
+        self.search(1)
+        ident = fixtures.new_id()
+        refused = self.action('读这本回忆录', request_id=ident)
+        self.assertEqual(refused.status_code, 200, refused.text)
+        result = refused.json()['result']
+        self.assertNotIn('memory_action', result)
+        self.assertEqual([card['id'] for card in result['memory_cards']], [self.cards[0]['id']])
+        self.assertIn('故事', result['reply'])
+        body = self.fx.helper.fixture.body()
+        body.update(revision=self.cards[0]['revision'], title='Changed after refusal')
+        self.assertEqual(self.fx.helper.fixture.save(body, ident=self.cards[0]['id']).status_code, 200)
+        blocked = self.action('open this memoir', parent=ident, revision=2)
+        self.assertEqual(blocked.status_code, 409, blocked.text)
+        self.assertEqual(self.fx.tts.calls, [])
+
+    def test_mixed_list_must_not_be_described_as_only_stories(self):
+        self.fx._seed_story_and_memoir()
+        self.fx.enable()
+        self.thread, self.parent = self.fx.thread(), fixtures.new_id()
+        found = self.fx.turn(self.thread['thread_id'], request_id=self.parent,
+            text='有没有关于picnic的回忆？', accepts=ACCEPTS)
+        self.assertEqual(found.status_code, 200, found.text)
+        refs = found.json()['result']['context']['references']
+        self.assertCountEqual([card['kind'] for card in refs], ['story', 'memoir'])
+        ident = fixtures.new_id()
+        different = self.action('能不能介绍一下这些故事？', request_id=ident)
+        self.assertEqual(different.status_code, 200, different.text)
+        result = different.json()['result']
+        self.assertIn('其他类型', result['reply'])
+        self.assertNotIn('memory_action', result)
+        self.assertEqual(result['context']['references'], refs)
+        corrected = self.action('Introduce these memories', parent=ident, revision=2)
+        self.assertEqual(corrected.status_code, 200, corrected.text)
+        self.assertEqual(corrected.json()['result']['context']['references'], refs)
+        self.assertIn('Overview', corrected.json()['result']['reply'])
+        self.assertEqual(self.fx.tts.calls, [])
+
+    def test_adjacent_card_questions_carry_position_or_topic_without_implying_an_action(self):
+        self.search(3)
+        for revision, (question, answer, chapter) in enumerate((
+                ('What is the second story about?', 'Original excerpt for item 2', None),
+                ('那它有哪些章节？', '第 2 条', 2),
+                ('What about the first one?', 'Chapter outline for item 1', 1),
+                ('那它讲了什么？', '第 1 条', None),
+                ('那第三篇呢？', '第 3 条', None),
+                ('What chapters does it have?', 'Chapter outline for item 3', 3),
+                ('Read this story', 'Which one?', None),
+                ('What’s it about?', 'Which item', None)), 1):
+            with self.subTest(question=question):
+                ident = fixtures.new_id()
+                response = self.action(question, request_id=ident, revision=revision,
+                    accepts=fixtures.ACCEPTS if revision < 7 else ACCEPTS)
+                self.assertEqual(response.status_code, 200, response.text)
+                result = response.json()['result']
+                cards = result['memory_cards']
+                self.assertEqual([c['id'] for c in cards], [c['id'] for c in self.cards])
+                self.assertIn(answer, result['reply'])
+                self.assertEqual([n for n, c in enumerate(cards, 1)
+                                  if c['excerpt'].startswith(('章节目录', 'Chapters:'))],
+                                 [chapter] if chapter else [])
+                self.assertNotIn('memory_action', result)
+                self.assertIsNone(result['effect'])
+                self.parent = ident
+        history = self.fx.workspace.get_thread(self.fx.account, 'family-a', self.thread['thread_id'])
+        self.assertNotIn('SOURCE WORDS', json.dumps(history))
+        self.assertEqual(self.fx.tts.calls, [])
+
+    def test_wrong_kind_overview_and_action_cannot_become_a_question_focus(self):
+        self.search()
+        for revision, words in enumerate(('Read the first story', '那第二篇呢？',
+                'What chapters does the first memoir have?', 'What is it about?',
+                'Introduce these memories', '那它讲了什么？'), 1):
+            ident = fixtures.new_id()
+            response = self.action(words, request_id=ident, revision=revision)
+            self.assertEqual(response.status_code, 200, response.text)
+            result = response.json()['result']
+            if revision % 2 == 0:
+                self.assertNotIn('memory_action', result)
+                self.assertRegex(result['reply'], '想看原文|Which item|你指的是哪')
+                self.assertEqual([c['id'] for c in result['memory_cards']], [c['id'] for c in self.cards])
+            self.parent = ident
+
+    def test_focus_expires_without_expiring_explicit_numbered_questions(self):
+        self.search()
+        for revision, (question, seconds, answer) in enumerate((
+                ('第二篇故事讲了什么', 0, '原文摘录'),
+                ('What chapters are in it?', 900, 'Chapter outline for item 2'),
+                ('What is it about?', 901, 'Which item'),
+                ('第二篇故事讲了什么', 0, '原文摘录'),
+                ('What is it about?', -1, 'Which item')), 1):
+            ident = fixtures.new_id()
+            self.fx.library_fixture.now += seconds
+            response = self.action(question, request_id=ident, revision=revision)
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertIn(answer, response.json()['result']['reply'])
+            self.parent = ident
+
+    def test_question_focus_changed_before_commit_refuses_the_turn(self):
+        self.search()
+        parent = fixtures.new_id()
+        self.assertEqual(self.action('第二篇故事讲了什么', request_id=parent).status_code, 200)
+        validate = transport._validate_memory_outcome
+
+        def change_prior_question(*args):
+            validate(*args)
+            with self.fx.workspace.connection() as db:
+                db.execute('UPDATE exchanges SET input_text=? WHERE request_id=?',
+                           ('第一篇故事讲了什么', parent))
+                db.commit()
+
+        with patch.object(transport, '_validate_memory_outcome', side_effect=change_prior_question):
+            response = self.action('那它有哪些章节？', revision=2, parent=parent)
+        self.assertEqual(response.status_code, 409, response.text)
+        self.assertNotIn('SOURCE WORDS', response.text)
+        self.assertEqual(self.fx.workspace.get_thread(self.fx.account, 'family-a',
+            self.thread['thread_id'])['thread']['revision'], 2)
+
+    def test_carried_question_still_rechecks_unselected_story(self):
+        self.search()
+        parent = fixtures.new_id()
+        self.assertEqual(self.action('第二篇故事讲了什么', request_id=parent).status_code, 200)
+        body = self.fx.helper.fixture.body()
+        body.update(revision=self.cards[0]['revision'], title='Edited while asking Jude')
+        self.assertEqual(self.fx.helper.fixture.save(body, ident=self.cards[0]['id']).status_code, 200)
+        response = self.action('What chapters does it have?', revision=2, parent=parent)
+        self.assertEqual(response.status_code, 409, response.text)
+        self.assertNotIn('SOURCE WORDS', response.text)
+        self.assertEqual(self.fx.tts.calls, [])
 
     def test_out_of_range_and_missing_parent_clarify_without_action(self):
         self.search()

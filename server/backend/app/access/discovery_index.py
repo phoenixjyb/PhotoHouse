@@ -182,11 +182,16 @@ def index(payload, limit):
             if DIGEST.fullmatch(text(record['catalog_digest'], 64)) is None:
                 raise DiscoveryIndexRefused()
             extra['catalog_digest'] = record['catalog_digest']
+    # Check both arrays independently before sharing immutable IDs. For a full
+    # catalogue validate() can then check order and build the scope set once
+    # per read. Partial indexes still have their own membership checks.
+    scope_ids = tuple(identifier(v) for v in sequence(record['scope_ids'], limit))
+    indexed_ids = tuple(identifier(v) for v in sequence(record['indexed_ids'], limit))
     return constructor(
         **extra,
         library_id=record['library_id'], revision=record['revision'],
-        scope_ids=tuple(identifier(v) for v in sequence(record['scope_ids'], limit)),
-        indexed_ids=tuple(identifier(v) for v in sequence(record['indexed_ids'], limit)),
+        scope_ids=scope_ids,
+        indexed_ids=scope_ids if indexed_ids == scope_ids else indexed_ids,
         source_digest=record['source_digest'],
         people=tuple(person(v) for v in sequence(record['people'], 5000)),
         pinned_ids=tuple(identifier(v) for v in sequence(record['pinned_ids'], 32)),

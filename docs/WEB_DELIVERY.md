@@ -5,6 +5,11 @@ selecting new static assets. Preparation does not activate editorial routes or
 perform a deployment. The optional memoir reader treats absent (404) and
 disabled (503) editorial endpoints as legacy reading.
 
+When changing the story and memoir panel, [regenerate and compare its served
+script](WEB_DEVELOPMENT.md#editing-the-story-and-memoir-panel) during source
+review. The overlay includes the generated script at its existing path.
+No additional files or build tools are needed at deployment.
+
 From a committed source checkout, select its complete commit ID:
 
 ```sh

@@ -20,6 +20,7 @@ API_TESTS = (
     "test_inference_admission.py", "test_host_inference_admission.py", "test_windows_story_capacity.py",
     "test_assistant_agent_tools.py", "test_assistant_agent_workspace.py", "test_external_search.py",
     "test_agent_decision.py", "test_local_tool_agent.py", "test_household_gguf_worker.py", "test_household_agent_factory.py",
+    "test_assistant_thread_memory.py",
     "test_discovery_text_validation.py", "test_discovery_chunk_accounting.py",
     "test_discovery_index_document.py", "test_assistant_caption_scope.py",
     "test_refreshing_people.py", "test_refreshing_people_http.py",
@@ -70,6 +71,8 @@ API_TESTS = (
     "test_upload.py", "test_upload_socketpair_guard.py", "test_resumable_upload.py", "test_upload_annotations.py", "test_upload_auto_approval.py",
     "test_heic_upload.py",
     "test_upload_history.py", "test_upload_preparation.py", "test_upload_retry.py", "test_upload_review.py",
+    "test_upload_updates.py",
+    "test_upload_playback.py",
     "test_upload_caption_processing.py", "test_approved_caption_generation.py", "test_approved_caption_http.py", "test_released_caption_worker.py", "test_released_caption_package.py", "test_qualify_released_caption_worker.py",
     "test_upload_original_deletion_journal.py", "test_upload_processing_deferral.py", "test_upload_processing_release.py",
     "test_original_deletions.py", "test_original_deletion_integration.py",
@@ -110,7 +113,8 @@ API_TESTS = (
     "test_initialize_original_deletions.py",
     "test_staging_config.py", "test_staging_package.py",
     "test_database_preparation.py", "test_fullsize_preparation.py",
-    "test_bad_video_recovery.py", "test_protected_prepared_video.py", "test_uploaded_video_tasks.py", "test_video_moments.py",
+    "test_bad_video_recovery.py", "test_protected_prepared_video.py", "test_prepared_gallery.py",
+    "test_uploaded_video_tasks.py", "test_video_moments.py",
     "test_editorial_rehearsal_database_guard.py",
 )
 # The approved worker must refuse execution in a process that has loaded

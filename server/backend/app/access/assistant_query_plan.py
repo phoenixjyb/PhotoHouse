@@ -22,6 +22,83 @@ class QueryPlan:
     reason: str | None = None
 
 
+@dataclass(frozen=True)
+class StoryPlanRequest:
+    template: str
+    search: str | None = None
+
+
+# These are complete selection-and-preparation clauses. An ordinary mention
+# of a story, a count, a save command, or text inside quotes is not consent.
+_STORY_TEMPLATES = {
+    'birthday': 'birthday', '生日': 'birthday',
+    'trip': 'trip', 'travel': 'trip', '旅行': 'trip', '旅途': 'trip',
+    'growing up': 'growing_up', 'growing-up': 'growing_up', '成长': 'growing_up',
+    'everyday': 'everyday', '日常': 'everyday',
+}
+_STORY_SELECT_EN = (
+    r'(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?'
+    r'(?:choose|pick|select)\s+(?:the\s+(?:best\s+moments|highlights)|'
+    r'a\s+few\s+(?:highlights|(?:of\s+the\s+)?best\s+moments))'
+    r'(?:\s+from\s+(?:these|the|those|current)\s+results)?'
+)
+_STORY_SELECT_ZH = (
+    r'(?:请)?(?:帮我)?'
+    r'(?:从(?:这些|当前|刚才的)结果(?:里|中)?\s*[,，]?\s*)?'
+    r'(?:挑选|挑|选出|选)(?:几个|几段|几张|一些)?(?:最好的|精彩的?|难忘的)瞬间'
+)
+# Speech transcripts often have no commas. Require each verb and its full
+# object even when the only separator is a space (or no space in Chinese).
+_STORY_JOIN_EN = r'(?<!\s)(?:\s*,\s*|\s+)(?:(?:and(?:\s+then)?|then)\s+)?'
+_STORY_JOIN_ZH = r'(?<!\s)\s*(?:[,，、]\s*)?(?:(?:然后|并且|并|再)\s*)?'
+_STORY_CLAUSES_EN = re.compile(
+    rf'{_STORY_SELECT_EN}{_STORY_JOIN_EN}(?:prepare|make)\s+(?:an?\s+)?'
+    r'(?P<template>birthday|trip|travel|growing[ -]up|everyday)\s+story[.!?]?', re.I)
+_STORY_CLAUSES_ZH = re.compile(
+    rf'{_STORY_SELECT_ZH}{_STORY_JOIN_ZH}(?:准备|做成|做)(?:一[个篇段])?'
+    r'(?P<template>生日|旅行|旅途|成长|日常)故事[。！？.!?]?')
+_STORY_REF_EN = re.compile(r'from\s+(?:these|the|those|current)\s+results\s*,?\s+', re.I)
+_STORY_TRIP_EN = re.compile(
+    r'(?:(?:please|can you|could you|would you)\s+)?(?:find|look\s+for|show\s+me)\s+(?:our|the)\s+'
+    r'(?P<place>[^\W\d_]+(?:[ -][^\W\d_]+){0,5})\s+trip'
+    r'(?:\s+(?P<media>photos(?:\s+and\s+videos)?|videos))?', re.I)
+_STORY_TRIP_ZH = re.compile(
+    r'(?:请)?(?:帮我)?(?:找|查找|搜索)(?:一下)?(?:我们的?)?(?:在)?'
+    r'(?P<place>[\u3400-\u9fff]{1,24}?)(?:旅行|之旅)'
+    r'(?:的(?P<media>照片(?:和视频)?|视频))?')
+
+
+def split_story_plan(words):
+    """Recognize only a complete, bilingual story-plan request surface."""
+    surface = words.strip()
+    if any(mark in surface for mark in '"“”‘’\'「」『』＂'):
+        return None
+    for clauses, join, reference in (
+            (_STORY_CLAUSES_EN, _STORY_JOIN_EN, _STORY_REF_EN),
+            (_STORY_CLAUSES_ZH, _STORY_JOIN_ZH, None)):
+        followup = reference.sub('', surface, count=1) if reference and reference.match(surface) else surface
+        if match := clauses.fullmatch(followup):
+            return StoryPlanRequest(_STORY_TEMPLATES[match['template'].casefold()])
+        if match := re.fullmatch(rf'(?P<search>.+?){join}{clauses.pattern}', surface, flags=clauses.flags):
+            search = match['search'].strip()
+            if _SEARCH_OPEN.match(search):
+                return StoryPlanRequest(_STORY_TEMPLATES[match['template'].casefold()], search)
+    return None
+
+
+def story_trip_search(search):
+    """Extract the literal place and media types of a whole named-trip clause."""
+    match = _STORY_TRIP_EN.fullmatch(search) or _STORY_TRIP_ZH.fullmatch(search)
+    if match is None:
+        return None
+    media = match['media']
+    if media and media.casefold() in ('videos', '视频'):
+        return match['place'], ['video']
+    if media and media.casefold() in ('photos', '照片'):
+        return match['place'], ['image']
+    return match['place'], ['image', 'video']
+
+
 _QUOTE = re.compile(r'[“"]([^“”"]+)[”"]')
 _MONTHS = {
     name.casefold(): number for number, names in enumerate((
@@ -39,6 +116,17 @@ _ZH_DIGITS = '〇一二三四五六七八九'
 # that space in place so quoted text and reviewed labels keep their offsets.
 _ZH_MONTH_NAME = r'十一|十二|十|[一二三四五六七八九]'
 _ZH_MONTH_VALUE = r'\d{1,2}|' + _ZH_MONTH_NAME
+_MONTH_PART_ZH = r'(?:第[一二三四1234]周|最后一周|[上中下]旬|[上下]半月|最后[七7]天)'
+_MONTH_PART_EN = r'(?:(?:first|second|third|fourth)\s+week|(?:first|final)\s+(?:seven|7)\s+days)'
+_PART_WITH_SCOPE = r'(?:last\s+(?:week|(?:seven|7)\s+days)|(?:first|second)\s+half)(?=\s+of\s+)'
+_YEAR_FOR_PART_ZH = r'(?:(?:19|20)\d{2}[ \t]*年|去年|今年)'
+_NAMED_PERIOD_PART = re.compile(
+    rf'(?<![0-9一二三四五六七八九十])(?:(?P<year_month_zh>{_YEAR_FOR_PART_ZH})\s*)?'
+    rf'(?P<month_zh>{_ZH_MONTH_VALUE})\s*月份?\s*的?\s*(?P<part_zh>{_MONTH_PART_ZH})'
+    rf'|(?<!\d)(?P<year_half_zh>{_YEAR_FOR_PART_ZH})\s*(?P<year_zh>[上下]半年)'
+    rf'|(?a:\b)(?:the\s+)?(?:(?P<part_en>{_MONTH_PART_EN}|{_PART_WITH_SCOPE})\s+of\s+'
+    rf'(?P<month_en>{_MONTH_PATTERN})(?:\s+(?P<year_month_en>(?:19|20)\d{{2}}))?'
+    rf'|(?P<year_en>first|second)\s+half\s+of\s+(?P<year_half_en>(?:19|20)\d{{2}}))(?a:\b)', re.I)
 _ZH_RELATIVE_MONTH = r'1[0-2]|0?[1-9]|' + _ZH_MONTH_NAME
 _DISTANCE_ZH = r'1[0-2]|[1-9]|[两兩]|' + _ZH_MONTH_NAME
 _DISTANCE_WORDS = 'one two three four five six seven eight nine ten eleven twelve'.split()
@@ -85,6 +173,18 @@ _MEDIA_ONLY_EN = r'(?:videos?|movies?|photos?|photographs?|pictures?|images?)'
 _MEDIA_ASK_EN = r'(?:(?:do\s+(?:we|you)\s+have|are\s+there)\s+(?:any\s+)?|any\s+)'
 _MEDIA_ASK_ZH = r'(?:还|也)?有(?:没有)?'
 _MEDIA_ZH = r'(?:照片|图片|相片|视频|影片)'
+# “All” can quantify a media noun. It cannot clear a filter, stand in
+# for a person, or disappear from a caption or a reviewed name.
+_ALL_EN = r'all\s+(?:(?:of\s+)?the\s+)?'
+_ALL_ZH = r'(?:全部|所有)的?\s*'
+_PLURAL_MEDIA = r'(?:photos|photographs|pictures|images|videos|movies)'
+_ALL_MEDIA = re.compile(
+    rf'(?a:\b){_ALL_EN}(?={_PLURAL_MEDIA}(?a:\b))|'
+    rf'{_ALL_ZH}(?=(?:(?:19|20)\d{{2}}年(?:(?:{_ZH_MONTH_VALUE})月)?的?)?{_MEDIA_ZH})', re.I)
+_BARE_ALL_MEDIA = re.compile(
+    rf'(?:{_ALL_EN}{_PLURAL_MEDIA}(?:\s+and\s+{_PLURAL_MEDIA})?'
+    rf'(?:\s+(?:in|from|during)\s+(?P<en>.+))?|'
+    rf'(?P<zh>.*?){_ALL_ZH}{_MEDIA_ZH}(?:\s*[和与及]\s*{_MEDIA_ZH})?(?:呢)?)', re.I)
 # A question naming only a month can continue an existing search. Keep its
 # month and media spans intact for date validation and reviewed-name checks.
 _MONTH_MEDIA_QUESTION = re.compile(
@@ -95,7 +195,7 @@ _MONTH_MEDIA_QUESTION = re.compile(
     rf'(?P<month>\d{{1,2}}|[{_ZH_DIGITS}十零]{{1,3}})\s*月份?\s*的?\s*{_MEDIA_ZH})'
     r'(?(ask)(?:吗|呢)?|有吗))[\s。.!！?？]*', re.I)
 _PERSONAL_MEDIA = re.compile(
-    rf'(?a:\b)(?P<en>my|our)\s+{_MEDIA_ONLY_EN}(?a:\b)|(?P<zh>我(?:们)?的)\s*(?:照片|图片|相片|视频|影片)', re.I)
+    rf'(?a:\b)(?P<en>my|our)\s+{_MEDIA_ONLY_EN}(?a:\b)|(?P<zh>我(?:们)?的)\s*(?:{_ALL_ZH})?{_MEDIA_ZH}', re.I)
 _NARROW_REFINEMENT_OPEN = (
     r'(?:(?:please|(?:can|could|would)\s+(?:you|we))\s+)?'
     r'narrow\s+(?:it|the\s+(?:search|results))\s+to\s+(?:the\s+)?'
@@ -210,6 +310,54 @@ def _media_only_refinement(words):
     return ' ' * start + value[start:end] + ' ' * (len(value) - end)
 
 
+def _media_quantifier(surface):
+    """Return one noun modifier in the folded syntax before any content cue."""
+    match = _ALL_MEDIA.search(surface)
+    if match:
+        cue = _CONTENT_INTRO.search(surface)
+        if not cue or match.start() < cue.start():
+            return match.span()
+    return None
+
+
+def _bare_all_mode(value):
+    """Explicit years start a new search. A short reply keeps the active scope."""
+    if len(value) > 1024 or not (match := _BARE_ALL_MEDIA.fullmatch(value.rstrip(' \t。.!！?？'))):
+        return None
+    if not match['en'] and not match['zh']:
+        return 'media_question'
+    date_words = match['en'].strip() if match['en'] else match['zh'].strip().removesuffix('的').strip()
+    if _DATE_ONLY_SHAPE.fullmatch(date_words) or _DATE_ONLY_WORD.fullmatch(date_words):
+        return 'search' if re.search(r'(?:19|20)\d{2}', date_words) else 'media_question'
+    return None
+
+
+def _mask_media_join(syntax, residue, labels, *, dated, refine):
+    """Consume a single media conjunction without changing the people relation."""
+    # Inspect the original words. An intervening date, quote, label or a
+    # trailing excluded type must never disappear into the conjunction.
+    # One opaque character keeps the width of the space used for each quote.
+    original = d.fold(_QUOTE.sub('\ufffc', syntax.lstrip()))
+    opener = _SEARCH_OPEN.match(original)
+    if len(original) != len(residue) or ((refine or not opener) and not _bare_all_mode(original)):
+        return None
+    spans = sorted(match.span() for _, pattern in _MEDIA for match in pattern.finditer(original))
+    if len(spans) != 2:
+        return None
+    (start, left), (right, end) = spans
+    if not re.fullmatch(r'\s+and\s+|\s*[和与及]\s*', original[left:right]):
+        return None
+    if opener and original[opener.end():start].strip() == 'both':
+        start = opener.end()
+    # Dictated dates often end in “2032年拍的照片和视频”.
+    elif dated and (taken := re.search(r'(?<=[年月日号天])\s*拍(?:摄)?的\s*$', original[:start])):
+        start = taken.start()
+    masked = original[:start] + ' ' * (end - start) + original[end:]
+    if _consumed_label(original, masked, labels):
+        return None
+    return residue[:start] + ' ' * (end - start) + residue[end:]
+
+
 def query_mode(words):
     """Classify only explicit search/refine openings and closed bare followups."""
     if type(words) is not str or not words.strip():
@@ -223,6 +371,8 @@ def query_mode(words):
         return 'search'
     if _REFINE_OPEN.match(value):
         return 'refine'
+    if mode := _bare_all_mode(value):
+        return mode
     value = re.sub(r'[。！？.!?]+$', '', value).strip()
     value = re.sub(r'^(?:请|please)\s*', '', value)
     value = re.sub(r'(?:呢|嗎|吗)$', '', value).strip()
@@ -230,7 +380,7 @@ def query_mode(words):
         return 'refine'
     if _DATE_ONLY_WORD.fullmatch(value) or _COUNTED_AGO.fullmatch(value) or _BARE_MEDIA.fullmatch(value):
         return 'refine'
-    if _DATE_ONLY_SHAPE.fullmatch(value):
+    if _DATE_ONLY_SHAPE.fullmatch(value) or _NAMED_PERIOD_PART.fullmatch(value):
         return 'refine'
     # A complete explicit range is also a closed follow-up. A fixed civil
     # date suffices here because supported range endpoints are explicit.
@@ -252,6 +402,35 @@ def query_mode(words):
 
 def _month_bounds(year, month):
     return date(year, month, 1), date(year, month, monthrange(year, month)[1])
+
+
+def _calendar_part(match, year, month=None):
+    """Compute a named or context-bound part of a capture month or year."""
+    if half := match['year_zh'] or match['year_en']:
+        if half.casefold() in ('上半年', 'first'):
+            return date(year, 1, 1), date(year, 6, 30)
+        return date(year, 7, 1), date(year, 12, 31)
+    if name := match['month_en']:
+        month = _MONTHS[name.casefold()]
+    elif value := match['month_zh']:
+        month = int(value) if value.isdecimal() else _ZH_MONTHS[value]
+    first, last = _month_bounds(year, month)
+    part = ' '.join((match['part_zh'] or match['part_en']).casefold().split())
+    if part in ('最后一周', '最后七天', '最后7天', 'last week', 'last seven days',
+                'last 7 days', 'final seven days', 'final 7 days'):
+        return last - timedelta(days=6), last
+    # Week numbers count seven-day blocks from day one, irrespective of weekday.
+    for index, names in enumerate((('第一周', '第1周', 'first week', 'first seven days', 'first 7 days'),
+                                   ('第二周', '第2周', 'second week'),
+                                   ('第三周', '第3周', 'third week'),
+                                   ('第四周', '第4周', 'fourth week'))):
+        if part in names:
+            day = first + timedelta(days=index * 7)
+            return day, day + timedelta(days=6)
+    lo, hi = {'上旬': (1, 10), '中旬': (11, 20), '下旬': (21, last.day),
+              '上半月': (1, 15), '下半月': (16, last.day),
+              'first half': (1, 15), 'second half': (16, last.day)}[part]
+    return first.replace(day=lo), first.replace(day=hi)
 
 
 def _shift_month(anchor, months):
@@ -349,6 +528,22 @@ def _extract_dates(text, today, *, month_year=None, counted_ago=True):
         tail = text[match.start():]
         connector = r'(?a:\b)to(?a:\b)' if re.match(r'(?a:\b)from(?a:\b)', match.group(), re.I) else r'(?a:\b)and(?a:\b)' if re.match(r'(?a:\b)between(?a:\b)', match.group(), re.I) else r'到|至'
         if re.search(connector, tail, re.I) and re.search(r'(?:19|20)\d{2}|(?a:\b)(?:' + _MONTH_PATTERN + r')(?a:\b)|\d{1,2}月', tail, re.I):
+            return [], text, 'invalid_date'
+
+    # Consume the complete date before the ordinary month or relative week.
+    for match in _NAMED_PERIOD_PART.finditer(text):
+        if overlaps(match):
+            continue
+        explicit = match['year_month_zh'] or match['year_half_zh'] or match['year_month_en'] or match['year_half_en']
+        if explicit in ('去年', '今年'):
+            year = today.year - (explicit == '去年')
+        else:
+            year = int(explicit[:4]) if explicit else month_year
+        if not year:
+            return [], text, 'conflicting_dates'
+        try:
+            add(match, *_calendar_part(match, year))
+        except (ValueError, OverflowError):
             return [], text, 'invalid_date'
 
     for match in re.finditer(rf'(?<!\d){_ZH_EXACT_DAY}', text):
@@ -580,7 +775,23 @@ def _previous_month(day):
     return _month_bounds(year, month)
 
 
-def _strip_prefix(text):
+def _command_end(value, labels):
+    command = _SEARCH_OPEN.match(value) or _REFINE_OPEN.match(value)
+    if not command:
+        return 0
+    end = command.end()
+    # Keep 出 in a scene such as “找出海的照片”. Only extend 找/搜 when
+    # a calendar year, a media noun or a reviewed name follows the verb.
+    if command.group().endswith(('找', '搜')) and value.startswith('出', end):
+        tail = value[end + 1:].lstrip()
+        if (_ALL_MEDIA.match(tail) or re.match(rf'(?:19|20)\d{{2}}年|{_MEDIA_ZH}', tail)
+                or any(len(name := d.fold(label.strip())) >= 2 and tail.startswith(name)
+                       for label in labels)):
+            return end + 1
+    return end
+
+
+def _strip_prefix(text, labels=()):
     # Keep offsets aligned for the reviewed-label collision check.
     value = re.sub(r'^\s+', lambda match: ' ' * len(match.group(0)), text)
     leading = len(value) - len(value.lstrip())
@@ -599,10 +810,8 @@ def _strip_prefix(text):
         for start, end in spans:
             chars[start:end] = ' ' * (end - start)
         return prefix + ''.join(chars)
-    value = _SEARCH_OPEN.sub(lambda match: ' ' * len(match.group(0)), value, count=1)
-    value = _REFINE_OPEN.sub(lambda match: ' ' * len(match.group(0)), value, count=1)
-    value = prefix + value
-    return value
+    end = _command_end(value, labels)
+    return prefix + ' ' * end + value[end:]
 
 
 def _remove_occurrences(text, labels):
@@ -810,6 +1019,16 @@ def plan_query(words, *, now: datetime, entities: dict,
     # Normalize once before any span-based parsing so all later offsets refer
     # to this same string. The quoted literal remains byte-for-byte as entered.
     outside = d.fold(quote_removed)
+    # A quote gets an opaque marker of the same width as its parse-space.
+    # Check before dates, captions and media are masked, so removing another
+    # condition cannot turn unrelated words into “all photos”.
+    surface = d.fold(_QUOTE.sub('\ufffc', syntax.lstrip())) if quoted or keep_people else outside
+    if span := _media_quantifier(surface):
+        start, end = span
+        masked = outside[:start] + ' ' * (end - start) + outside[end:]
+        if _consumed_label(outside, masked, labels):
+            return _clarify('ambiguous_media_entity', previous_filters if refine else None)
+        outside = masked
     # Content introducers are syntax, not content. Quoted words stay opaque.
     cue_residue = _CONTENT_INTRO.sub(lambda match: ' ' * len(match.group(0)), quote_removed)
     cue_labels = [d.fold(match.group(0)) for match in content_cues]
@@ -827,7 +1046,7 @@ def plan_query(words, *, now: datetime, entities: dict,
         start, end = question.span('en' if question['en'] else 'zh')
         outside = ' ' * start + outside[start:end] + ' ' * (len(outside) - end)
     else:
-        outside = _strip_prefix(outside)
+        outside = _strip_prefix(outside, labels)
     if _consumed_label(prefixed, outside, labels):
         return _clarify('ambiguous_entities', previous_filters if refine else None)
 
@@ -874,8 +1093,11 @@ def plan_query(words, *, now: datetime, entities: dict,
             if _consumed_label(outside, residue, labels):
                 return _clarify('ambiguous_media_entity', previous_filters if refine else None)
             outside = residue
-    if len(set(media_hits)) > 1:
-        return _clarify('conflicting_media', previous_filters if refine else None)
+    if len(media_hits) > 1:
+        joined = _mask_media_join(syntax, outside, labels, dated=bool(dates), refine=refine)
+        if joined is None:
+            return _clarify('conflicting_media', previous_filters if refine else None)
+        outside = joined
 
     # Preserve exact ID groups returned by the authorized resolver. Do not
     # derive, guess, or accept an ID from user text or a future model.
@@ -996,7 +1218,7 @@ def plan_query(words, *, now: datetime, entities: dict,
 
     filters = dict(previous_filters) if refine and previous_filters is not None else {}
     if media_hits:
-        filters['media'] = ['image' if media_hits[-1] == 'image' else 'video']
+        filters['media'] = sorted(media_hits)
     elif not refine and not people and not tags and not locations and literal is None and text_filter is None and not dates:
         # A bare “find” has no meaningful constraint and should not expose a
         # catalogue-sized result set.

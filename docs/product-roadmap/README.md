@@ -14,6 +14,13 @@ This source addition does not by itself establish Windows deployment.
   language change. Search matches both translations.
 - EN／中文切换覆盖功能内容、差距、优先方向、证据标签、控件和无障碍标签。
   切换语言时保留筛选与展开详情；搜索同时匹配两种语言。
+- Each feature shows its three most recent checks first. Select **Show older
+  records** to read the rest. Search also looks inside older records in both
+  languages and brings matching checks forward. Dates and verification labels
+  describe individual checks. A missing status stays unrecorded.
+- 每项功能默认显示最近三条检查记录。选择**查看更早记录**可展开其余记录。
+  搜索会同时查找中英文历史记录，优先显示匹配项。日期和核实状态只针对该次检查。
+  没有记录状态时，页面显示“未注明状态”。
 
 ## Meaning of status / 状态含义
 

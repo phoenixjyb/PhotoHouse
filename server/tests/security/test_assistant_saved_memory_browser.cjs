@@ -218,8 +218,17 @@ async function submit(text,{keyboard=false}={}){
   const before=turns().length;
   await page.locator('#assistant-text').fill(text);
   if(keyboard){
-    await page.locator('#assistant-text').focus();await page.keyboard.press('Tab');
+    await page.locator('#assistant-text').focus();
+    const mic=page.locator('#assistant-mic');
+    if(await mic.isVisible() && await mic.isEnabled()){
+      await page.keyboard.press('Tab');
+      assert.equal(await page.evaluate(()=>document.activeElement?.id),'assistant-mic','the visible microphone follows the editor');
+      assert.equal(await mic.getAttribute('aria-pressed'),'false','Tab does not start a recording');
+    }
+    await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(()=>document.activeElement?.id),'assistant-send','keyboard Tab reaches the send action');
+    assert.equal(await page.locator('#assistant-text').inputValue(),text,'the draft survives keyboard navigation');
+    assert.equal(turns().length,before,'Tab cannot submit a question');
     await page.keyboard.press('Enter');
   }else await page.locator('#assistant-send').click();
   const current=await waitForTurnCount(before);
@@ -265,12 +274,41 @@ async function reloadAndLogin(){
   context=await browser.newContext({viewport:{width:1280,height:900},serviceWorkers:'block'});
   await installTransport(context);
   page=await context.newPage();page.on('pageerror',error=>errors.push(error.stack||error.message));
+  const openingStartup=deferredGate(),sectionStartup=deferredGate(),readerStartup=deferredGate();
+  lateReadingCapabilityGate=openingStartup;lateSegmentCapabilityGate=sectionStartup;lateReaderCapabilityGate=readerStartup;
   await page.goto('https://photohouse.test/ui');await page.locator('#auth').waitFor({state:'visible'});
   await page.locator('#phone').fill('+12025550102');await page.locator('#password').fill('Synthetic family passphrase!');
   await page.locator('#auth-submit').click();await page.locator('#grid .asset').first().waitFor();
   const assistantPanel=page.locator('#assistant-panel');
   if(!await assistantPanel.evaluate(node=>node.open))await assistantPanel.locator(':scope > summary').click();
   await page.locator('#assistant-private').waitFor({state:'visible',timeout:10000});
+  const startupDraft='找2024年的照片';
+  let startupDeadline;
+  try{
+    await Promise.race([
+      Promise.all([openingStartup.reached,sectionStartup.reached,readerStartup.reached]),
+      new Promise((_,reject)=>{startupDeadline=setTimeout(()=>reject(Error('reading controls did not load together')),10000);})
+    ]);
+    await page.locator('#assistant-text').fill(startupDraft);
+    openingStartup.release();sectionStartup.release();
+    await page.waitForFunction(()=>{
+      const state=window.__privateAssistantController?.state();
+      return state?.savedMemoryActionsAvailable&&state.savedMemoryReadingAvailable&&state.savedMemorySegmentReadingAvailable;
+    },null,{timeout:6000});
+    assert.equal(await page.locator('#assistant-send').isDisabled(),true,'last pending read keeps Send locked');
+    assert.equal(await page.locator('#assistant-voice-start').isDisabled(),true,'last pending read keeps voice locked');
+    await page.locator('#assistant-text').press('Control+Enter');
+    assert.equal(turns().length,0);
+    assert.equal(followupProbeReads().length,0,'followups still wait for the reader');
+  }finally{
+    clearTimeout(startupDeadline);openingStartup.release();sectionStartup.release();readerStartup.release();
+  }
+  await page.locator('#assistant-send:enabled').waitFor();
+  await page.locator('#assistant-voice-start:enabled').waitFor();
+  assert.equal(await page.locator('#assistant-text').inputValue(),startupDraft);
+  assert.equal(turns().length,0,'a question typed during restore remains unsent');
+  await page.locator('#assistant-text').fill('');
+  pass('Independent reading controls load together and the final pending check still fences typed and voice requests');
   const initialProbeDeadline=Date.now()+10000;
   while(!probeReads().length&&Date.now()<initialProbeDeadline)await page.waitForTimeout(20);
   assert(probeReads().length>0,`private panel requests the optional probe; requests=${requests.map(item=>item.path).join(',')}`);
@@ -337,7 +375,7 @@ async function reloadAndLogin(){
   await ensureThread();
   const initialMediaRequests=requests.filter(item=>/^\/assets\/[^/]+\/(?:thumbnail|open|original)(?:\?|$)/.test(item.path)).length;
   const speechBefore=await page.evaluate(()=>window.__phSpeechCalls);
-  const storyQuery='搜索故事 野餐';
+  const storyQuery='请帮我找一下关于野餐的故事。';
   const delayedChinesePrimaryActions=await holdPrimaryActionCapabilities();
   const storyTurn=await submit(storyQuery);
   await cards().waitFor({state:'visible',timeout:10000});
@@ -769,7 +807,35 @@ async function reloadAndLogin(){
   assert(preview.response.revision>outline.response.revision);assert.equal(preview.response.result.memory_cards.length,displayedIds.length);
   assert.match(preview.response.result.memory_cards[1].excerpt,/双故事/,'preview refreshes its excerpt from the current source');
   const openingActionBefore=openingSpeechCalls().length,ttsBeforeAction=(await fakeTtsCalls()).length;
+  const readersBeforeCorrection=readerCalls().length;
+  let lastCardTurn=preview;
+  for(const [words,reply,outlinePosition] of [
+    ['请打开第二本回忆录',/第 2 项是故事|Item 2 is a story/],
+    ['Read the second memoir',/第 2 项是故事|Item 2 is a story/],
+    ['What is the second story about?',/原文摘录|Original excerpt/],
+    ['那它有哪些章节？',/第 2 条|item 2/,2],
+    ['What about the first one?',/第 1 条|item 1/,1],
+    ['那它讲了什么？',/第 1 条|item 1/],
+    ['第二个故事有哪些章节？',/章节目录|Chapter outline/,2],
+  ]){
+    const answer=await submit(words);
+    assert.deepEqual(JSON.parse(answer.body).memory_parent,{
+      request_id:JSON.parse(lastCardTurn.body).request_id,revision:lastCardTurn.response.revision,
+    });
+    assert.deepEqual(answer.response.result.memory_cards.map(card=>card.id),displayedIds);
+    assert.match(answer.response.result.reply,reply);
+    assert.deepEqual(answer.response.result.memory_cards.flatMap((card,i)=>
+      /^(章节目录|Chapters:)/.test(card.excerpt)?[i+1]:[]),outlinePosition?[outlinePosition]:[]);
+    if(outlinePosition)assert.match(await cards().nth(outlinePosition-1).innerText(),/章节目录|Chapters:/);
+    assert.equal(answer.response.result.memory_action,undefined);
+    assert.equal(await cards().locator('.assistant-memory-action').count(),0);
+    assert.equal(readerCalls().length,readersBeforeCorrection);
+    assert.equal(openingSpeechCalls().length,openingActionBefore);
+    lastCardTurn=answer;
+  }
+  pass('Wrong-kind reading and opening requests keep the cards for a bilingual correction without proposing an action');
   const readAction=await submit('朗读第二个故事的开篇');
+  assert.equal(JSON.parse(readAction.body).memory_parent.request_id,JSON.parse(lastCardTurn.body).request_id);
   assert.deepEqual(readAction.response.result.memory_action,{type:'read_opening',ordinal:1},'backend proposal keeps its index in the exact current cohort');
   const secondActionCard=cards().nth(1),readActionButton=secondActionCard.locator('.assistant-memory-action');
   assert.equal(await cards().first().locator('.assistant-memory-action').count(),0,'action is attached only to its proposed card');
@@ -865,7 +931,7 @@ async function reloadAndLogin(){
   // layout at a phone-equivalent width and 150% font size.
   await page.setViewportSize({width:390,height:844});
   await page.evaluate(()=>{document.documentElement.style.fontSize='150%';});
-  const memoirTurn=await submit('找回忆录 野餐',{keyboard:true});
+  const memoirTurn=await submit('Do we have any saved memoirs about 野餐?',{keyboard:true});
   await page.waitForFunction(title=>Array.from(document.querySelectorAll('#assistant-results .assistant-memory-card h3')).some(node=>node.textContent===title),
     fixtureInfo.memoir_title,{timeout:10000});
   assert.equal(await cards().count(),1,'memoir filter renders one memoir result');

@@ -542,7 +542,8 @@ let browser,context,page;
   currentGate.release();await currentGate.finished;
   await page.waitForFunction(count=>document.querySelectorAll('#assistant-turn-trail-list > li').length===count,historyBeforeCurrentDelay+1);
   assert((await page.locator('#assistant-turn-trail-list').innerText()).includes('delayed current account success'),'valid delayed result is added while its original account/library remains current');
-  assert.equal(await page.locator('#assistant-results .assistant-result p').first().textContent(),`照片 ${200+turnNumber}`,'current-scope delayed success keeps its newest results current');
+  assert.equal(await page.locator('html').getAttribute('lang'),'en','a reload keeps the chosen interface language');
+  assert.equal(await page.locator('#assistant-results .assistant-result p').first().textContent(),`Photo ${200+turnNumber}`,'current-scope delayed success keeps its newest results current');
   console.log('PASS delayed valid response enters history only after completion in its current scope');
 
   const delayedGate=responseGate();holdNextTurn=delayedGate;

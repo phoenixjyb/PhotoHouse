@@ -92,6 +92,85 @@ class AssistantWorkspaceTurnStoreTests(unittest.TestCase):
         self.assertEqual(row['context'], latest)
         self.assertIsNone(row['prior_search'])
 
+    def _save_day(self, revision, query='Only the earliest day', **other):
+        row = self.begin(revision=revision, text=query)
+        filters = {'media': ['image'], 'date': {'from': '2032-08-21', 'to': '2032-08-21'}, **other}
+        ctx = dict(context(filters=filters), search_version=2)
+        self.store.complete_turn(self.account, self.library, self.thread, row['request_id'], row['lease_id'],
+                                 dict(summary(ctx=ctx), version=2))
+        return ctx
+
+    def test_quick_undo_cannot_read_past_a_cancelled_request(self):
+        original = self._search(0, 'image')
+        self._search(1, 'video')
+        first = self.begin(revision=2, text='Undo that')
+        self.assertEqual(first['prior_search'], original)
+        self.store.fail_turn(self.account, self.library, self.thread,
+                             first['request_id'], first['lease_id'], 'request_cancelled')
+        self.assertIsNone(self.begin(revision=2, text='撤销上一步')['prior_search'])
+
+    def test_month_answer_cannot_read_past_a_cancelled_request(self):
+        ctx = self._search(0, 'image')
+        row = self.begin(revision=1, text='Only the 2nd')
+        self.store.complete_turn(self.account, self.library, self.thread, row['request_id'], row['lease_id'],
+                                 dict(summary(ctx=ctx, kind='clarification'), version=2))
+        cancelled = self.begin(revision=2, text='September 2032')
+        self.assertEqual(cancelled['result_focus']['topic'], 'month_day')
+        self.assertNotIn('pending_intent', cancelled)
+        self.store.fail_turn(self.account, self.library, self.thread,
+                             cancelled['request_id'], cancelled['lease_id'], 'request_cancelled')
+        self.assertNotIn('result_focus', self.begin(revision=2, text='September 2032'))
+
+    def test_split_month_answer_cannot_revisit_a_day_across_a_failed_attempt(self):
+        ctx = self._search(0, 'image')
+        for revision, words in ((1, 'On the 2nd'), (2, 'September')):
+            if revision == 2:
+                failed = self.begin(revision=2, text='Find videos')
+                self.store.fail_turn(self.account, self.library, self.thread,
+                                     failed['request_id'], failed['lease_id'], 'request_cancelled')
+            row = self.begin(revision=revision, text=words)
+            self.assertNotIn('result_focus', row)
+            self.store.complete_turn(self.account, self.library, self.thread, row['request_id'], row['lease_id'],
+                                     dict(summary(ctx=ctx, kind='clarification'), version=2))
+        self.assertNotIn('result_focus', self.begin(revision=3, text='2032'))
+
+    def test_peak_anchor_is_not_recovered_across_a_failed_request_at_the_same_revision(self):
+        ctx = self._search(0, 'image')
+        request = self.begin(revision=1, text='Which day had the most photos?')
+        self.store.complete_turn(self.account, self.library, self.thread, request['request_id'], request['lease_id'],
+                                 dict(summary(ctx=ctx), version=2))
+        before = self.begin(revision=2, text='Show me that day')
+        self.assertEqual(before['result_focus'], {'topic': 'peak_day', 'scope': 'image'})
+        self.store.fail_turn(self.account, self.library, self.thread,
+                             before['request_id'], before['lease_id'], 'request_cancelled')
+        self.assertIsNone(self.begin(revision=2, text='Show me that day')['result_focus'])
+
+    def test_day_series_stops_at_interrupted_attempts_with_the_same_revision(self):
+        self._search(0, 'image')
+        self._save_day(1)
+        failed = self.begin(revision=2, text='Find videos')
+        self.store.fail_turn(self.account, self.library, self.thread,
+                             failed['request_id'], failed['lease_id'], 'request_cancelled')
+        self.assertNotIn('prior_search', self.begin(revision=2, text='And the latest day?'))
+
+    def test_day_series_rejects_an_intermediate_filter_change_even_if_it_changes_back(self):
+        self._search(0, 'image')
+        self._save_day(1)
+        self._save_day(2, 'Only the latest day', text='different')
+        current = self._save_day(3)
+        row = self.begin(revision=4, text='And the latest day?')
+        self.assertEqual(row['context'], current)
+        self.assertNotIn('prior_search', row)
+
+    def test_day_series_expires_instead_of_reviving_an_older_base(self):
+        self._search(0, 'image')
+        self.now[0] += 10
+        current = self._save_day(1)
+        self.now[0] += RETENTION_SECONDS - 10
+        row = self.begin(revision=2, text='那最晚那天呢？')
+        self.assertEqual(row['context'], current)
+        self.assertNotIn('prior_search', row)
+
     def test_pending_replay_context_commit_and_latest_turn(self):
         first = self.begin()
         self.assertEqual(first['status'], 'pending')

@@ -121,6 +121,12 @@ try:
         message=json.loads(line)
         if message.get('command')=='quit':
             break
+        if message.get('command')=='story-counts':
+            with fixture.connection() as db:
+                stories = db.execute("SELECT count(*) FROM access_memory_stories").fetchone()[0]
+                revisions = db.execute("SELECT count(*) FROM access_memory_revisions").fetchone()[0]
+            print(json.dumps({'id': message['id'], 'stories': stories, 'revisions': revisions}), flush=True)
+            continue
         if message.get('command')=='mutate':
             # Strict synthetic scenarios; no caller-supplied SQL or file paths.
             scenario=message['scenario']
@@ -267,6 +273,19 @@ try:
                 fixture.mutate("UPDATE access_accounts SET phone_login='+8610000000000' WHERE id=?", (fixture.member_id,))
             elif scenario=='international-login':
                 fixture.mutate("UPDATE access_accounts SET phone_login='+12025550102' WHERE id=?", (fixture.member_id,))
+            elif scenario in {'withdraw-story-frame', 'restore-story-frame'}:
+                # Only the second synthetic frame changes libraries. Keep the
+                # writer's membership and every other frame untouched.
+                before, after = ('family-a', 'family-b')
+                if scenario == 'restore-story-frame':
+                    before, after = after, before
+                with fixture.connection() as db:
+                    moved = db.execute(
+                        "UPDATE access_asset_libraries SET library_id=? WHERE asset_id=102 AND library_id=?",
+                        (after, before))
+                    if moved.rowcount != 1:
+                        raise ValueError('Unexpected synthetic frame library')
+                    db.commit()
             elif scenario=='revoke-member':
                 fixture.mutate("UPDATE access_memberships SET status='revoked' WHERE account_id=?",(fixture.member_id,))
             elif scenario=='restore-member':

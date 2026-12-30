@@ -7,7 +7,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / 'backend'), str(ROOT / 'tests/security')]
 
-from app.access.search_refinement import plan_people_answer, plan_query, query_mode
+from app.access.search_refinement import month_answer, plan_month_answer, plan_people_answer, plan_query, query_mode
 from test_assistant_query_plan import NOW, resolved_entities
 import test_assistant_joint_search as fixtures
 from phone_discovery_fixture import OTHER
@@ -26,6 +26,132 @@ def plan(words, previous=PREVIOUS, **kwargs):
 
 
 class SearchRefinementTests(unittest.TestCase):
+    def test_recorded_day_reply_is_a_complete_calendar_answer_not_an_item_or_action(self):
+        from app.access.search_refinement import recorded_day_answer, resolve_recorded_day
+        for words in ('12', 'the first one', 'open the twelfth', '第12张', '五月十二号并分享',
+                      'May 12 and May 21', 'the last day of June', 'last week', '“十二号”'):
+            with self.subTest(words=words):
+                self.assertIsNone(recorded_day_answer(words))
+        for words, day in (('the   12th', 12), ('the twenty-first', 21), ('on the twelfth', 12),
+                           ('五月十二号', 12), ('21st May 2026', 21), ('2026-05-15', 15), ('最后一天', 21),
+                           ('May 12st', None), ('May 31', None), ('May 15th, 2025', None),
+                           ('the 32nd', None), ('五月九号', None)):
+            with self.subTest(words=words):
+                answer = recorded_day_answer(words)
+                self.assertEqual(resolve_recorded_day(answer, '2026-05-12', '2026-05-21'),
+                                 f'2026-05-{day}' if day else None)
+        for words in ('十二号', 'May 12', '五月十二日'):
+            self.assertIsNone(resolve_recorded_day(recorded_day_answer(words), '2025-04-01', '2026-06-20'))
+
+    def test_named_month_is_an_assertion_when_switching_media(self):
+        for words in ('还是九月份，只看视频', '保留 9 月，只要视频吧', '还是9月只看视频',
+                      'Keep September, just videos', 'Stick with Sep but only show me videos.',
+                      'Still September, videos only'):
+            with self.subTest(words=words):
+                self.assertEqual(query_mode(words), 'refine')
+                result = plan(words)
+                self.assertEqual((result.status, result.filters),
+                                 ('ready', {**PREVIOUS, 'media': ['video']}))
+                self.assertEqual(plan(words, previous=None).reason, 'refine_without_context')
+                partial = {**PREVIOUS, 'date': {'from': '2032-09-02', 'to': '2032-09-09'}}
+                self.assertEqual(plan(words, partial).reason, 'month_reference_unavailable')
+        for words in ('还是十月份，只看视频', 'Keep August, videos only',
+                      '还是十三月，只看视频', '还是九月，只看视频然后发给我'):
+            with self.subTest(words=words):
+                result = plan(words)
+                self.assertNotEqual(result.status, 'ready')
+                self.assertEqual(result.filters, PREVIOUS)
+
+    def test_month_and_year_sections_keep_every_unmentioned_filter(self):
+        original = deepcopy(PREVIOUS)
+        for words, first, last in (
+            ('只看第一周', '09-01', '09-07'), ('How about the first week?', '09-01', '09-07'),
+            ('the second week of September', '09-08', '09-14'), ('第三周呢', '09-15', '09-21'),
+            ('第四周', '09-22', '09-28'), ('最后一周', '09-24', '09-30'),
+            ('九月份上旬', '09-01', '09-10'), ('中旬呢', '09-11', '09-20'),
+            ('九月下旬呢？', '09-21', '09-30'), ('换成二月下旬', '02-21', '02-29'),
+            ('the last week of Feb', '02-23', '02-29'),
+            ('the last seven days of that month', '09-24', '09-30'),
+            ('just the first 7 days', '09-01', '09-07'), ('上半月', '09-01', '09-15'),
+            ('the second half of that month', '09-16', '09-30'),
+            ('那上半年呢', '01-01', '06-30'), ('the second half of that year', '07-01', '12-31'),
+        ):
+            with self.subTest(words=words):
+                self.assertEqual(query_mode(words), 'refine')
+                result = plan(words)
+                self.assertEqual(result.status, 'ready', result)
+                self.assertEqual(result.filters, {**PREVIOUS, 'date': {
+                    'from': '2032-' + first, 'to': '2032-' + last}})
+        self.assertEqual(PREVIOUS, original)
+        # Keep the existing calendar meaning of an unqualified "last week".
+        self.assertEqual(plan('last week').filters['date'], {'from': '2032-09-06', 'to': '2032-09-12'})
+        self.assertEqual(plan('下旬', {**PREVIOUS, 'date': {'from': '2023-02-01', 'to': '2023-02-28'}})
+                         .filters['date'], {'from': '2023-02-21', 'to': '2023-02-28'})
+
+    def test_period_parts_require_an_anchor_and_never_mask_labels_or_compound_actions(self):
+        for span in (None, {'from': '2032-01-01', 'to': None},
+                     {'from': '2032-08-01', 'to': '2032-09-30'},
+                     {'from': '2031-08-01', 'to': '2032-08-31'}):
+            old = {'media': ['image'], **({'date': span} if span else {})}
+            result = plan('只看第一周', old)
+            self.assertEqual((result.status, result.filters), ('clarification', old))
+        self.assertEqual(plan('上半年', None).reason, 'refine_without_context')
+        self.assertEqual(plan('13月下旬').reason, 'invalid_date')
+        for words in ('九月下旬呢', 'the first week'):
+            entities = resolved_entities(words)
+            entities['groups']['people'] = ['301']
+            entities['labels'] = [words]
+            result = plan_query(words, now=NOW, entities=entities, previous_filters=PREVIOUS, refine=True)
+            self.assertEqual((result.status, result.filters), ('clarification', PREVIOUS))
+        for words in ('只看第一周，再全部分享', 'the first week and delete them', '上旬或下旬'):
+            self.assertEqual(plan(words).status, 'clarification')
+        for literal in ('the first week', '下旬'):
+            result = plan(f'photos containing "{literal}"')
+            self.assertEqual(result.filters['text'], literal)
+            self.assertEqual(result.filters['date'], PREVIOUS['date'])
+
+    def test_spoken_edits_reuse_only_the_selected_search(self):
+        cases = [
+            (('刚才的时间不变，换成视频', 'same dates but videos', 'same filters but just the videos',
+              'keep that date, show videos instead', '我想看同一个月的视频', 'show the videos from that month',
+              '能不能只给我看视频？', 'No, videos please'), {'media': ['video']}),
+            (('还要带上视频', 'show both photos and videos'), {'media': ['image', 'video']}),
+            (('早一个月', '再早一个月呢', 'the month before'),
+             {'date': {'from': '2032-08-01', 'to': '2032-08-31'}}),
+            (('保持其他条件不变，换成十月', '把时间改成十月', 'let’s try October instead', 'change that to October'),
+             {'date': {'from': '2032-10-01', 'to': '2032-10-31'}}),
+            (('再早一年', 'the same month a year earlier'),
+             {'date': {'from': '2031-09-01', 'to': '2031-09-30'}}),
+        ]
+        for phrases, change in cases:
+            for words in phrases:
+                with self.subTest(words=words):
+                    self.assertEqual(query_mode(words), 'refine')
+                    result = plan(words)
+                    self.assertEqual((result.status, result.filters), ('ready', {**PREVIOUS, **change}))
+                    self.assertNotEqual(plan(words, None).status, 'ready')
+        for words, key in (('去掉人物限制', 'people'), ('no people filter', 'people'), ('取消时间限制', 'date')):
+            result = plan(words)
+            self.assertEqual(result.status, 'ready')
+            self.assertEqual(result.filters, {k: v for k, v in PREVIOUS.items() if k != key})
+        leap = dict(PREVIOUS, date={'from': '2024-02-01', 'to': '2024-02-29'})
+        self.assertEqual(plan('再早一年', leap).filters['date'], {'from': '2023-02-01', 'to': '2023-02-28'})
+        day = dict(leap, date={'from': '2024-02-29', 'to': '2024-02-29'})
+        self.assertEqual(plan('再早一年', day).reason, 'date_reference_invalid_day')
+        self.assertEqual(plan('我想看同一个月的视频', day).reason, 'month_reference_unavailable')
+
+    def test_spoken_edits_refuse_ambiguous_commands_and_keep_literal_captions(self):
+        for words in ('no videos please', '取消时间限制然后删除', 'same dates but videos and share',
+                      'the month before, and send them', '这些都删掉', '去掉人物限制并排除示例儿童'):
+            with self.subTest(words=words):
+                self.assertNotEqual(plan(words).status, 'ready')
+        for words in ('刚才的时间不变，换成视频', 'the month before', 'no people filter', '再早一年'):
+            with self.subTest(words=words):
+                self.assertEqual(plan(f'photos containing "{words}"').filters, {**PREVIOUS, 'text': words})
+                entities = {**resolved_entities(words), 'labels': [words]}
+                result = plan_query(words, now=NOW, entities=entities, previous_filters=PREVIOUS, refine=True)
+                self.assertEqual((result.status, result.filters), ('clarification', PREVIOUS))
+
     def test_correcting_a_month_honors_the_other_side_and_inherits_the_active_year(self):
         september = {**PREVIOUS, 'date': {'from': '2024-09-01', 'to': '2024-09-30'}}
         august = {**september, 'date': {'from': '2024-08-01', 'to': '2024-08-31'}}
@@ -189,6 +315,7 @@ class SearchRefinementTests(unittest.TestCase):
                 self.assertEqual(result.filters, {**previous, 'date': {
                     'from': f'2024-{month}-01', 'to': f'2024-{month}-{last}'}})
         for words in ('What about videos from that month?', 'only videos in the same month',
+                      'Show all the videos from the same month', '那个月的全部视频呢',
                       'Are there any videos from that month?', '那个月有视频吗？',
                       '只看那个月的视频', '那个月的视频呢？', '同月只看视频'):
             with self.subTest(words=words):
@@ -205,6 +332,7 @@ class SearchRefinementTests(unittest.TestCase):
     def test_month_dialogue_refuses_colliding_names_and_unhandled_clauses(self):
         for words, label in (('October instead', 'October'), ('把月份换成八月', '八月'),
                              ('只看那个月的视频', '那个月'), ('the previous month', 'previous month'),
+                             ('Keep September, just videos', 'September'), ('还是九月，只看视频', '九月'),
                              ('换回照片', '换回'), ('Back to videos', 'Back'), ('下一月呢', '下一月'),
                              ('Show me videos from then', 'then'), ('把视频也加上', '加上'),
                              ('Sorry, I meant August, not September', 'Sorry')):
@@ -320,6 +448,116 @@ class SearchRefinementTests(unittest.TestCase):
                 self.assertEqual(result.status, 'ready', result)
                 self.assertEqual(result.filters, {**previous, 'date': {'from': desired[0], 'to': desired[1]}})
 
+    def test_day_of_month_uses_the_search_month_and_preserves_every_other_filter(self):
+        leap = {**PREVIOUS, 'date': {'from': '2024-02-01', 'to': '2024-02-29'}}
+        for words, number, medium in (
+                ('只看五号', 5, 'image'), ('那二十九日呢？', 29, 'image'),
+                ('换成 ２ 号', 2, 'image'), ('那14号的视频呢？', 14, 'video'),
+                ('What about the 5th?', 5, 'image'), ('just the 22nd', 22, 'image'),
+                ('on the twenty-ninth', 29, 'image'), ('ON THE TWENTY  FIRST', 21, 'image'),
+                ('Any videos from the 23rd?', 23, 'video'),
+                ('Show me videos from the fourteenth', 14, 'video')):
+            with self.subTest(words=words):
+                self.assertEqual(query_mode(words), 'refine')
+                result = plan(words, previous=leap)
+                self.assertEqual(result.status, 'ready', result)
+                day = f'2024-02-{number:02d}'
+                self.assertEqual(result.filters, {**leap, 'media': [medium], 'date': {'from': day, 'to': day}})
+
+    def test_month_answer_rechecks_aliases_calendar_limits_and_every_retained_filter(self):
+        previous = {**PREVIOUS, 'date': {'from': '2024-01-15', 'to': '2024-06-10'}}
+        snapshot = deepcopy(previous)
+
+        def complete(words, answer, **changes):
+            entities = {**resolved_entities(words + ' ' + answer), **changes}
+            return plan_month_answer(words, answer, now=NOW, entities=entities, previous_filters=previous)
+
+        for question, answer in (('On the twenty-ninth', 'Feb.'), ('二十九号', '2024年二月份'),
+                                 ('只看２９日的照片', '是二月'), ('Only the 29th', 'It was February 2024')):
+            with self.subTest(question=question, answer=answer):
+                result = complete(question, answer)
+                self.assertEqual(result.status, 'ready', result)
+                self.assertEqual(result.filters, {**previous, 'date': {'from': '2024-02-29', 'to': '2024-02-29'}})
+        for question, answer, reason, entities in (
+                ('On the second', 'May', 'ambiguous_date_entity', {'labels': ['May']}),
+                ('On the second', 'May', 'ambiguous_date_entity', {'groups': {'people': ['301']}}),
+                ('On the second', 'May', 'ambiguous_entities', {'ambiguous': True}),
+                ('On the second', 'May', 'date_unavailable', {'enabled': ['media']}),
+                ('On the second', 'January', 'month_answer_outside_range', {}),
+                ('只看十一号', '六月', 'month_answer_outside_range', {}),
+                ('只看二号', '13月', 'invalid_date', {}),
+                ('On the 30th', 'February', 'invalid_date', {}),
+                ('On the second and share it', 'May', 'invalid_date', {})):
+            with self.subTest(question=question, answer=answer, reason=reason):
+                held = complete(question, answer, **entities)
+                self.assertEqual((held.status, held.reason, held.filters), ('clarification', reason, previous))
+        self.assertEqual(previous, snapshot)
+        for words in ('September and October', 'May 1', '9月2号', '“九月”', 'Find photos in May',
+                      'September and share it', '上个月', '9月且发给朋友', 'Open the 9th', 'not May'):
+            self.assertIsNone(month_answer(words), words)
+
+    def test_split_month_answer_revalidates_all_pieces_without_guessing_an_impossible_date(self):
+        previous = {key: value for key, value in PREVIOUS.items() if key != 'date'}
+        for question, part, answer, reason in (
+                ('What about the 29th?', 'February', '2023', 'invalid_date'),
+                ('On the 31st', '九月', '二零三二年', 'invalid_date'),
+                ('On the 2nd', 'September', 'May 2032', 'conflicting_dates'),
+                ('On the 2nd', '2032', 'September 2031', 'conflicting_dates'),
+                ('On the 2nd', 'May', '2032', 'ambiguous_date_entity')):
+            entities = resolved_entities(question + ' ' + part + ' ' + answer)
+            if part == 'May':
+                entities['labels'] = ['May']
+            result = plan_month_answer(question, answer, now=NOW, entities=entities,
+                                       previous_filters=previous, partial=part)
+            self.assertEqual((result.status, result.reason, result.filters), ('clarification', reason, previous))
+        for words in ('2032 and 2033', '2032 or January', '2032年9月1日', '2032年并分享',
+                      'Item 2032', '二零三二', '一八九九年', '二一〇〇年', '“2032”'):
+            self.assertIsNone(month_answer(words), words)
+
+    def test_day_of_month_correction_checks_the_old_day_and_calendar(self):
+        start = {**PREVIOUS, 'date': {'from': '2024-02-14', 'to': '2024-02-14'}}
+        for words in ('I meant the 29th', 'not the 14th but the 29th', 'the 29th, not the 14th',
+                      '不是十四号，是二十九号', '我说的是29号', '二十九号，不是十四号'):
+            with self.subTest(words=words):
+                self.assertEqual(query_mode(words), 'refine')
+                result = plan(words, previous=start)
+                self.assertEqual(result.status, 'ready', result)
+                self.assertEqual(result.filters, {**start, 'date': {'from': '2024-02-29', 'to': '2024-02-29'}})
+        for words, reason in (('不是15号，是29号', 'correction_mismatch'),
+                              ('the 29th, not the 13th', 'correction_mismatch'),
+                              ('Just the 11st', 'invalid_date'), ('只看三十号', 'invalid_date'),
+                              ('我说的是0号', 'invalid_date'), ('I meant the 31st', 'invalid_date')):
+            with self.subTest(words=words):
+                result = plan(words, previous=start)
+                self.assertEqual((result.status, result.reason, result.filters), ('clarification', reason, start))
+
+    def test_day_of_month_never_guesses_a_month_or_steals_an_ordinal_or_label(self):
+        for words in ('What about the 2nd?', '只看2号', 'I meant the 2nd'):
+            for span in (('2024-01-01', '2024-12-31'), (None, '2024-09-30'),
+                         ('2024-08-31', '2024-09-01'), ('2024-09-08', '2024-09-14')):
+                previous = {**PREVIOUS, 'date': dict(zip(('from', 'to'), span))}
+                with self.subTest(words=words, span=span):
+                    result = plan(words, previous=previous)
+                    self.assertEqual((result.status, result.reason, result.filters),
+                                     ('clarification', 'month_day_reference_unavailable', previous))
+            self.assertEqual(plan(words, previous={}).reason, 'date_context_unavailable')
+            self.assertEqual(plan(words, previous=None).reason, 'refine_without_context')
+            entities = resolved_entities(words)
+            entities['enabled'] = [field for field in entities['enabled'] if field != 'date']
+            self.assertEqual(plan_query(words, now=NOW, entities=entities,
+                previous_filters=PREVIOUS, refine=True).reason, 'date_unavailable')
+            entities = resolved_entities(words)
+            entities['labels'] = ['2号' if '号' in words else '2nd']
+            entities['groups']['locations'] = ['601']
+            self.assertEqual(plan_query(words, now=NOW, entities=entities,
+                previous_filters=PREVIOUS, refine=True).reason, 'ambiguous_date_entity')
+        for words in ('Open the 2nd', 'the second photo', '第2张', '查找编号2', '2号线', '5日游', 'On the fırst',
+                      '只看2号和3号', 'Not on the 2nd', 'Just the 2nd and delete it'):
+            with self.subTest(words=words):
+                self.assertNotEqual(plan(words).status, 'ready')
+        quoted = plan('只看包含“2号”的照片')
+        self.assertEqual(quoted.filters, {**PREVIOUS, 'text': '2号'})
+
     def test_yearless_day_refinements_and_corrections_keep_the_active_year(self):
         from datetime import datetime, timezone
 
@@ -394,6 +632,60 @@ class SearchRefinementTests(unittest.TestCase):
                 disabled = {**entities, 'enabled': [key for key in entities['enabled'] if key != 'date']}
                 result = plan_query(words, now=NOW, entities=disabled, previous_filters=PREVIOUS, refine=True)
                 self.assertEqual((result.status, result.filters), ('clarification', PREVIOUS))
+
+    def test_calendar_week_dialogue_spans_years_and_leap_days_without_changing_other_filters(self):
+        for words, begin, end, expected_from, expected_to, media in (
+                ('What about the following week?', '2031-12-22', '2031-12-28', '2031-12-29', '2032-01-04', ['image']),
+                ('上一周的视频呢？', '2032-01-05', '2032-01-11', '2031-12-29', '2032-01-04', ['video']),
+                ('Show me photos from the week before that', '2032-03-01', '2032-03-07', '2032-02-23', '2032-02-29', ['image']),
+                ('那下一个星期呢？', '2032-02-23', '2032-02-29', '2032-03-01', '2032-03-07', ['image']),
+                ('同一个星期有视频吗？', '2032-02-23', '2032-02-29', '2032-02-23', '2032-02-29', ['video']),
+                ('What about that week?', '2032-02-23', '2032-02-29', '2032-02-23', '2032-02-29', ['image']),
+                ('那一年的照片和视频', '2032-01-01', '2032-12-31', '2032-01-01', '2032-12-31', ['image', 'video'])):
+            with self.subTest(words=words):
+                prior = {**PREVIOUS, 'date': {'from': begin, 'to': end}}
+                saved = deepcopy(prior)
+                self.assertEqual(query_mode(words), 'refine')
+                result = plan(words, prior)
+                self.assertEqual(result.status, 'ready', result)
+                self.assertEqual(result.filters, {**saved, 'media': media,
+                                                  'date': {'from': expected_from, 'to': expected_to}})
+                self.assertEqual(prior, saved)
+
+    def test_discussed_period_does_not_guess_or_discard_unhandled_conditions(self):
+        monday = {**PREVIOUS, 'date': {'from': '2032-02-23', 'to': '2032-02-29'}}
+        for words, unit, label in (
+                ('Show me photos and videos from that week', 'week', 'that week'),
+                ('下一周呢？', 'week', '下一周'), ('videos in the same week', 'week', 'same week'),
+                ('那个月呢？', 'month', '那个月'), ('那年的照片呢？', 'year', '那年')):
+            with self.subTest(words=words):
+                self.assertEqual(plan(words, None).status, 'clarification')
+                for start, end in ((None, '2032-03-01'), ('2032-02-24', None), ('2032-02-24', '2032-03-01')):
+                    prior = {**PREVIOUS, 'date': {'from': start, 'to': end}}
+                    result = plan(words, prior)
+                    self.assertEqual((result.status, result.filters, result.reason),
+                                     ('clarification', prior, f'{unit}_reference_unavailable'))
+                for disabled in (False, True):
+                    entities = resolved_entities(words)
+                    if disabled:
+                        entities['enabled'] = [f for f in entities['enabled'] if f != 'date']
+                    else:
+                        entities['groups']['people'] = ['301']
+                        entities['labels'] = [label]
+                    result = plan_query(words, now=NOW, entities=entities, previous_filters=monday, refine=True)
+                    self.assertEqual((result.status, result.filters), ('clarification', monday))
+        for words in ('那一周的视频再分享给我', 'Show photos from that week and send them',
+                      'the following week with no people', '上一周的视频，然后删除'):
+            with self.subTest(words=words):
+                result = plan(words, monday)
+                self.assertEqual((result.status, result.filters), ('clarification', monday))
+        for words, start, end in (('上一周', '0001-01-01', '0001-01-07'),
+                                  ('the following week', '9999-12-20', '9999-12-26')):
+            self.assertEqual(plan(words, {**PREVIOUS, 'date': {'from': start, 'to': end}}).reason, 'invalid_date')
+        literal = plan('photos containing "the previous week"', monday)
+        self.assertEqual(literal.filters, {**monday, 'text': 'the previous week'})
+        for words in ('last week', '上周'):
+            self.assertEqual(plan(words, monday).filters, plan(words, PREVIOUS).filters)
 
     def test_day_dialogue_moves_one_capture_day_and_keeps_the_other_slots(self):
         for words, before, after, media in (

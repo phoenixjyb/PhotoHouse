@@ -56,6 +56,15 @@ Examples using fictional reviewed names:
   explicit English calendar month plus the exact quoted content.
 - `昨天的照片呢`: replace the date/media conditions of the previous search,
   retaining its person and content conditions.
+- “All photos from September 2032” and “2032年9月的所有照片” start a
+  dated image search. A short “All photos” or “全部视频” changes just the
+  media type when a search is active. “Show all videos from the same month”
+  requires one full month in context and retains the other filters.
+
+The quantifier applies to the media noun. Result pages, reviewed identities
+and library access checks still apply. “Find all photos of A or B” keeps the
+choice of either person. A scene proposal cannot remove the words between
+“all” and “photos” to create a different request.
 
 Quoted text is content, not an identity hint. Two-character Chinese and NFKC /
 case-folded mixed-language matching work without an FTS tokenizer. Unquoted
@@ -166,6 +175,23 @@ year is shared; a reversed interval does not imply a year rollover. Explicit
 years from 1900 through 2099 also cover older family photos. Unsupported date
 shorthand, invalid dates and conflicting conditions require clarification.
 A complete range can refine an existing search without repeating “only”.
+
+Day numbers in a follow-up use the active search month and year. For example,
+“只看2号” and “What about the 2nd?” select one date. “On the second” uses
+the same date grammar, while “Open item 2” selects a result by position.
+“14号的视频呢？” also sets the media filter. An existing day can be
+corrected within its month. “Not the 2nd but the 3rd” requires the current
+filter to be exactly the 2nd.
+
+In a private v2 or v3 conversation, “Find photos in 2024”, “14号的视频呢？”
+and “September” find videos from September 14. Jude can inherit the year
+only when both ends of the active range share that year. Otherwise, give
+the month and year together or in two consecutive replies in either order.
+The entire exchange has 15 minutes from the day question. A full date
+or a new search can replace it. The server rechecks the current results
+and resolves the phrases against reviewed names before applying the date.
+It reads the existing turn records without adding a stored field. An invalid date,
+out-of-range day or ambiguous name leaves the prior results in place.
 
 Whole-year ranges also accept `查找2019年到2020年的视频`, `find videos from
 2019 to 2020`, `find videos between 2019 and 2020`, `2019–2020` and mixed
@@ -325,3 +351,118 @@ Generated English/Chinese API cases demonstrate real result narrowing, text
 retention and stale-context refusal. This change is v2 source/test evidence;
 v3 remains on its separate intent planner and Windows activation is tracked
 separately. No schema, access policy, model/provider or save behavior changes.
+
+## Video length across search results
+
+In v2 and v3, “How long are these videos in total?” and “这些视频一共多长？”
+sum the recorded lengths of the videos in the current authorized search.
+The same pass that checks the filters and content tallies matches before
+pagination. Jude rounds once and reports how many videos have no usable
+length. A photos-only search stays on photos until the user asks to switch.
+
+The question preserves filters, ordered picks and the last numbered item.
+It reads no original media, requires no scene planner and adds no fields to
+the public response. “How long is item 2?” still refers to the numbered
+result. “How long are my selected videos?” uses only the current web picks.
+
+## Capture dates across search results
+
+In v2 and v3, “What dates do these results cover?” and “最早和最晚是哪天拍的？”
+use the capture dates recorded on current matches. A September filter might
+return photos taken only on September 4 and 9. In that case the answer spans
+those two days. “When were these videos recorded?” limits the answer to
+matching videos without changing the search.
+
+The authorized search counts dated matches and keeps the minimum and maximum
+calendar days in the same pass, after content matching and before pagination.
+Each timestamp keeps its recorded day even when it carries a UTC offset.
+Missing dates are counted explicitly. No filename, caption, upload time or
+requested filter boundary supplies a missing date.
+
+The reply reuses the ordinary result shape and speech path. No private tally
+is sent to the client. The web view returns to the first page and retains
+ordered picks for unchanged results. The question preserves any existing
+item focus without selecting a new item. Stale results or revoked access
+must pass a fresh search before Jude can answer again.
+
+### Narrowing to one of those days
+
+“Show just the earliest day” and “只看最晚那天” apply a date filter to the
+current search. If the immediately preceding private conversation turn
+asked about matching videos, the shorter request refers to the videos.
+The same applies to photos. An explicit media choice in the new request
+takes precedence within the active search. A later independent turn or
+another thread cannot borrow that scope.
+
+In the same private conversation, “And the latest day?” after the earliest
+day compares dates in the original search. Jude follows only consecutive
+day filters within the last 20 turns and keeps the selected media type.
+An independent search, even for the same date, ends that comparison.
+Jude rechecks both the displayed day and the original matches before
+switching. The earlier search stays on the server. A failed attempt,
+expired turn or change to another filter breaks the link.
+
+The server recomputes the first or last recorded date and the number of
+matches on it. It runs the narrowed search under the same binding and
+checks the count again. A partial date index cannot silently hide tied
+matches. Jude reports how many items lacked dates. The search stays
+intact if none have dates, date filtering is disabled, a name is ambiguous,
+the requested type was excluded or the context identifies one exact asset.
+An access change invalidates the operation. Nothing opens or saves automatically.
+
+## Asking where one result was taken
+
+In v2 and v3, “Where was that taken?” and “第二张照片是在哪儿拍的？” ask for
+one item’s reviewed region. The server checks the current membership, search
+and ordered first page again. A single-item lookup uses the same checks as
+opening that numbered item. The reply can name one reviewed region if its
+label is suitable for speech. Missing, overlapping or unsafe labels yield
+an explicit unknown answer. Jude never derives an address from captions or
+returns coordinates, aliases or a list of locations.
+
+The answer follows the existing private conversation and speech settings.
+The label goes only in the reply. The cards, filters, story picks and search
+context stay unchanged. A new or ambiguous reference needs clarification.
+
+The private thread can resolve “What about the second one?” or “下一张呢？”
+from a date, place or video length question within its last 20 completed turns.
+The position and topic can change independently. The server reads the
+requested item again, even if the previous answer was unknown. A new search,
+missing turn, stale result or revoked access breaks the reference. The web
+day shortcut also needs a date question in the visible conversation.
+
+After a capture-date question, “Any videos from that week?” or “那个月的照片呢？”
+uses the date of that specific item in the refreshed result. A week runs
+Monday through Sunday and can cross a month or year boundary. “The following
+week” moves forward seven days. “Last week” is still relative to today.
+Month and year requests use the complete calendar month or year.
+Unless the user explicitly changes media type, all other filters stay in
+place. A count can intervene. An open, place, duration or match explanation
+alone cannot supply the date for a week, month or year. Without a date
+answer, the current filter must already cover exactly the requested period.
+Jude asks for clarification if it would have to pick a date from a range.
+
+“How long is the second clip?” and “这段视频有多长？” use the
+normalized `duration_sec` on a freshly authorized video card. The number
+refers to its position in the full visible list. An adjacent question never
+skips intervening photos. Missing, invalid or zero lengths get an explicit
+unknown answer. Positive durations below a second get a short description.
+Longer durations round to whole seconds with an approximation cue when needed.
+No media is opened, and neither the stored position nor the card is passed
+to the planner. The existing access, language and speech rules still apply.
+
+## Using the region in a search
+
+“Any videos from there?” and “看看那里拍的视频” request a new search
+within the same reviewed region. The server rechecks the discussed item
+against its authorized page. Without a recent place question, it can use
+one active region filter. It never substitutes that filter for an unknown
+or ambiguous answer about a specific item. A collision with a reviewed name
+or alias asks for clarification. Extra conditions and quoted text stay out
+of the shortcut.
+
+Only the region and media type change. Dates, people, literal text and other
+filters remain in force even if that yields no matches. Like an explicitly
+named location, the selected region appears in the normal search filters
+and interpretation. A single match gets a short confirmation in automatic
+reply mode. The confirmation does not recite the region name or text filter.

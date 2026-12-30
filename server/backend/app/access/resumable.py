@@ -9,6 +9,7 @@ cannot duplicate even a subsequently approved upload.
 from contextlib import contextmanager
 import errno
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -28,8 +29,44 @@ MEDIA_SUFFIXES = {
     'video/mp4': '.mp4', 'video/quicktime': '.mov',
 }
 FIELDS = 'id,account_id,request_id,batch,filename,bytes,sha256,kind,offset,state,asset_id,created_at,destination_library_id'
+TRANSFER_IDENTITY = frozenset({'request_id', 'batch', 'filename', 'bytes', 'sha256', 'kind'})
 HEX32 = re.compile('[0-9a-f]{32}')
 HEX64 = re.compile('[0-9a-f]{64}')
+WEB_RECOVERY = 'web-review-v1'
+_RECOVERY_WINDOW = 7 * 86400
+
+
+def _review_request_id(member, body, batch):
+    # The random batch already makes this idempotency key distinct for every
+    # selection. It is not an authorization credential. Both ends reproduce
+    # the key only after checking the contributor's current membership.
+    binding = [WEB_RECOVERY, member['account_id'], body['review_library_id'], member['revision'],
+               batch, body['filename'], body['kind'], body['bytes'], body['sha256']]
+    try:
+        raw = json.dumps(binding, ensure_ascii=False, separators=(',', ':')).encode()
+    except UnicodeEncodeError:
+        raise TransportError(400, 'Invalid request') from None
+    return hashlib.sha256(raw).hexdigest()[:32]
+
+
+def _validate_destination(destination):
+    from .provisioning import _library, PlanRejected
+    try:
+        _library(destination)
+    except PlanRejected:
+        raise TransportError(400, 'Invalid destination') from None
+
+
+def _validate_transfer_identity(body):
+    for key, regex in (('request_id', HEX32), ('batch', HEX32), ('sha256', HEX64)):
+        if not isinstance(body[key], str) or not regex.fullmatch(body[key]):
+            raise TransportError(400, 'Invalid request')
+    name, kind, size = body['filename'], body['kind'], body['bytes']
+    if (not isinstance(name, str) or not 1 <= len(name) <= 200 or any(ord(c) < 32 or c in '/\\' for c in name)
+            or name in {'.', '..'} or not isinstance(kind, str) or kind not in {'image', 'video'} or type(size) is not int):
+        raise TransportError(400, 'Invalid request')
+    if not 1 <= size <= (MAX_IMAGE_BYTES if kind == 'image' else MAX_VIDEO_BYTES):
+        raise TransportError(413, 'Upload too large')
 
 
 def valid_receipt_media(mime, size):
@@ -102,7 +139,8 @@ def media_header(stream, size, kind, *, upload=None):
 
 
 class Transfers:
-    def __init__(self, upload, on_received=None):
+    def __init__(self, upload, on_received=None, *, recovering=False):
+        self.recovering = recovering
         self.upload = upload
         self.on_received = on_received
 
@@ -119,7 +157,13 @@ class Transfers:
         found = db.execute('SELECT '+FIELDS+' FROM access_upload_transfers WHERE id=? AND account_id=?',
                            (identifier,session['account_id'])).fetchone()
         if not found: raise TransportError(404, 'Upload unavailable')
-        return dict(zip(FIELDS.split(','),found))
+        row = dict(zip(FIELDS.split(','),found))
+        if self.recovering:
+            library = row['destination_library_id']
+            if library is None:
+                raise TransportError(409, 'Upload recovery changed')
+            self._check_recovery(service, service._member(token, library), row)
+        return row
 
     @staticmethod
     def result(row):
@@ -160,38 +204,49 @@ class Transfers:
                     result['approval_state'] = 'unavailable'
         return result
 
-    def create(self, token, body):
-        expected = {'request_id','batch','filename','bytes','sha256','kind'}
+    def create(self, token, body, *, after_request=None):
+        expected = TRANSFER_IDENTITY
         if type(body) is not dict or set(body) not in (
                 expected, expected | {'destination_library_id'}, expected | {'review_library_id'}):
             raise TransportError(400,'Invalid request')
         # Browsers ask explicitly for owner review at both creation and completion.
         # Old servers reject this shape before accepting gigabytes of file data.
         review = 'review_library_id' in body
+        if after_request is not None and (
+                not review or not isinstance(after_request, str) or not HEX32.fullmatch(after_request)):
+            raise TransportError(400, 'Invalid continuation')
         destination = body.get('review_library_id' if review else 'destination_library_id')
         if (review or 'destination_library_id' in body) and destination is None:
             raise TransportError(400,'Invalid destination')
         if destination is not None:
-            from .provisioning import _library, PlanRejected
-            try: _library(destination)
-            except PlanRejected: raise TransportError(400,'Invalid destination') from None
-        for key, regex in (('request_id',HEX32),('batch',HEX32),('sha256',HEX64)):
-            if not isinstance(body[key],str) or not regex.fullmatch(body[key]): raise TransportError(400,'Invalid request')
-        name = body['filename']
-        if (not isinstance(name,str) or not 1 <= len(name) <= 200 or any(ord(c)<32 or c in '/\\' for c in name)
-                or name in {'.','..'} or not isinstance(body['kind'],str) or body['kind'] not in {'image','video'} or type(body['bytes']) is not int):
-            raise TransportError(400,'Invalid request')
-        cap = MAX_IMAGE_BYTES if body['kind']=='image' else MAX_VIDEO_BYTES
-        if not 1 <= body['bytes'] <= cap: raise TransportError(413,'Upload too large')
+            _validate_destination(destination)
+        _validate_transfer_identity(body)
         with self.upload.access.connection_factory() as db:
             access=self.service(db)
             with access._transaction(write=True):
                 account=access._session(token)['account_id']
                 if not access._may_submit(account): raise AccessDenied('Access denied')
-                if destination is not None: access._member(token,destination)
+                member = access._member(token,destination) if destination is not None else None
+                if after_request is not None:
+                    # Rejoin may send files that never reached the server. Keep
+                    # the original receipt check, file match, and any insertion
+                    # in this write transaction. A cancelled session cannot
+                    # become a new create by racing a previous read-only probe.
+                    anchor = db.execute('SELECT '+FIELDS+""" FROM access_upload_transfers
+                        WHERE account_id=? AND destination_library_id=? AND batch=?
+                          AND request_id=? AND state='complete'""",
+                        (account,destination,body['batch'],after_request)).fetchone()
+                    if anchor is None:
+                        raise TransportError(409, 'Upload recovery changed')
+                    self._check_recovery(access, member, dict(zip(FIELDS.split(','),anchor)))
+                    existing = self._recovery_match(db, access, member, body, same_batch=True)
+                    if existing:
+                        return self.result(existing)
                 old=db.execute('SELECT '+FIELDS+' FROM access_upload_transfers WHERE account_id=? AND request_id=?',
                                (account,body['request_id'])).fetchone()
                 if old:
+                    if after_request is not None:
+                        raise TransportError(409, 'Upload recovery changed')
                     row=dict(zip(FIELDS.split(','),old))
                     if any(row[key]!=body[key] for key in expected):
                         raise TransportError(409,'Upload request changed')
@@ -214,8 +269,93 @@ class Transfers:
                 db.execute('''INSERT INTO access_upload_transfers
                     (id,account_id,request_id,batch,filename,bytes,sha256,kind,offset,state,created_at,destination_library_id)
                     VALUES (?,?,?,?,?,?,?,?,0,'uploading',?,?)''',
-                    (identifier,account,body['request_id'],body['batch'],name,body['bytes'],body['sha256'],body['kind'],access._now(),destination))
+                    (identifier,account,body['request_id'],body['batch'],body['filename'],body['bytes'],body['sha256'],body['kind'],access._now(),destination))
                 return self.result(self.row(db,token,identifier,access))
+
+    @staticmethod
+    def _check_recovery(access, member, row):
+        library = row['destination_library_id']
+        now = access._now()
+        binding = dict(row, review_library_id=library)
+        if (not now-_RECOVERY_WINDOW < row['created_at'] <= now or not HEX32.fullmatch(row['batch'])
+                or row['request_id'] != _review_request_id(member, binding, row['batch'])):
+            raise TransportError(409, 'Upload recovery changed')
+        if row['state'] == 'complete':
+            visible = access._one("""SELECT 1 FROM access_uploads u JOIN assets a ON a.id=u.asset_id
+                LEFT JOIN access_asset_libraries m ON m.asset_id=u.asset_id
+                WHERE u.account_id=? AND u.asset_id=? AND u.destination_library_id=?
+                  AND (a.status IS NULL OR a.status='active')
+                  AND ((u.state='incoming' AND m.asset_id IS NULL)
+                    OR (u.state='assigned' AND m.library_id=?))""",
+                (member['account_id'], row['asset_id'], library, library))
+            if not visible:
+                raise TransportError(409, 'Upload recovery changed')
+
+    def _recovery_match(self, db, access, member, body, *, same_batch):
+        if (not access._may_submit(member['account_id'])
+                or body['request_id'] != _review_request_id(member, body, body['batch'])):
+            raise TransportError(409, 'Upload recovery changed')
+        # Expiry can precede the next file's create or follow a final
+        # commit. Either can leave zero unfinished rows in the centre.
+        now = access._now()
+        rows = db.execute('SELECT '+FIELDS+""" FROM access_upload_transfers
+            WHERE account_id=:account AND destination_library_id=:review_library_id
+              AND created_at>:start AND created_at<=:now
+              AND filename=:filename AND kind=:kind AND bytes=:bytes AND sha256=:sha256
+              AND state IN ('uploading','complete')
+            ORDER BY (batch=:batch) DESC LIMIT 2""",
+            {**body, 'account':member['account_id'], 'start':now-_RECOVERY_WINDOW, 'now':now}).fetchall()
+        if not rows:
+            return None
+        matches = [dict(zip(FIELDS.split(','), item)) for item in rows]
+        row = matches[0]
+        if same_batch:
+            # A different batch is neither a retry nor a new file.
+            if row['batch'] != body['batch'] or (len(matches) > 1 and matches[1]['batch'] == row['batch']):
+                raise TransportError(409, 'Upload recovery changed')
+        elif len(rows) != 1:
+            raise TransportError(409, 'Upload recovery changed')
+        self._check_recovery(access, member, row)
+        return row
+
+    def find_existing_for_resume(self, token, body, *, same_batch=False, receipt=False):
+        """Explicit browser recovery. Neither lookup nor receipt replay may create a transfer."""
+        if type(body) is not dict or set(body) != TRANSFER_IDENTITY | {'review_library_id'}:
+            raise TransportError(400, 'Invalid request')
+        library = body['review_library_id']
+        _validate_destination(library)
+        _validate_transfer_identity(body)
+        with self.upload.access.connection_factory() as db:
+            access = self.service(db)
+            with access._transaction():
+                member = access._member(token, library)
+                row = self._recovery_match(db, access, member, body, same_batch=same_batch or receipt)
+                if not row:
+                    if receipt:
+                        raise TransportError(409, 'Upload recovery changed')
+                    return {'match': None}
+                if receipt:
+                    return self.result(row)
+                return {'match': {'batch': row['batch'], 'request_id': row['request_id']}}
+
+    def find_existing_for_stop(self, token, body):
+        """Recover the caller's exact outstanding library-bound transfer, without creating one."""
+        if type(body) is not dict or set(body) != TRANSFER_IDENTITY | {'review_library_id'}:
+            raise TransportError(400, 'Invalid request')
+        destination = body['review_library_id']
+        _validate_destination(destination)
+        _validate_transfer_identity(body)
+        with self.upload.access.connection_factory() as db:
+            access = self.service(db)
+            with access._transaction():
+                member = access._member(token, destination)
+                row = access._one('SELECT ' + FIELDS + ''' FROM access_upload_transfers
+                    WHERE account_id=? AND request_id=? AND destination_library_id=?
+                      AND state IN ('uploading','cancelled') AND asset_id IS NULL''',
+                    (member['account_id'], body['request_id'], destination))
+                if row is None or any(row[key] != body[key] for key in TRANSFER_IDENTITY):
+                    raise TransportError(404, 'Upload unavailable')
+                return self.result(row)
 
     def get(self, token, identifier):
         with self.upload.access.connection_factory() as db:

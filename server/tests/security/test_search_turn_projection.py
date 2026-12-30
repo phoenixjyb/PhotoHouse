@@ -175,6 +175,50 @@ class SearchTurnProjectionTests(unittest.TestCase):
             self.assertEqual([item['id'] for item in result['items']], ['101'])
         self.assertIsNone(_TURN_FACTS.get())
 
+    def test_large_library_reuses_only_current_accounting_bytes_and_still_reads_every_time(self):
+        from contextlib import closing
+        import sqlite3
+        from phone_discovery_fixture import reviewed
+
+        with closing(sqlite3.connect(self.fixture.database)) as db, db:
+            db.execute('PRAGMA foreign_keys=ON')
+            for aid in range(1000, 1260):
+                db.execute("INSERT INTO assets VALUES (?, 'fixture', 'active', 'image/jpeg', 8, 8, NULL, '2032-07-05')", (aid,))
+                db.execute("INSERT INTO access_asset_libraries VALUES (?, 'family-a')", (aid,))
+                db.execute("INSERT INTO captions VALUES (?, ?, 'Panorama 海边', 0, 0)", (aid, aid))
+            db.commit()
+            self.fixture.install(reviewed(AccessService(db, clock=lambda: NOW)))
+        engine = SearchRuntime(self.fixture.discovery_runtime)
+
+        def lookup():
+            return engine.call('entities', TOKEN, 'family-a', lambda: False, {'words': 'photos'})
+
+        def search(binding):
+            return engine.call('search', TOKEN, 'family-a', lambda: False,
+                               {'binding': binding, 'filters': {'text': 'Panorama'}})
+
+        with engine.turn_scope():
+            self.fixture.trace.clear()
+            binding = lookup()['binding']
+            actual = search(binding)
+            self.assertEqual(actual['total'], 260)
+            self.assertEqual(sum('FROM access_stories' in s for s in self.fixture.trace), 2)
+            with patch.object(d._SourceEncoding, 'retain', lambda _, rows, *args: rows):
+                self.assertEqual(search(binding), actual)
+            for sql, before, after in (
+                    ("UPDATE access_stories SET revision=? WHERE id='note-101'", 1, 2),
+                    ("UPDATE captions SET text=? WHERE id=1259", 'Panorama 海边', 'new'),
+                    ("UPDATE assets SET taken_at=? WHERE id=1001", '2032-07-05', '2032-08-06')):
+                with self.subTest(change=sql):
+                    self.fixture.mutate(sql, (after,))
+                    with self.assertRaises(d.DiscoveryChanged):
+                        search(binding)
+                    self.fixture.mutate(sql, (before,))
+                    self.assertEqual(search(binding), actual)
+            self.fixture.mutate("UPDATE access_memberships SET status='revoked' WHERE account_id='one'")
+            with self.assertRaises(AccessDenied):
+                search(binding)
+
     def test_revocation_and_cancellation_still_apply_and_scope_clears_on_error(self):
         engine = SearchRuntime(self.fixture.discovery_runtime)
         with self.assertRaises(AccessDenied):

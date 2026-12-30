@@ -61,9 +61,10 @@ def _asset_projection(row, library_query, *, hints=False):
 
 
 class LibraryReads:
-    def __init__(self, service, prepared=None):
+    def __init__(self, service, prepared=None, upload_playback=None):
         self.access = service
         self.prepared = prepared
+        self.upload_playback = upload_playback
 
     def gallery(self, token, library_id, *, page=1, page_size=50, media='all', date_hints=False,
                 photo_stacks=False, anniversary=None):
@@ -85,11 +86,16 @@ class LibraryReads:
                 # This is a pinned preparation catalog, not a playback guarantee:
                 # opening media still checks source identity, bytes and access.
                 from .prepared_video import PreparedVideos
-                if not isinstance(self.prepared, PreparedVideos):
+                ids = set()
+                if isinstance(self.prepared, PreparedVideos):
+                    self.prepared.current()
+                    ids.update(self.prepared.entries)
+                elif self.prepared is not None or self.upload_playback is None or self.upload_playback.library != library_id:
                     raise TransportError(503, 'Prepared playback unavailable')
-                self.prepared.current()
+                if self.upload_playback is not None:
+                    ids.update(self.upload_playback.registered_ids(db, library_id))
                 media_sql += ' AND a.id IN (SELECT value FROM json_each(?))'
-                media_arg += (json.dumps(list(self.prepared.entries)),)
+                media_arg += (json.dumps(sorted(ids)),)
             order = GALLERY_ORDER
             if anniversary is not None:
                 media_sql += ANNIVERSARY_FILTER
@@ -107,7 +113,7 @@ class LibraryReads:
             rows = db.execute('SELECT ' + projection + SOURCE +
                 media_sql + order + ' LIMIT ? OFFSET ?',
                 (library_id,) + media_arg + (page_size, (page - 1) * page_size)).fetchall()
-            if media == 'prepared_video':
+            if media == 'prepared_video' and self.prepared is not None:
                 self.prepared.current()
             result = {'library_id': library_id, 'page': page, 'page_size': page_size,
                     'total': total, 'originals_allowed': bool(member['originals']),
@@ -166,11 +172,11 @@ class LibraryReads:
             return result
 
 
-def _read(runtime, action, *args, prepared=None, **kwargs):
+def _read(runtime, action, *args, prepared=None, upload_playback=None, **kwargs):
     if action not in {'gallery', 'detail', 'captions'}:
         raise AccessDenied('Access denied')
     with runtime.connection_factory() as connection:
-        reads = LibraryReads(AccessService(connection, clock=runtime.clock), prepared)
+        reads = LibraryReads(AccessService(connection, clock=runtime.clock), prepared, upload_playback)
         return getattr(reads, action)(*args, **kwargs)
 
 
@@ -216,7 +222,8 @@ async def gallery(request: Request):
         page_size=_integer(query.get('page_size', '50'), 100), media=query.get('media', 'all'),
         date_hints=query.get('date_hints') == '1',
         photo_stacks=query.get('photo_stacks') == '1', anniversary=anniversary,
-        prepared=getattr(getattr(request.app.state, 'media_runtime', None), 'prepared_videos', None))
+        prepared=getattr(getattr(request.app.state, 'media_runtime', None), 'prepared_videos', None),
+        upload_playback=getattr(getattr(request.app.state, 'media_runtime', None), 'upload_playback', None))
     return JSONResponse(result)
 
 

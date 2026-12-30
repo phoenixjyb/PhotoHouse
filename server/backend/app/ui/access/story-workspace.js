@@ -8,7 +8,7 @@ const supportsFamilyMemoryLinks = chapterId => {
   return match !== null && Number(match[1]) <= STORY_CHAPTER_LIMIT;
 };
 /* Library-private editorial workspace; publication uses protected APIs only. */
-window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, openAsset, onError, openAssistant, openFrameSearch, openRelatedAsset, savedRequest, draftRequest, community, titleRequest, relatedRequest, sourceAccessCheck, capture, voiceCapabilities, transcribe, canCapture=()=>true, reserveCapture=()=>null, claimCapture=()=>false, releaseCapture=()=>{}, stopAudioForCapture=()=>{}}) => {
+window.PhotoHouseStoryWorkspace = ({scope, readerBookmark, onStoryAccess, request, mediaURL, openAsset, onError, openAssistant, openFrameSearch, openRelatedAsset, savedRequest, draftRequest, community, titleRequest, relatedRequest, sourceAccessCheck, capture, voiceCapabilities, transcribe, canCapture=()=>true, reserveCapture=()=>null, claimCapture=()=>false, releaseCapture=()=>{}, stopAudioForCapture=()=>{}}) => {
   const $ = id => document.getElementById(id);
   const themes = ['everyday','trip','growing_up','birthday','grandparents','year_in_review'];
   const labels = {
@@ -65,8 +65,8 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
   let shelf=[], shelfPage=1, shelfLoad=0, shelfBinding=null, shelfTheme=null, canCreate=false, pendingSave=null, playTimer=null, playing=false, bookReader=null, narrationEpoch=0, narrationState=null;
   let shelfQuery='', titleSearchAvailable=false;
   const shelfSearchForm=$('saved-memory-search'), shelfSearchInput=$('saved-memory-search-title'), shelfSearchClear=$('saved-memory-search-clear');
-  // Session-only positions contain references, never family prose or audio.
-  // Clearing protected scope clears every position; nothing goes to storage.
+  // Ordinary reading positions live only in memory. The separate tab
+  // bookmark below requires an explicit choice in a saved story.
   const bookPositions=new Map();
   const savedStoryPositions=new Map();
   let galleryItems=[], items=[], selectionPage=0, selected=new Set(), draft=null, generation=0, busy=false, chapter=0, frame=0, dirty=false, downloaded=false, readerFromShelf=false,readerMountEpoch=0;
@@ -314,6 +314,8 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
     localSave:'保存私密草稿',localResume:'继续草稿',localDelete:'删除私密草稿',localRetry:'重新检查草稿',
     localSaved:'私密草稿已保存在这台设备。',localChanged:'还有改动未存入设备草稿，请再次点击“保存私密草稿”。',localRestored:'已恢复原话，请核对最新画面与参考资料后再保存。',
     localFailed:'无法读写私密草稿。原来的草稿没有被主动删除，请重试。',localUnavailable:'此浏览器无法安全保存草稿。',
+    localConflict:'设备上的草稿已变更。这里的修改没有保存。请先复制要保留的文字，再返回故事列表，重新检查草稿。',
+    localTooLarge:'这份草稿超出了设备的保存上限。请先复制要保留的文字，再缩短正文或分成两则故事。',
     localReplace:'这会替换当前账号在这个相册库的设备草稿。是否继续？',localDeleteConfirm:'删除这台设备上的私密草稿？已保存的故事不受影响。',
     localReview:'我已重新核对恢复的文字、画面和参考资料',localPending:'上次保存结果尚未确认。请继续草稿，再确认同一次保存；不要另外创建一份。',
     localWorking:'正在安全保存或核对草稿…',localPendingBlocked:'请先确认上一次保存的结果。',localPublished:'故事已保存，设备上的对应草稿已移除。',
@@ -324,6 +326,8 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
     localSave:'Save private draft',localResume:'Resume draft',localDelete:'Delete private draft',localRetry:'Check draft again',
     localSaved:'Private draft saved on this device.',localChanged:'Changes are not in the device draft yet. Tap Save private draft again.',localRestored:'Your words are restored. Review the current moments and references before saving.',
     localFailed:'The private draft could not be read or written. It has not been deliberately deleted. Please retry.',localUnavailable:'This browser cannot securely store a draft.',
+    localConflict:'The draft on this device changed. Your edits here are unsaved. Copy any words you want to keep, then return to Stories and choose Check draft again.',
+    localTooLarge:'This draft exceeds the device limit. Copy any words you want to keep, then shorten the text or split the story in two.',
     localReplace:'Replace this account’s device draft for this library?',localDeleteConfirm:'Delete this device’s private draft? Saved stories are unaffected.',
     localReview:'I have reviewed the restored wording, moments and references',localPending:'The last save is unconfirmed. Resume and check that same save; do not create another copy.',
     localWorking:'Securely saving or checking the draft…',localPendingBlocked:'Resolve the previous save first.',localPublished:'Story saved; its matching device draft was removed.',
@@ -367,9 +371,10 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
     $('story-local-save').disabled=!eligible||frozen()||!draft||Boolean(dictation)||titleComposing||sourceRefreshPending||Boolean(draftPreparation.pending)||Boolean(draftPreparation.proposal);
     $('story-local-review').hidden=!localReviewVisible;
     const changed=activeLocalRevision&&draft&&!draft.saved&&!pendingSave&&localRecord&&!localDraftMatches();
-    const status=localBusy?'localWorking':localError?'localFailed':changed?'localChanged':localStatus|| (localRecord?.payload.pending?'localPending':'');
+    const status=localBusy?'localWorking':localError||(changed?'localChanged':localStatus|| (localRecord?.payload.pending?'localPending':''));
     $('story-local-status').textContent=status?text(status):'';
     $('story-local-editor-status').textContent=!localStore?text('localUnavailable'):status?text(status):'';
+    $('story-local-editor-status').toggleAttribute('data-recovery',Boolean(localError)&&!localBusy);
     for(const el of document.querySelectorAll('#story-local-draft [data-story-word],#story-local-editor [data-story-word]'))el.textContent=text(el.dataset.storyWord);
   }
   function localPayload(pending=null){
@@ -421,23 +426,49 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
       body.asset_ids===value.asset_ids.join(',')&&body.selection_revision===value.selection_revision&&
       (!value.source_policy||body.source_policy===SOURCE_POLICY);
   }
+  // A long story can fit the private slot on its own but exceed it when the
+  // same chapters appear again in the frozen request. For those saves only,
+  // retain the exact wire string and omit the redundant editable copy.
+  function journalForStorage(payload){
+    const bytes=new TextEncoder().encode(JSON.stringify(payload)).length;
+    return bytes<=window.PhotoHouseStoryDraftStore.limits.maxPayloadBytes
+      ?payload:{...payload,version:2,chapters:null};
+  }
+  async function loadLocalRecord(owner){
+    const record=await localStore.load(owner);
+    if(!record)return null;
+    let payload=record.payload;
+    if(payload?.version===2){
+      const encoded=payload.pending?.body?.chapters;
+      if(payload.chapters!==null||typeof encoded!=='string')throw new Error('Invalid recovery journal');
+      const chapters=JSON.parse(encoded);
+      if(!Array.isArray(chapters)||JSON.stringify(chapters)!==encoded)throw new Error('Invalid recovery chapters');
+      payload={...payload,version:1,chapters};
+    }
+    if(!validLocalPayload(payload,owner))throw new Error('Invalid private draft');
+    return {...record,payload};
+  }
   async function refreshLocalDraft(){
     const owner={...scope()},ticket=generation,epoch=++localEpoch;
     await localStoreReady;
     if(epoch!==localEpoch||!current(ticket,owner))return;
     if(!localStore||!shelfReady||!canCreate||owner.locked||!owner.account||!owner.library)return;
     try{
-      const record=await localStore.load(owner);
+      const record=await loadLocalRecord(owner);
       if(epoch!==localEpoch||!current(ticket,owner))return;
-      if(record&&!validLocalPayload(record.payload,owner))throw new Error('Invalid private draft');
       localRecord=record;localError=false;
-    }catch{if(epoch===localEpoch&&current(ticket,owner)){localRecord=null;localError=true;}}
+    }catch{if(epoch===localEpoch&&current(ticket,owner)){localRecord=null;localError='localFailed';}}
     finally{if(epoch===localEpoch&&current(ticket,owner))syncLocalControls();}
+  }
+  function draftWriteError(error){
+    if(error?.code==='conflict')return 'localConflict';
+    if(error?.code==='payload-too-large')return 'localTooLarge';
+    return 'localFailed';
   }
   async function saveLocalDraft(){
     if(!localStore||!draft||draft.saved===true||frozen()||dictation||titleComposing||sourceRefreshPending||draftPreparation.pending||draftPreparation.proposal||!shelfReady||!canCreate||scope().locked)return;
     const owner={...scope()},ticket=generation,payload=localPayload();
-    if(!validLocalPayload(payload,owner)){localError=true;syncLocalControls();return;}
+    if(!validLocalPayload(payload,owner)){localError='localFailed';syncLocalControls();return;}
     if(localRecord?.payload.pending){localStatus='localPendingBlocked';syncLocalControls();return;}
     if(localRecord&&activeLocalRevision!==localRecord.revision&&!window.confirm(text('localReplace')))return;
     const epoch=++localEpoch;localBusy=true;localError=false;setSelectionCount();
@@ -445,7 +476,7 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
       const record=await localStore.put(owner,payload,{expectedRevision:localRecord?.revision??null});
       if(epoch!==localEpoch||!current(ticket,owner))return;
       localRecord=record;activeLocalRevision=record.revision;localStatus='localSaved';
-    }catch{if(epoch===localEpoch&&current(ticket,owner))localError=true;}
+    }catch(error){if(epoch===localEpoch&&current(ticket,owner))localError=draftWriteError(error);}
     finally{if(epoch===localEpoch&&current(ticket,owner)){localBusy=false;setSelectionCount();}}
   }
   async function deleteLocalDraft(){
@@ -458,7 +489,7 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
       if(epoch!==localEpoch||!current(ticket,owner))return;
       if(activeLocalRevision===revision)activeLocalRevision=null;
       localRecord=null;localError=false;localStatus='';
-    }catch{if(epoch===localEpoch&&current(ticket,owner))localError=true;}
+    }catch{if(epoch===localEpoch&&current(ticket,owner))localError='localFailed';}
     finally{if(epoch===localEpoch&&current(ticket,owner)){localBusy=false;setSelectionCount();}}
   }
   async function resumeLocalDraft(){
@@ -466,9 +497,9 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
     const owner={...scope()},ticket=generation,epoch=++localEpoch;
     localBusy=true;localError=false;setSelectionCount();
     try{
-      const record=await localStore.load(owner);
+      const record=await loadLocalRecord(owner);
       if(epoch!==localEpoch||!current(ticket,owner))return;
-      if(!record||!validLocalPayload(record.payload,owner))throw new Error('Private draft unavailable');
+      if(!record)throw new Error('Private draft unavailable');
       const value=record.payload;
       const permission=await savedRequest('/memory-stories?page=1');
       if(epoch!==localEpoch||!current(ticket,owner))return;
@@ -503,7 +534,7 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
       localBusy=false;setSelectionCount();void loadSourceCapabilities(owner,restoredTicket);
       $('story-workspace-title').focus();
     }catch(error){
-      if(epoch===localEpoch&&current(ticket,owner)){localError=true;if(error.status===401||error.status===403)onError(error);}
+      if(epoch===localEpoch&&current(ticket,owner)){localError='localFailed';if(error.status===401||error.status===403)onError(error);}
     }finally{
       if(epoch===localEpoch&&scope().account===owner.account&&scope().library===owner.library&&!scope().locked){localBusy=false;setSelectionCount();}
     }
@@ -716,7 +747,12 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
     stopButton.addEventListener('click',()=>{const state=narrationState;if(!wrap.isConnected||!state||!state.active||state.control!==wrap||!state.valid())return;stopNarration(true);status.textContent=memoirIntroductionNarrationCopy('stopped',lang);});
     return wrap;
   }
-  const message = key => {const value=key?text(key):'';$('story-workspace-status').textContent=value;$('story-guide-status').textContent=guide?value:'';};
+  const message = key => {
+    const value=key?text(key):'';
+    $('story-workspace-status').textContent=value;
+    $('story-guide-status').textContent=guide?value:'';
+    $('story-guide-status').toggleAttribute('data-recovery',Boolean(guide&&key&&key===localError));
+  };
   function ensureSourceRefreshUI(){
     if(sourceRefreshUI)return sourceRefreshUI;
     const host=$('story-draft-actions'),wrap=node('div',undefined,'story-source-refresh-controls');wrap.style.display='flex';wrap.style.flexWrap='wrap';wrap.style.alignItems='center';wrap.style.gap='.5rem';
@@ -1430,7 +1466,7 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
       const prose=$('story-reader-title').parentElement;prose.querySelectorAll(':scope > .story-reader-sources').forEach(source=>source.remove());appendChapterSources(prose,story,story.chapters[chapter]);
     }
   }
-  async function build() {
+  async function build(reviewFirst=false) {
     if(frozen()||sourceRefreshPending||!selected.size||selected.size>STORY_FRAME_LIMIT||scope().locked||!canDiscard())return;
     clearDraftProposal(null,true,false);
     clearRelated();const owner={...scope()},ticket=++generation,expected=items.filter(i=>selected.has(i.id)).map(i=>i.id);
@@ -1446,6 +1482,7 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
       if(guideCurrent())for(const section of result.chapters)section.narration='';
       outlineScaffolding=new Set(result.chapters.map(section=>section.narration));authoredNarrations=new WeakSet();
       draft=result;sourceReviewOptedIn=false;sourceProfileLoaded=false;resetSourceRefresh();proposalReferenceWarnings=new Map();contributionRefs=null;refsLoadEpoch++;dirty=false;downloaded=false;renderEditor();message('ready');if(!sourceCapabilities)loadSourceCapabilities(owner,ticket);void loadDraftCapabilities(owner,ticket);
+      if(reviewFirst===true)focusEditorChapter(result.chapters[0].id);
     } catch(error) {if(current(ticket,owner)){message('error');onError(error);}}
     finally {if(current(ticket,owner)){busy=false;setSelectionCount();}}
   }
@@ -1523,7 +1560,7 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
     const chapters=[...story.chapters.slice(0,index),...split,...story.chapters.slice(index+1)]
       .map((value,position)=>({...value,id:`chapter-${position+1}`}));
     if(chapters.length>STORY_CHAPTER_LIMIT||chapters.some(value=>!value.asset_ids.length||value.asset_ids.length>4||value.evidence_ids.length>12))return;
-    story.chapters=chapters;dirty=true;downloaded=false;invalidateDraftReview();invalidateSourceReviewAcknowledgement();invalidateTitles();renderEditor();
+    story.chapters=chapters;dirty=true;downloaded=false;invalidateDraftReview();invalidateSourceReviewAcknowledgement();invalidateTitles();renderFrameEdits();
     $('story-chapter-editor').querySelector('.story-chapter-merge')?.focus();
   }
   function mergeAdjacentChapters(story,owner,ticket,index){
@@ -1533,7 +1570,7 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
     const chapters=[...story.chapters.slice(0,index),merged,...story.chapters.slice(index+2)]
       .map((value,position)=>({...value,id:`chapter-${position+1}`}));
     if(chapters.length<1||chapters.length>STORY_CHAPTER_LIMIT)return;
-    story.chapters=chapters;dirty=true;downloaded=false;invalidateDraftReview();invalidateSourceReviewAcknowledgement();invalidateTitles();renderEditor();
+    story.chapters=chapters;dirty=true;downloaded=false;invalidateDraftReview();invalidateSourceReviewAcknowledgement();invalidateTitles();renderFrameEdits();
     $('story-chapter-editor').querySelector('.story-chapter-split')?.focus();
   }
   function chapterStructureControlsFor(c,story,owner,ticket){
@@ -1806,6 +1843,98 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
     savedStoryPositions.delete(key);savedStoryPositions.set(key,{chapterId:section.id,frameAssetId:item.id});
     while(savedStoryPositions.size>12)savedStoryPositions.delete(savedStoryPositions.keys().next().value);
   }
+  Object.assign(labels.en,{
+    markFrame:'Save my place in this tab for 30 min',moveMark:'Move bookmark here',
+    marked:'Saved in this tab',forgetMark:'Remove bookmark',markFailed:'Could not save your place in this tab.',
+    resumeMark:(chapter,frame)=>'Return to chapter '+chapter+', frame '+frame
+  });
+  Object.assign(labels.zh,{
+    markFrame:'在此标签页记住这里 30 分钟',moveMark:'把书签移到这里',
+    marked:'已在此标签页记住',forgetMark:'移除书签',markFailed:'此标签页无法记住阅读位置。',
+    resumeMark:(chapter,frame)=>'回到第 '+chapter+' 章第 '+frame+' 个画面'
+  });
+  const bookmarkLifetime=30*60*1000;
+  // This is a match check against an already authorized reader, never a
+  // lookup key. No story IDs, account IDs, asset IDs or text enter storage.
+  async function bookmarkMatch(story,owner,until,ci,fi){
+    const section=story.chapters[ci];
+    if(!section?.asset_ids[fi])return null;
+    const input=JSON.stringify(['place-v1',until,owner.account,owner.library,story.id,story.revision,
+      ci,section.id,fi,section.asset_ids[fi]]);
+    const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(input));
+    return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
+  }
+  function readBookmark(){
+    const raw=readerBookmark.read();
+    if(raw===null)return null;
+    const now=Date.now();
+    try{
+      const row=raw.length<=128&&JSON.parse(raw);
+      if(Array.isArray(row)&&row.length===4){
+        const [until,ci,fi,digest]=row;
+        if(Number.isSafeInteger(until)&&now<until&&until<=now+bookmarkLifetime&&
+            Number.isInteger(ci)&&ci>=0&&ci<STORY_CHAPTER_LIMIT&&
+            Number.isInteger(fi)&&fi>=0&&fi<STORY_FRAMES_PER_CHAPTER&&
+            typeof digest==='string'&&/^[a-f0-9]{64}$/.test(digest))return {raw,until,ci,fi,digest};
+      }
+    }catch{}
+    readerBookmark.clear();return null;
+  }
+  function mountBookmark(){
+    $('story-reader-bookmark')?.remove();
+    if(!readerBookmark||!readerFromShelf||!draft?.saved||dirty||pendingSave||draft.items.length<2||
+       !window.crypto?.subtle||scope().locked)return;
+    const host=node('div',undefined,'story-reader-bookmark'),story=draft,owner={...scope()},ticket=generation;
+    host.id='story-reader-bookmark';
+    const ci=chapter,fi=frame;
+    $('story-reader-frame-status').after(host);
+    const active=()=>host.isConnected&&$('story-reader').open&&readerFromShelf&&story===draft&&
+      chapter===ci&&frame===fi&&current(ticket,owner)&&!dirty&&!pendingSave;
+    function action(label,name,run){
+      const control=button(label,()=>{if(active()&&control.isConnected)void run(control);});
+      control.dataset.bookmark=name;host.append(control);return control;
+    }
+    async function render(focus=false){
+      try{
+        const saved=readBookmark();
+        const match=saved&&await bookmarkMatch(story,owner,saved.until,saved.ci,saved.fi)===saved.digest;
+        if(!active())return;
+        const fresh=()=>readBookmark()?.raw===saved?.raw;
+        const here=match&&ci===saved.ci&&fi===saved.fi;
+        host.replaceChildren();
+        if(match){
+          if(here)host.append(node('span',text('marked')));
+          else action(text('resumeMark')(saved.ci+1,saved.fi+1),'resume',()=>{
+            if(!fresh())return void render(true);
+            stopPlaying();stopNarration();chapter=saved.ci;frame=saved.fi;renderReader(true);
+            focusChapterChoice($('story-reader-frames').children[frame]);
+          });
+          action(text('forgetMark'),'forget',()=>{
+            if(fresh())readerBookmark.clear();
+            void render(true);
+          });
+        }
+        if(!here)action(text(match?'moveMark':'markFrame'),'save',async control=>{
+          stopPlaying();control.disabled=true;
+          try{
+            const until=Date.now()+bookmarkLifetime;
+            const digest=await bookmarkMatch(story,owner,until,ci,fi);
+            if(!active()||!control.isConnected)return;
+            if(fresh()&&digest)readerBookmark.write(JSON.stringify([until,ci,fi,digest]));
+            await render(true);
+          }catch{
+            if(!active())return;
+            control.disabled=false;
+            const notice=node('span',text('markFailed'));notice.setAttribute('role','status');
+            host.replaceChildren(control,notice);
+          }
+        });
+        if(focus)host.querySelector('button')?.focus({preventScroll:true});
+      }catch{host.remove();}
+    }
+    // The reader is rendered immediately before showModal().
+    queueMicrotask(()=>{if(active())void render();});
+  }
   function appendEvidenceAttribution(container,evidence,attachedAssetId){
     if(evidence.origin_asset_id&&evidence.origin_asset_id!==attachedAssetId){const origin=node('p',text('sharedMemoryFromPhoto')+' '+evidence.origin_asset_id,'story-source-attribution');origin.dataset.storyWord='sharedMemoryFromPhoto';origin.dataset.storyAssetId=evidence.origin_asset_id;container.append(origin);}
     if(evidence.byline){const byline=node('p',text('sourceByline')+': '+evidence.byline,'story-source-attribution');byline.dataset.storyWord='sourceByline';byline.dataset.storyByline=evidence.byline;container.append(byline);}
@@ -1911,6 +2040,28 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
     if(controlRect.left<hostRect.left)host.scrollLeft-=hostRect.left-controlRect.left;
     else if(controlRect.right>hostRect.right)host.scrollLeft+=controlRect.right-hostRect.right;
   }
+  // A chapter button may sit a whole screen below the picture. Follow an
+  // explicit choice without moving the reader during playback or a refresh.
+  function focusChapterChoice(control){
+    const reader=$('story-reader'),stage=$('story-reader-stage');
+    if(!reader.open)return;
+    const box=reader.getBoundingClientRect(),media=stage.getBoundingClientRect();
+    const top=box.top+reader.clientTop,bottom=top+reader.clientHeight;
+    if(media.top<top-1||media.bottom>bottom+1)reader.scrollTop+=media.top-top;
+    const target=control?.getBoundingClientRect();
+    if(!target||control.disabled||target.top<top||target.bottom>bottom){
+      control=$('story-reader-frames').children[frame];
+      // On a short landscape screen prioritize a visible keyboard target.
+      const selected=control?.getBoundingClientRect();
+      if(selected&&selected.bottom>bottom)reader.scrollTop+=selected.bottom-bottom;
+    }
+    control?.focus({preventScroll:true});
+  }
+  function selectReaderChapter(index,control){
+    if(!draft||!draft.chapters[index]||!$('story-reader').open)return;
+    stopPlaying();stopNarration();chapter=index;frame=0;renderReader(true);
+    focusChapterChoice(control||$('story-reader-chapters').children[chapter]);
+  }
   labels.en.videoPosterMissing='No video cover available';
   labels.zh.videoPosterMissing='暂无视频封面';
   labels.en.openVideo='Open video';
@@ -1957,9 +2108,15 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
     });
     const visual=stage.parentElement,status=node('p',undefined,'story-reader-frame-status');status.id='story-reader-frame-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');visual.querySelector('#story-reader-frame-status')?.remove();visual.append(status);
     updateReaderFrameLabels();
+    mountBookmark();
     if(revealSelected)revealReaderFrame(frameHost,frameHost.children[frame]);else frameHost.scrollLeft=priorScrollLeft;
     $('story-reader-chapters').replaceChildren();
-    draft.chapters.forEach((section,index)=>{const b=button(`${String(index+1).padStart(2,'0')} · ${section.title}`,()=>{if(!readerStillCurrent()||!b.isConnected||draft.chapters[index]!==section)return;stopPlaying();chapter=index;frame=0;renderReader(true);$('story-reader-chapters').children[index]?.focus({preventScroll:true});});b.setAttribute('aria-current',index===chapter?'step':'false');$('story-reader-chapters').append(b);});
+    draft.chapters.forEach((section,index)=>{
+      const b=button(`${String(index+1).padStart(2,'0')} · ${section.title}`,()=>{
+        if(readerStillCurrent()&&b.isConnected&&draft.chapters[index]===section)selectReaderChapter(index);
+      });
+      b.setAttribute('aria-current',index===chapter?'step':'false');$('story-reader-chapters').append(b);
+    });
     $('story-reader-previous').disabled=chapter===0;$('story-reader-next').disabled=chapter===draft.chapters.length-1;
     const communityRoot=$('story-reader-community');
     communityRoot.hidden=!draft.saved;
@@ -2020,6 +2177,7 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
     }
     if($('story-reader').open)$('story-reader-close').textContent=text(readerFromShelf?'backStories':'close');
     updateReaderFrameLabels();
+    if($('story-reader').open)mountBookmark();
     renderShelfFilters();
     if(shelfQuery&&shelfReady&&!shelf.length)$('saved-memory-status').textContent=text('savedSearchEmpty');
     $('story-workspace-title').placeholder=text('titlePlaceholder');
@@ -2048,6 +2206,7 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
     for(const id of ['story-workspace','story-reader'])if($(id).open)$(id).close();
     for(const id of ['story-selection','story-chapter-editor','story-reader-stage','story-reader-frames','story-reader-chapters'])$(id).replaceChildren();
     $('story-reader-frame-status')?.remove();
+    $('story-reader-bookmark')?.remove();
     $('story-reader-title').parentElement.querySelectorAll(':scope > .story-reader-sources').forEach(node=>node.remove());
     $('story-reader-title').textContent='';$('story-reader-text').textContent='';$('story-reader-date').textContent='';
     $('story-reader-memory-title').textContent='';$('story-workspace-title').value='';$('memory-home-image').removeAttribute('src');$('memory-home').hidden=true;
@@ -2571,7 +2730,8 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
     }
     const owner={...scope()},ticket=generation;
     if(localRecord?.payload.pending&&activeLocalRevision!==localRecord.revision){localStatus='localPendingBlocked';syncLocalControls();return;}
-    if(!pendingSave){if(!$('story-workspace-title').value.trim()){message('needsTitle');return;}if(draft.chapters.some(c=>new TextEncoder().encode(c.narration).length>6000)){message('textTooLong');return;}if(!globalThis.crypto?.randomUUID){message('error');return;}
+    const firstAttempt=!pendingSave;
+    if(firstAttempt){if(!$('story-workspace-title').value.trim()){message('needsTitle');return;}if(draft.chapters.some(c=>new TextEncoder().encode(c.narration).length>6000)){message('textTooLong');return;}if(!globalThis.crypto?.randomUUID){message('error');return;}
       const body={...(sourceReviewOptedIn?{source_policy:SOURCE_POLICY}:{}),title:$('story-workspace-title').value,theme:draft.theme,language:draft.language,asset_ids:draft.items.map(i=>i.id).join(','),chapters:JSON.stringify(draft.chapters),selection_revision:draft.selection_revision,revision:draft.id?draft.revision:'0',mutation_id:crypto.randomUUID()};
       const knownRefs=refsFor(draft);let path='/memory-stories'+(draft.id?'/'+draft.id:'');
       if(draft.saved&&draft.id&&knownRefs?.available){body.contribution_refs=JSON.stringify(draft.chapters.map(section=>({chapter_id:section.id,contribution_ids:[...(knownRefs.groups.get(section.id)||[])].map(id=>id.slice('contribution-'.length))})));path+='?contribution_refs=1';}
@@ -2585,18 +2745,28 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
     if(activeLocalRevision){
       try{
         const existing=localRecord;
-        if(!existing||existing.revision!==activeLocalRevision||!localStore)throw new Error('Draft recovery unavailable');
+        if(!existing||!localStore)throw new Error('Draft recovery unavailable');
+        if(existing.revision!==activeLocalRevision)throw Object.assign(new Error('Draft changed'),{code:'conflict'});
         if(existing.payload.pending){
           if(JSON.stringify(existing.payload.pending)!==JSON.stringify(pending))throw new Error('Frozen save changed');
           journalRevision=existing.revision;
         }else{
           const payload=localPayload(pending);
           if(!validLocalPayload(payload,owner))throw new Error('Invalid recovery snapshot');
-          const record=await localStore.put(owner,payload,{expectedRevision:existing.revision});
+          const record=await localStore.put(owner,journalForStorage(payload),{expectedRevision:existing.revision});
           if(!current(ticket,owner))return;
-          localRecord=record;activeLocalRevision=record.revision;journalRevision=record.revision;
+          localRecord={...record,payload};activeLocalRevision=record.revision;journalRevision=record.revision;
         }
-      }catch{if(current(ticket,owner)){busy=false;localError=true;message('localFailed');setSelectionCount();}return;}
+      }catch(error){
+        if(current(ticket,owner)){
+          // This attempt never reached the server. A prior, uncertain save
+          // still owns its mutation ID and must remain frozen for retry.
+          if(firstAttempt&&pendingSave===pending)pendingSave=null;
+          busy=false;localError=draftWriteError(error);message(localError);setSelectionCount();
+          if($('story-workspace').open)$(guide?'story-guide-status':'story-local-editor-status').scrollIntoView({block:'center'});
+        }
+        return;
+      }
     }
     try{const result=await savedRequest(pending.path,{method:pending.method,body:pending.body});if(!current(ticket,owner))return;const expected=result.items?.map(i=>i.id);if(!Array.isArray(expected)||!validDraft(result,expected,owner,sourceReviewOptedIn)||!result.saved||(sourceReviewOptedIn&&result.source_policy!==SOURCE_POLICY)||(draft.id&&result.id!==draft.id))throw new Error('Invalid saved story');const newer=BigInt(result.revision)>BigInt(pending.body.revision)+1n;const savedWithRefs=Boolean(pending.body.contribution_refs);clearDraftProposal(null,false,false);draftPreparation.pending=null;draft=result;setAutoRefinementFromStory(result);skipAutoRefinementSave=null;sourceProfileLoaded=sourceReviewOptedIn;sourceReviewOptedIn=result.source_policy===SOURCE_POLICY;proposalReferenceWarnings=new Map();items=result.items;selectionPage=0;selected=new Set(expected);$('story-workspace-theme').value=result.theme;pendingSave=null;dirty=false;downloaded=false;
       if(result.id){let groups=null;const exactRevision=!newer&&BigInt(result.revision)===BigInt(pending.body.revision)+1n;if(savedWithRefs&&exactRevision)groups=new Map(JSON.parse(pending.body.contribution_refs).map(group=>[group.chapter_id,group.contribution_ids.map(id=>`contribution-${id}`)]));contributionRefs={storyId:result.id,revision:result.revision,groups,available:Boolean(groups)};}
@@ -2606,7 +2776,7 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
         try{
           await localStore.remove(owner,{expectedRevision:journalRevision});
           if(current(ticket,owner)&&activeLocalRevision===journalRevision){localRecord=null;activeLocalRevision=null;localError=false;localStatus='localPublished';}
-        }catch{if(current(ticket,owner)){localError=true;localStatus='';}}
+        }catch{if(current(ticket,owner)){localError='localFailed';localStatus='';}}
         if(!current(ticket,owner))return;
       }
       if(result.saved&&result.id)void loadContributionRefs(result,owner,ticket);void loadShelf();}
@@ -2618,7 +2788,7 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
           if(!validLocalPayload(payload,owner))throw new Error('Invalid editable draft');
           const record=await localStore.put(owner,payload,{expectedRevision:journalRevision});
           if(current(ticket,owner)&&activeLocalRevision===journalRevision){localRecord=record;activeLocalRevision=record.revision;localStatus='localRestored';}
-        }catch{if(current(ticket,owner))localError=true;}
+        }catch{if(current(ticket,owner))localError='localFailed';}
       }
       if(current(ticket,owner)){busy=false;setSelectionCount();if(draft?.saved)updateContributionRefViews(draft);}
     }}
@@ -2642,6 +2812,10 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
     message('');
     const editor=$('story-workspace');
     if(!editor.open)editor.showModal();
+    focusEditorChapter(chapterId);
+  }
+  function focusEditorChapter(chapterId){
+    const editor=$('story-workspace');
     const cards=[...$('story-chapter-editor').querySelectorAll('.story-chapter-card')];
     const targetIndex=cards.findIndex(card=>card.dataset.chapterId===chapterId);
     const card=cards[targetIndex];
@@ -2657,6 +2831,11 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
     editor.style.scrollPaddingTop=`calc(${heading.offsetHeight}px + .75rem)`;
     target.scrollIntoView({block:'start',inline:'nearest'});
     editor.style.scrollPaddingTop=scrollPadding;
+    // WebKit can leave the focused chapter under the sticky header.
+    requestAnimationFrame(()=>{
+      if(document.activeElement===target&&editor.open)
+        editor.scrollTop+=Math.min(0,target.getBoundingClientRect().top-heading.getBoundingClientRect().bottom-12);
+    });
   }
   async function acceptProposal(proposal,review=null){
     if(!draft?.saved||!draft.can_edit||busy||pendingSave||scope().locked||
@@ -2997,10 +3176,11 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
   $('story-workspace-title').addEventListener('input',()=>{invalidateDraftReview();invalidateTitles();if(draft){draft.title=$('story-workspace-title').value;dirty=true;downloaded=false;syncLocalControls();}});
   $('story-workspace').addEventListener('compositionstart',()=>{titleComposing=true;invalidateTitles();setSelectionCount();});
   $('story-workspace').addEventListener('compositionend',()=>{titleComposing=false;invalidateTitles();setSelectionCount();});
-  $('story-workspace-theme').addEventListener('change',()=>{if(frozen()||sourceRefreshPending){if(draft)$('story-workspace-theme').value=draft.theme;return;}if(!canDiscard()){$('story-workspace-theme').value=draft.theme;return;}void cancelStoryPreparation();clearDraftProposal(null,true,false);invalidateTitles();titleView=null;draft=null;contributionRefs=null;refsLoadEpoch++;dirty=false;downloaded=false;$('story-chapter-editor').replaceChildren();$('story-draft-actions').hidden=true;message('');if(guideCurrent()){guide.step='frames';syncGuide();focusGuide();}});
+  // Choosing a theme before the first outline keeps the optional Jude direction.
+  $('story-workspace-theme').addEventListener('change',()=>{if(frozen()||sourceRefreshPending){if(draft)$('story-workspace-theme').value=draft.theme;return;}if(!canDiscard()){$('story-workspace-theme').value=draft.theme;return;}if(draft||draftPreparation.pending||draftPreparation.proposal)void cancelStoryPreparation();clearDraftProposal(null,true,false);invalidateTitles();titleView=null;draft=null;contributionRefs=null;refsLoadEpoch++;dirty=false;downloaded=false;$('story-chapter-editor').replaceChildren();$('story-draft-actions').hidden=true;message('');if(guideCurrent()){guide.step='frames';syncGuide();focusGuide();}});
   $('story-preview').addEventListener('click',read);$('story-export').addEventListener('click',exportDraft);
-  $('story-reader-previous').addEventListener('click',()=>{if(chapter>0){stopPlaying();stopNarration();chapter--;frame=0;renderReader(true);}});
-  $('story-reader-next').addEventListener('click',()=>{if(draft&&chapter<draft.chapters.length-1){stopPlaying();stopNarration();chapter++;frame=0;renderReader(true);}});
+  $('story-reader-previous').addEventListener('click',event=>selectReaderChapter(chapter-1,event.currentTarget));
+  $('story-reader-next').addEventListener('click',event=>selectReaderChapter(chapter+1,event.currentTarget));
   $('story-reader-close').addEventListener('click',()=>{if(!confirmReaderLeave($('story-reader-community'),draft&&{...draft,type:'story'}))return;stopNarration();$('story-reader').close();});
   $('story-reader-edit').addEventListener('click',()=>{if(!readerFromShelf||!draft?.saved||!draft.can_edit||scope().locked||!$('story-reader').open||!confirmReaderLeave($('story-reader-community'),{...draft,type:'story'}))return;readerFromShelf=false;stopPlaying();stopNarration();$('story-reader').close();renderEditor();if(!$('story-workspace').open)$('story-workspace').showModal();if(autoRefinementActive())scheduleAutoRefinementPoll();});
   $('story-workspace-close').addEventListener('click',()=>$('story-workspace').close());
@@ -3023,7 +3203,11 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
     if(chapter===beforeChapter&&frame===beforeFrame)return;
     stopPlaying();stopNarration();renderReader(true);event.preventDefault();
     if(fromFrames)$('story-reader-frames').children[frame]?.focus({preventScroll:true});
-    else if(fromChapters)$('story-reader-chapters').children[chapter]?.focus({preventScroll:true});
+    else if(fromChapters){
+      const control=$('story-reader-chapters').children[chapter];
+      if(chapter!==beforeChapter)focusChapterChoice(control);
+      else control?.focus({preventScroll:true});
+    }
   });
   $('memory-guide').addEventListener('click',startGuide);
   $('story-guide-next').addEventListener('click',()=>{void advanceGuide();});
@@ -3038,6 +3222,11 @@ window.PhotoHouseStoryWorkspace = ({scope, onStoryAccess, request, mediaURL, ope
          !Array.isArray(frames)||!frames.length||frames.length>STORY_FRAME_LIMIT)return false;
       return open(frames,'everyday',true);
     },
-    fromResults(value,directionCandidate){return open(value,'everyday',false,directionCandidate);},
+    fromResults(value,directionCandidate,theme){
+      if(theme!==undefined&&!themes.includes(theme))return false;
+      const opened=open(value,theme||'everyday',false,directionCandidate);
+      if(opened&&theme)void build(true);
+      return opened;
+    },
     fromMemoryGroup(assets,theme){return open(assets,theme);}};
 };

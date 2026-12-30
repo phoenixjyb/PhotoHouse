@@ -11,7 +11,7 @@ import re
 
 from . import discovery as d
 from .assistant_query_plan import (QueryPlan, _QUOTE, _MEDIA, _NEGATION, _HAVE_OPEN, _entity_filters,
-                                   _extract_dates, _consumed_label, _valid_previous,
+                                   _extract_dates, _consumed_label, _media_quantifier, _valid_previous,
                                    _mask_about_opener, _strip_prefix, _remove_occurrences)
 from .kinship import SELECTORS
 from .search_refinement import (_operations, plan_query as literal_plan,
@@ -385,6 +385,7 @@ def _compile_plan(words, *, now, entities, previous_search, hard_previous,
     dates, _, date_error = _extract_dates(d.fold(original_surface), now.date())
     remaining_dates, _, remaining_error = _extract_dates(d.fold(hard_surface), now.date())
     if ((dates, date_error) != (remaining_dates, remaining_error)
+            or _media_quantifier(d.fold(original_surface)) != _media_quantifier(d.fold(hard_surface))
             or _media(original_surface) != _media(hard_surface)
             or bool(_NEGATION.search(original_surface)) != bool(_NEGATION.search(hard_surface))):
         return QueryPlan(3, 'clarification', kept, 'invalid_intent')

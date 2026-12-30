@@ -247,7 +247,7 @@ class ClosedBoundary:
                 r'/assistant/workspace/v1/threads/[0-9a-f-]{36}/requests/[0-9a-f-]{36}/scene-pages', path):
             return True
         if method == 'POST' and re.fullmatch(
-                r'/assistant/workspace/v1/threads/[0-9a-f-]{36}/requests/[0-9a-f-]{36}/result-pages', path):
+                r'/assistant/workspace/v1/threads/[0-9a-f-]{36}/requests/[0-9a-f-]{36}/(?:result-pages|story-order)', path):
             return True
         if method == 'GET' and re.fullmatch(
                 r'/assistant/workspace/v1/threads/[0-9a-f-]{36}/requests/[0-9a-f-]{36}/current-result', path):

@@ -35,7 +35,7 @@
 5. If you paused in the open tab, tap **Resume upload**. If you locked the phone,
    changed apps or closed Safari, reopen the same library with the same account
    in the same browser. Choose the **same file with the same name** and submit
-   again. The browser checks the file and the server confirms where to continue.
+   again if the browser still remembers your transfer. The server confirms where to continue.
    **Stop batch** cancels the current partial transfer and leaves completed items intact.
 
 ### Check your uploads
@@ -46,8 +46,60 @@ most recent unfinished transfers. The amount left to send includes all of them,
 based on the bytes the server has confirmed. After an interruption, choose the
 same file in the original browser to resume. Uploads pause when you leave.
 
-Your receipts across libraries appear below. Check the individual receipt
-to see whether a thumbnail or a playable copy is ready.
+You can also ask Jude “Did my uploads get through?” in the Web app. Select
+**Open my uploads** for the individual receipts. Approval lets a relative
+see an item, but a video may still be preparing for playback.
+
+If you signed back in and the browser no longer remembers the upload, choose
+the same originals and tap **Resume earlier batch**. Start with a file whose
+upload already began. PhotoHouse checks web uploads from the past seven days,
+reuses completed receipts and sends the remaining files for review. This can
+help even when the first file finished before the connection dropped and the
+centre shows zero unfinished files. A file listed as **Already received**
+keeps its existing review status. If several batches match, check your
+receipts before starting a new batch. Older uploads may require the original
+browser. **Send for review** alone cannot find a batch after browser storage is lost.
+
+Your receipts across libraries appear below. You can open a receipt in this
+library without losing the other files in your queue. Finish or clear the
+queue before switching to a receipt from another library.
+
+If you choose **Stop batch** after the connection drops, PhotoHouse checks whether
+the server accepted this upload. If it cannot confirm a stop, keep the tab
+open and try **Stop batch** again. Checking sends no more file data. An earlier
+attempt remembered by this browser may have finished in another tab. Check
+the receipts before sending a second copy.
+
+### When your upload is ready
+
+Open the bell above the gallery or the **Upload updates** shortcut in the
+upload centre. Only you can see your updates for the selected library. The list
+covers files uploaded in the last 30 days, eight at a time. Choose **Next** to
+check earlier uploads.
+
+Approval can come first. Once a preview or playable copy is available, the
+item gets a new dot even if you already read the approval. Choose **Open photo**
+to browse the ready photos on this page, newest uploads first. Use **Previous
+photo**, **Next photo** or the thumbnail strip. Close the viewer to return to your
+updates. Videos open separately and wait for you to press play.
+
+If the library has automatic video preparation enabled, the server makes a
+private playback copy after approval. You can close the upload page. The
+original stays unchanged.
+
+- **Playback pending** means the server has yet to confirm a playable copy.
+- **Playback preparation stopped** means the server exhausted its retries.
+  Your video is saved. Ask the library owner to check it. **Check playback
+  again** refreshes the status without starting another attempt.
+- **Play video** appears when the copy is available. You choose when to play it.
+
+You don't need to upload the video again. Older versions may still say
+**Playback pending** after preparation has stopped.
+
+PhotoHouse checks when you sign in or return and rechecks outstanding work
+on the current page while the tab is visible. These are in-app updates only.
+**Mark page as read** applies to this browser. If the browser clears site data
+at sign-out, the dots may return.
 
 ### If one file won’t open
 
@@ -125,6 +177,14 @@ If a connection drops during approval, **Retry approval** checks the same
 item again. At the end, **View in gallery** opens the gallery. You can also
 stay in the inbox and review the next page.
 
+If a relative says their approved video stopped preparing, open **Upload
+review** and expand **Videos that couldn’t be prepared for playback**.
+You can check the video number and upload date here even when the approval
+queue is empty. Give the number to the PhotoHouse administrator. The original
+is saved. **Check playback again** reads the status without retrying the conversion.
+This section is available to authorized reviewers in libraries with playback
+preparation enabled.
+
 ### Make a story from your uploads
 
 Owners and contributors can open **My uploads** and tap **Add to story** on
@@ -171,7 +231,7 @@ is still being prepared, you can return to the story and try again later.
    待审核回执后再离开。主人审核后，家人才能在共享相册里看到。
 5. 暂停后可在原页面点**继续上传**。如果锁屏、切换应用或关闭了页面，
    用原浏览器和原账号打开同一个相册库，重新选择**文件名和内容都相同**的文件，
-   再次提交。系统核对后从服务器已收到的位置继续。**停止本批上传**会取消
+   如果浏览器保留了上传进度，可再次提交。系统核对后从服务器已收到的位置继续。**停止本批上传**会取消
    当前未传完的文件，已经收到的文件会保留。
 
 ### 查看自己的上传
@@ -180,7 +240,33 @@ is still being prepared, you can return to the story and try again later.
 列表显示最近 5 项未完成的上传，剩余大小则根据服务器已收到的数据，汇总全部未完成的上传。
 离开页面后上传会暂停。请在原来的浏览器中重新选择同一份文件续传。
 
-下方列出你在各相册库的上传回执。打开单条回执即可查看缩略图或可播放的视频是否已准备好。
+在网页里也可以问小贾“我上传的内容收到了吗？”点**打开我的上传**查看每一项的回执。
+视频通过审核后，家人可以看到它，但可能还要等播放版本准备好。
+
+如果重新登录后浏览器丢失了上传进度，请选回原文件，把已经开始上传的一项放在首位，
+再点**续传之前的一批**。系统会核对过去 7 天内的网页上传，沿用已有回执，并继续提交其余文件。
+如果在第一项传完、下一项还没开始时断线，即使未完成数为零，也可以这样找回。
+标有**之前已收到**的文件会保留原来的审核状态。如果有多批文件与之匹配，
+请先核对回执，再决定是否重新上传。旧版上传可能仍需使用原浏览器。
+浏览器丢失进度后，单点**提交审核**不会查找之前的批次。
+
+下方列出你在各相册库的上传回执。打开单条回执即可查看处理详情。
+
+### 上传后何时可以查看
+
+点相册上方的铃铛，或在上传中心点**上传动态**。只有你能看到自己在当前相册库的动态。
+这里列出最近 30 天上传并已通过审核的文件，每页 8 项。点**下一页**可查看更早的上传。
+
+审核通过后，照片预览或视频播放可能还需要等一会儿。即使你已读过审核通知，准备好后
+也会再次出现未读圆点。点**打开照片**，用上一张、下一张或缩略图栏，按本页的顺序
+浏览已就绪的照片。关闭后会回到这一页的上传动态。视频单独打开，需手动点播放。
+
+如果相册库已开启自动处理，审核通过后，服务器会另存一份供播放的视频，原件保持不变。
+你可以关掉上传页面。若长时间只显示“已通过审核”，请联系相册主人查看处理情况，无需重新上传。
+
+登录或返回页面时会检查更新。页面可见时，系统会继续检查本页尚未就绪的项目。
+动态只在相册内显示。**本页标为已读**仅对当前浏览器生效。如果浏览器在退出登录时
+清除了网站数据，未读圆点可能会再次出现。
 
 ### 如果有一个文件打不开
 
@@ -243,6 +329,12 @@ MP4、MOV 视频每个最多 **16 GiB**。长视频建议使用稳定的 Wi-Fi�
 如果批准时网络中断，轻点**重试批准**会再次核对同一项。审核结束后，可以
 轻点**在相册中查看**，也可以留在审核列表，继续处理下一页。
 
+如果亲友说视频已通过审核，但播放准备已停止，请打开**上传审核**，展开
+**播放准备失败的视频**。即使没有待审核的内容，也可以在这里核对视频编号和上传
+时间。请把编号告诉相册系统管理员。原视频已保存，不必重新上传。**重新检查播放状态**只会
+查看最新状态，不会重新转码。只有相册库启用了播放准备功能且你有审核权限时，
+才会显示这一栏。
+
 ### 用自己上传的照片和视频讲故事
 
 相册主人和协作者可以打开**我的上传**，在当前相册库中为自己已通过审核的照片
@@ -278,8 +370,16 @@ MP4、MOV 视频每个最多 **16 GiB**。长视频建议使用稳定的 Wi-Fi�
   PhotoHouse verifies the complete file before issuing a receipt.
 - Resume uses up to 100 opaque local references scoped to the account, library,
   membership revision and file. They expire after seven days. They contain no
-  filenames, phone numbers, media, passwords or session cookies. Clearing site
-  storage or using a browser that blocks storage can prevent recovery after leaving.
+  filenames, phone numbers, media, passwords or session cookies.
+  Servers advertising `web-review-v1` also support explicit recovery of recent
+  web submissions after storage loss. An authenticated exact-file match checks
+  the account, library, membership revision, batch, name, type, size and whole-file
+  digest. The first match fixes one batch. Ambiguous matches and unavailable
+  receipts stop recovery. Lookup and receipt replay cannot create transfers.
+  Each subsequent file is matched or started in one transaction that also
+  rechecks the first completed receipt and the contributor’s membership.
+  A refusal before any transfer starts leaves the first selection editable.
+  This requires no new database fields. Earlier versions retain the local-key path.
   There is no background upload or automatic access to the phone's photo library.
 
 ## Video previews during review
@@ -298,6 +398,60 @@ MP4 stays in memory and is limited to four seconds, 640 pixels per side and
 an authorized reviewer before rollout. Confirm access fails for other members
 and that closing the preview leaves the upload pending. To disable previews,
 omit the tool setting. Existing review and approval remain available.
+
+## Playback after approval
+
+Automatic processing is opt-in and independent of the short review preview.
+The API reads completed registrations. A separate worker transcodes the full
+video with FFmpeg, keeps the first audio track when present and verifies the
+output with FFprobe and a full decode. It never uses the silent review clip as
+the source. The worker and the API need the same database and library.
+
+- Give both `scripts/staging_app.py` and `scripts/run_upload_playback.py` the
+  same `--upload-playback-library` and `--upload-playback-root`. Use one
+  pre-created, private, direct directory per library outside originals, intake,
+  served content, derived media, the pinned catalogue and application secrets.
+  The worker needs write access. Keep the directory private to the service
+  identities. Check Windows ACLs separately.
+- The worker needs explicit `--database`, `--original-root`, `--ffmpeg`,
+  `--ffprobe` paths, and the bound `--original-deletion-journal` and
+  `--original-deletion-namespace` where used. Require the same FD demuxer
+  protections as the review tool, plus AAC, HEVC decoding and H.264 encoding.
+  Set `--after-upload-id` to the last existing upload receipt ID to opt in
+  only new uploads. Zero includes all eligible history. This is a fixed
+  boundary so that delayed approvals are picked up.
+- Without `--execute` it does nothing. Each invocation processes at most one
+  eligible MP4 or MOV. A non-overlapping scheduler must invoke it periodically.
+  On Windows this requires the existing bounded Job supervisor with a 20%
+  CPU cap, 1536 MiB total memory and six processes. No task is installed by
+  this package. Qualify tools, free space, deadlines and an isolated canary
+  before scheduling. Keep at least 2 GiB in reserve.
+- The playback root holds `<opaque-id>/media/clip/video.mp4`, chunk hashes,
+  a one-item index and an authenticated `registrations` file. A verified
+  checkpoint can resume registration without another encode. Publication
+  rechecks approval, mapping and file identity, then replaces the registry
+  atomically. The existing pinned catalogue takes precedence.
+- The worker records each attempt before reading or encoding the original.
+  If it exits early, the next invocation that holds the exclusive lock
+  counts the interrupted attempt once. The retry delays of 15 and 30 seconds
+  start when a failure is recorded. A verified copy can resume publication
+  after that delay. Three failed attempts, including interruptions, leave
+  the item stopped for inspection. The uploader can see that work stopped.
+  Technical details and partial files stay private. An approved item never
+  gets a ready notice from a failed copy.
+  Keep registrations with their private output tree during rollback.
+  To disable, stop the separate worker and omit the two API options.
+  Originals, the legacy catalogue and the database schema are unchanged.
+- In the local review build, the upload inbox advertises
+  `X-PhotoHouse-Playback-Review: stopped-v1` only for an owner who is also
+  an operator in the configured library. The ordinary inbox response stays
+  unchanged. Reading `GET /admin/uploads?library=<id>&playback=stopped&page=1`
+  separately returns up to ten affected video IDs and upload times, newest
+  first. The server checks current authority again after reading the signed
+  registry. It excludes stale receipts, moved uploads, former members and
+  videos covered by the pinned catalogue. A failed status read leaves the
+  ordinary approval list available. This check does not restart preparation,
+  read the original video, send notifications or modify approvals.
 
 ## HEIC on the server
 

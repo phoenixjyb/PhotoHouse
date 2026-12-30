@@ -72,6 +72,38 @@ def test_chunk_remaining_budget_gate_uses_conservative_encoded_bound():
         len(d.packed(row)) for row in chunk)
 
 
+def test_asset_rows_keep_the_same_integer_string_duration_and_framing_bounds():
+    mime, stamp = 'image/"\\𐀀', '2026-12-27T04:15:00+08:00'
+    for duration, duration_bound in ((None, 4), (0.0, 32), (-sys.float_info.max, 32)):
+        asset = (2**63 - 1, mime, 0, 3024, duration, stamp, len(stamp))
+        # Four integer fields, two quoted strings, a duration, six commas and two brackets.
+        row_bound = 4 * 20 + 4 + 12 * (len(mime) + len(stamp)) + duration_bound + 8
+        for count in (1, 128):
+            chunk = [asset] * count
+            limit = count * row_bound + count + 1
+            assert d._packed_chunk_size(chunk, limit) == count * len(d.packed(asset))
+            with patch.object(d, 'packed', wraps=d.packed) as pack:
+                assert d._packed_chunk_size(chunk, limit - 1) is None
+                pack.assert_not_called()
+
+
+def test_asset_shape_alone_never_authorizes_unbounded_cells():
+    class MimicInt(int):
+        pass
+
+    class MimicStr(str):
+        pass
+
+    valid = (1, "video/mp4", 640, 480, 1.25, "2032-09-14", 10)
+    for column, unsafe in ((0, 2**63), (1, MimicStr("video/mp4")), (2, True), (3, MimicInt(1)),
+                           (4, float("nan")), (4, float("inf")), (5, "x" * 180000),
+                           (6, -(2**63) - 1)):
+        bad = valid[:column] + (unsafe,) + valid[column + 1:]
+        with patch.object(d, 'packed', wraps=d.packed) as pack:
+            assert d._packed_chunk_size([valid, bad], d._ACCOUNTING_CHUNK_BYTES) is None
+            pack.assert_not_called()
+
+
 def test_read_budget_exact_byte_limit_and_one_byte_less_use_real_sqlite_rows():
     rows = [(None,), ("x",), (-2**63,), (2**63 - 1,)]
     db = sqlite3.connect(":memory:")
@@ -144,3 +176,63 @@ def test_large_but_supported_sqlite_text_falls_back_and_is_counted_exactly():
     with budget.attempt(db, lambda: False) as (_check, read):
         assert read("SELECT ?", (text,)) == [(text,)]
     db.close()
+
+
+@pytest.mark.parametrize('count', [0, 1, 127, 128, 129, 256, 291])
+def test_current_read_encoding_matches_whole_document_and_never_follows_replacements(count):
+    from contextlib import closing
+
+    rows = [(i, '公园😃\t\r\n"\\', -1e-17, None, 2**63-1) for i in range(count)]
+    with closing(sqlite3.connect(':memory:')) as db:
+        db.execute('CREATE TABLE items (num, word, val, absent, last)')
+        db.executemany('INSERT INTO items VALUES (?,?,?,?,?)', rows)
+        budget = d.ReadBudget()
+        encoding = d._SourceEncoding(budget.source_bytes)
+        with budget.attempt(db, lambda: False, encoding=encoding) as (_, read):
+            items = read('SELECT * FROM items ORDER BY num', ())
+            assert list(items) == rows
+            obj = {'text': items, 'also': items, 'empty': [], 'flags': {'x': True, 'n': None}, '日期': (2,)}
+            expected = d.digest(obj)
+            with patch.object(d, 'packed', wraps=d.packed) as pack:
+                assert encoding.digest(obj) == expected
+                if count >= 128:
+                    assert type(items) is tuple
+                    assert all(args[0] is not items for args, _ in pack.call_args_list)
+                    assert id(items) in encoding.rows
+                else:
+                    assert not encoding.rows
+            # Python equality alone cannot distinguish a serialized 1.0 from 1.
+            if count >= 128:
+                other = list(items)
+                other[1] = (1.0, *other[1][1:])
+                obj['text'] = tuple(other)
+                assert obj['text'] == items
+                assert encoding.digest(obj) == d.digest(obj) != expected
+            assert encoding.digest({}) == d.digest({})
+
+
+def test_source_encoding_discards_incomplete_sequences_and_preserves_admission():
+    from contextlib import closing
+
+    with closing(sqlite3.connect(':memory:')) as db:
+        db.execute('CREATE TABLE items (id, name)')
+        rows = [(i, 'test') for i in range(128)] + [(128, 'x' * 180000)]
+        db.executemany('INSERT INTO items VALUES (?,?)', rows)
+        charge = sum(len(d.packed(row)) for row in rows)
+        for source_bytes, rows_limit, error in (
+                (charge, 129, None), (charge-1, 129, d.DiscoveryUnavailable),
+                (charge, 128, d.DiscoverySourceRowLimit)):
+            budget = d.ReadBudget(rows=rows_limit, source_bytes=source_bytes)
+            encoding = d._SourceEncoding(budget.source_bytes)
+            with budget.attempt(db, lambda: False, encoding=encoding) as (_, read):
+                if error:
+                    with pytest.raises(error):
+                        read('SELECT * FROM items ORDER BY id', ())
+                else:
+                    assert read('SELECT * FROM items ORDER BY id', ()) == rows
+                assert not encoding.rows
+        # Exhausting the optional encoding space must never affect admission.
+        encoding = d._SourceEncoding(32)
+        with d.ReadBudget().attempt(db, lambda: False, encoding=encoding) as (_, read):
+            assert read('SELECT * FROM items ORDER BY id LIMIT 128', ()) == rows[:128]
+            assert not encoding.rows

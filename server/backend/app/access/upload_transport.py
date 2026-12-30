@@ -6,6 +6,7 @@ behaviour. The capability itself (`upload.submit`) is enforced in the service, n
 direct caller of the service boundary cannot bypass it either.
 """
 import asyncio
+import hmac
 import json
 import threading
 
@@ -14,11 +15,12 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from .transport import (TransportError, _body, _runtime, _single,
-                        credentials_from_request)
-from .resumable import CHUNK_BYTES, Transfers
+                        credentials_from_request, csrf_token)
+from .resumable import CHUNK_BYTES, Transfers, WEB_RECOVERY
 from .upload import MAX_UPLOAD_BYTES, UploadRuntime
 from .library import LibraryRoute, _integer
 from .upload_preparation import UploadPreparation
+from .upload_updates import upload_updates
 
 router = APIRouter(route_class=LibraryRoute)
 
@@ -96,15 +98,33 @@ async def create_upload(request: Request):
 @router.get('/uploads')
 async def own_uploads(request: Request):
     upload = runtime(request, allow_query=True)
-    token, _mode = credentials_from_request(request, allow_query=True)
+    token, mode = credentials_from_request(request, allow_query=True)
     pairs = list(request.query_params.multi_items())
     query = dict(pairs)
     if len(pairs) != len(query):
         raise TransportError(400, 'Invalid request')
     if 'centre_for' in query:
+        if query.keys() == {'centre_for', 'view'} and query['view'] == 'counts':
+            # Another tab can replace a valid cookie with a different library
+            # member's. Bind this summary to the session that opened Jude.
+            proof = _single(request, 'x-csrf-token') or ''
+            if mode != 'web' or not proof.isascii() or not hmac.compare_digest(proof, csrf_token(token)):
+                raise TransportError(403, 'Access denied')
+            data = await run_in_threadpool(upload.centre, token, query['centre_for'])
+            return JSONResponse({key: data[key] for key in
+                                 ('library_id', 'unfinished', 'awaiting_review', 'approved')})
         if len(query) != 1:
             raise TransportError(400, 'Invalid request')
-        return JSONResponse(await run_in_threadpool(upload.centre, token, query['centre_for']))
+        return JSONResponse(await run_in_threadpool(upload.centre, token, query['centre_for']),
+                            headers={'X-PhotoHouse-Upload-Recovery': WEB_RECOVERY})
+    if 'updates_for' in query:
+        if query.keys() - {'updates_for', 'page', 'version'}:
+            raise TransportError(400, 'Invalid request')
+        page = _integer(query.get('page', '1'), 100000)
+        version = _integer(query.get('version', '1'), 2)
+        media = getattr(request.app.state, 'media_runtime', None)
+        return JSONResponse(await run_in_threadpool(upload_updates, upload, token,
+                                                    query['updates_for'], page, media, version=version))
     if query.keys() - {'page', 'notes_for'}:
         raise TransportError(400, 'Invalid request')
     page = _integer(query.get('page', '1'), 100000)
@@ -182,8 +202,36 @@ async def create_transfer(request: Request):
     transfer=Transfers(runtime(request));token,_=credentials_from_request(request)
     await run_in_threadpool(transfer.actor,token)
     if not _TRANSFER_SLOTS.acquire(blocking=False): raise TransportError(429,'Upload busy')
-    try: result=await run_in_threadpool(transfer.create,token,await _upload_json(request))
-    finally: _TRANSFER_SLOTS.release()
+    try:
+        body = await _upload_json(request)
+        if 'continue_batch' in body:
+            if set(body) != {'continue_batch','after_request'} or body['after_request'] is None:
+                raise TransportError(400, 'Invalid continuation')
+            result = await run_in_threadpool(transfer.create, token, body['continue_batch'],
+                                             after_request=body['after_request'])
+            return JSONResponse(result, status_code=201, headers={'X-PhotoHouse-Upload-Recovery': WEB_RECOVERY})
+        if 'find_existing_for_resume' in body or 'resume_existing' in body:
+            # None of these envelopes can fall through to create, including
+            # when talking to an older server that lacks a recovery handler.
+            receipt = 'resume_existing' in body
+            key = 'resume_existing' if receipt else 'find_existing_for_resume'
+            if set(body) != {key} and not (
+                    not receipt and set(body) == {key,'same_batch'} and body['same_batch'] is True):
+                raise TransportError(400, 'Invalid request')
+            result = await run_in_threadpool(transfer.find_existing_for_resume, token, body[key],
+                                             same_batch='same_batch' in body, receipt=receipt)
+            return JSONResponse(result, headers={'X-PhotoHouse-Upload-Recovery': WEB_RECOVERY})
+        if 'find_existing_for_stop' in body:
+            # This envelope deliberately has none of the top-level create fields.
+            # Older servers reject it, and malformed lookups never fall through.
+            if set(body) != {'find_existing_for_stop'}:
+                raise TransportError(400, 'Invalid request')
+            result = await run_in_threadpool(transfer.find_existing_for_stop, token,
+                                             body['find_existing_for_stop'])
+            return JSONResponse(result)
+        result = await run_in_threadpool(transfer.create, token, body)
+    finally:
+        _TRANSFER_SLOTS.release()
     return JSONResponse(result,status_code=201)
 
 
@@ -193,9 +241,16 @@ async def get_transfer(upload_id: str, request: Request):
     return JSONResponse(await run_in_threadpool(transfer.get,token,upload_id))
 
 
+def _recovering(request):
+    value = _single(request, 'x-photohouse-upload-recovery')
+    if value is not None and value != WEB_RECOVERY:
+        raise TransportError(400, 'Invalid recovery version')
+    return value is not None
+
+
 @router.put('/upload-sessions/{upload_id}')
 async def append_transfer(upload_id: str, request: Request):
-    transfer=Transfers(runtime(request));token,_=credentials_from_request(request)
+    transfer=Transfers(runtime(request), recovering=_recovering(request));token,_=credentials_from_request(request)
     await run_in_threadpool(transfer.get,token,upload_id)
     offset=_single(request,'upload-offset');digest=_single(request,'x-chunk-sha256')
     if offset is None or not offset.isascii() or not offset.isdecimal() or len(offset)>11 or (len(offset)>1 and offset[0]=='0'): raise TransportError(400,'Invalid offset')
@@ -220,7 +275,8 @@ async def append_transfer(upload_id: str, request: Request):
 @router.post('/upload-sessions/{upload_id}/complete')
 async def complete_transfer(upload_id: str, request: Request):
     upload=runtime(request)
-    transfer=Transfers(upload,on_received=auto_approval(request,upload));token,_=credentials_from_request(request)
+    transfer=Transfers(upload,on_received=auto_approval(request,upload),
+                       recovering=_recovering(request));token,_=credentials_from_request(request)
     body = await _body(request, set(), optional_fields={'review_library_id'})
     if not _TRANSFER_SLOTS.acquire(blocking=False): raise TransportError(429,'Upload busy')
     try:
@@ -232,5 +288,5 @@ async def complete_transfer(upload_id: str, request: Request):
 
 @router.delete('/upload-sessions/{upload_id}')
 async def cancel_transfer(upload_id: str, request: Request):
-    transfer=Transfers(runtime(request));token,_=credentials_from_request(request)
+    transfer=Transfers(runtime(request), recovering=_recovering(request));token,_=credentials_from_request(request)
     return JSONResponse(await run_in_threadpool(transfer.cancel,token,upload_id))

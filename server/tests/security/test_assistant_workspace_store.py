@@ -295,6 +295,230 @@ class AssistantWorkspaceStoreTests(unittest.TestCase):
         self.assertEqual(self.store.list_threads('member-a', 'family-a',
             before=(original_time+4, tie[-1])), [])
 
+    def test_thread_question_search_reads_only_live_committed_questions_in_scope(self):
+        account, library = 'member-a', 'family-a'
+
+        def create(owner=account, scope=library, *, question='初始问题', reply='回复'):
+            thread = self.store.create_thread(owner, scope)['thread_id']
+            self.append(owner, scope, thread, new_id(), 0, input_text=question, reply=reply)
+            return thread
+
+        target = create(question='早已过期的 中秋\u3000相册%_')
+        old_thread = create(question='过期对话的 中秋 相册%_')
+        self.now[0] += RETENTION_SECONDS - 10
+        self.append(account, library, target, new_id(), 1, input_text='依然保留的无关问题')
+        self.now[0] += 10
+
+        def search(query):
+            return self.store.list_threads(account, library, include_labels=True, question_query=query)
+
+        with self.store.connection() as db:
+            # Search must enforce expiry even before the rows have been pruned.
+            self.assertEqual(db.execute('SELECT count(*) FROM exchanges WHERE thread_id IN (?,?)',
+                                        (target, old_thread)).fetchone()[0], 3)
+        self.assertEqual(search('中秋 相册%_'), [])
+
+        create('member-b', question='另一账号的 中秋 相册%_')
+        create(scope='family-b', question='另一图库的 中秋 相册%_')
+        create(reply='只有回复含有 中秋 相册%_')
+        create(question='中秋 相册ab')
+        deleted = create(question='已删除的 中秋 相册%_')
+        self.store.delete_thread(account, library, deleted, 1)
+        failed = self.store.begin_turn(account, library, target, new_id(), 2, '失败问题的 中秋 相册%_')
+        self.store.fail_turn(account, library, target, failed['request_id'], failed['lease_id'], 'request_cancelled')
+        pending = self.store.begin_turn(account, library, target, new_id(), 2, '待处理的 中秋\n相册%_')
+        self.assertEqual(search('中秋 相册%_'), [])
+
+        result = dict(version=1, kind='clarification', reply='Synthetic reply', context=None,
+                      filters=None, total=0, has_more=False, effect=None)
+        self.store.complete_turn(account, library, target, pending['request_id'], pending['lease_id'], result)
+        hits = search(' 中秋\t 相册%_ ')
+        self.assertEqual([(item['thread_id'], item['label'], item['exchange_count']) for item in hits],
+                         [(target, '待处理的 中秋 相册%_', 2)])
+
+    def test_related_threads_require_every_concept_in_one_current_private_question(self):
+        account, library = 'member-a', 'family-a'
+
+        def seed(*questions, owner=account, scope=library):
+            thread = self.store.create_thread(owner, scope)['thread_id']
+            for rev, question in enumerate(questions):
+                self.append(owner, scope, thread, new_id(), rev, input_text=question, reply='海边度假')
+            return thread
+
+        def find(topic='seaside break'):
+            return self.store.list_threads(account, library, limit=3, include_labels=True,
+                question_query=topic, recall={'concepts': [['seaside', '海边'], ['break', 'holiday', '度假']]})
+
+        expired = seed('海边度假')
+        self.assertTrue(self.store.has_questions(account, library))
+        self.now[0] += RETENTION_SECONDS
+        seed('海边度假', owner='member-b')
+        seed('海边度假', scope='family-b')
+        self.assertFalse(self.store.has_questions(account, library))
+        seed('海边', '度假')
+        seed('The new seasideboat during the holiday')
+        deleted = seed('海边度假')
+        self.store.delete_thread(account, library, deleted, 1)
+        self.assertEqual(find(), [])
+        target = seed('first', '我们的海边度假', '一' * 130 + '2024年在海边度假', 'ignored')
+        matches = find('our seaside break in 2024')
+        self.assertEqual([row['thread_id'] for row in matches], [target])
+        self.assertIn('2024年在海边度假', matches[0]['label'])
+        self.assertLessEqual(len(matches[0]['label']), 64)
+        self.assertEqual(find('seaside break 2023'), [])
+        for _ in range(4):
+            self.now[0] += 1
+            seed('Seaside HOLIDAY')
+        self.assertEqual([row['label'] for row in find()], ['Seaside HOLIDAY'] * 3)
+        self.assertNotIn(expired, [row['thread_id'] for row in find()])
+
+    def test_question_snapshot_and_resolution_are_owned_and_current(self):
+        from dataclasses import replace
+        args = 'member-a', 'family-a'
+        for scope in (('member-b', 'family-a'), ('member-a', 'family-b'), args):
+            thread = self.store.create_thread(*scope)['thread_id']
+            self.append(*scope, thread, new_id(), 0, input_text='question', reply='private answer')
+        self.append(*args, thread, new_id(), 1, input_text='later')
+        self.store.begin_turn(*args, thread, new_id(), 2, 'pending')
+        recent = self.store.recent_questions(*args)
+        self.assertEqual([q.text for q in recent], ['later', 'question'])
+        self.assertEqual({q.thread_id for q in recent}, {thread})
+        self.assertNotIn('question', repr(recent))
+        self.assertEqual(self.store.resolve_questions(*args, recent[:1])[0]['label'], 'later')
+        for owner, library in (('member-b', 'family-a'), ('member-a', 'family-b')):
+            self.assertEqual(self.store.resolve_questions(owner, library, recent[:1]), [])
+        with self.assertRaises(ValueError):
+            self.store.resolve_questions(*args, recent)  # two hits in one thread
+        self.assertEqual([q.thread_revision for q in recent], [2, 2])
+        for changed in (dict(text='forged'), dict(exchange_id=new_id()), dict(expires_at=self.now[0]),
+                        dict(thread_revision=1)):
+            self.assertEqual(self.store.resolve_questions(*args, (replace(recent[0], **changed),)), [])
+        self.now[0] += RETENTION_SECONDS
+        self.assertEqual(self.store.recent_questions(*args), ())
+        self.assertEqual(self.store.resolve_questions(*args, recent[:1]), [])
+
+    def test_matching_date_at_the_end_keeps_different_actions_and_no_other_turns(self):
+        args = 'member-a', 'family-a'
+        date = '2025年1月12日'
+        common = '我们在' + '很长的街道旁边' * 10 + '拍的照片，' + date
+        actions = ('骑自行车', '放风筝', '堆雪人')
+        expected = {}
+        for action in actions:
+            thread = self.store.create_thread(*args)['thread_id']
+            self.append(*args, thread, new_id(), 0, input_text=action + common)
+            expected[thread] = action
+        recent = self.store.recent_questions(*args)
+        rows = self.store.resolve_questions(*args, recent, excerpt_terms=dict.fromkeys(expected, date))
+        self.assertEqual(len(rows), 3)
+        for item in rows:
+            label = item['label']
+            self.assertLessEqual(len(label), 64)
+            self.assertIn(date, label)
+            self.assertIn(expected[item['thread_id']], label)
+            self.assertFalse(any(a in label for a in actions if a != expected[item['thread_id']]))
+
+    def test_question_window_omits_whole_turns_beyond_the_byte_limit(self):
+        args = 'member-a', 'family-a'
+        thread = self.store.create_thread(*args)['thread_id']
+        for i in range(10):
+            self.append(*args, thread, new_id(), i, input_text='界' * 341 + str(i))
+        self.assertEqual([q.text[-1] for q in self.store.recent_questions(*args)], list('98765432'))
+
+    def test_recall_show_as_a_verb_does_not_mean_a_performance(self):
+        match = workspace_store_module._recall_matcher('钢琴演出', {
+            'concepts': [['钢琴', 'piano'], ['演出', 'show', 'performance']]})
+        self.assertIsNone(match('Show me the piano in the shop'))
+        self.assertIsNone(match('Can you please show us our piano'))
+        self.assertIsNotNone(match('Show me the school piano show'))
+        self.assertIsNotNone(match('Piano performance from spring'))
+
+    def test_related_lookup_never_uses_empty_or_generic_terms_as_wildcards(self):
+        args = 'member-a', 'family-a'
+        thread = self.store.create_thread(*args)['thread_id']
+        self.append(*args, thread, new_id(), 0, input_text="Photos of the party at our cafe\u0301")
+
+        def find(groups, limit=3, topic='coffee shop'):
+            return self.store.list_threads(*args, limit=limit, include_labels=True,
+                question_query=topic, recall={'concepts': groups})
+
+        for terms in ([], [['art']], [['photos', '照片']], [['photos', 'art']]):
+            self.assertEqual(find(terms, topic='photos of art'), [])
+        self.assertEqual(find([['party']]), [])  # well-formed, unrelated model output
+        self.assertEqual(find([['coffee shop', 'Café']])[0]['thread_id'], thread)
+        self.assertEqual(find([['咖啡馆', 'Café']], topic='咖啡馆的照片')[0]['thread_id'], thread)
+        self.append(*args, thread, new_id(), 1, input_text='Party ' + 'x' * 96 + ' the Art exhibition')
+        self.assertIn('Art exhibition', find([['art']], topic='art')[0]['label'])
+        with self.assertRaises(ValueError):
+            find([['Café']], limit=4)
+        with self.assertRaises(ValueError):
+            find([['%%']])
+        self.append(*args, thread, new_id(), 2, input_text='教室里的录像')
+        self.assertEqual(find([['录像', '录像带', 'video']], topic='婚礼上的录像'), [])
+
+    def test_day_choices_show_actions_even_when_different_requests_hide_them(self):
+        day = 'June 15, 2024'
+        rows = [
+            f'Where is the {day} video of us out at the lake with the grandchildren raising the sail?',
+            f'Can you show the {day} video of us at the lake with the grandchildren mending the oar?',
+            f'{day} picnic at the dock',
+        ]
+        excerpts = {str(i): (text, day.casefold()) for i, text in enumerate(rows)}
+        items = [dict(thread_id=k, label=self.store._display_match(*v)) for k, v in excerpts.items()]
+        self.assertNotIn('raising', items[0]['label'])
+        self.assertNotIn('mending', items[1]['label'])
+        self.store._distinguish_day_labels(items, excerpts)
+        for item, action in zip(items, ('raising the sail', 'mending the oar', 'picnic')):
+            label = item['label']
+            self.assertLessEqual(len(label), 64)
+            self.assertIn(day, label)
+            self.assertIn(action, label)
+            text = excerpts[item['thread_id']][0]
+            for segment in label.split('…'):
+                self.assertIn(segment.strip(), text.split(day)[-1] if day not in segment else text)
+        self.assertEqual(items[2]['label'], rows[2])
+
+    def test_day_choices_do_not_replace_different_openings_with_the_same_ending(self):
+        shared = ' on 2024-06-15 during our holidays by the sea with all the grandchildren and neighbours'
+        excerpts = {k: (k + shared, '2024-06-15') for k in ('Sailing', 'Fishing')}
+        items = [dict(thread_id=k, label=self.store._display_match(*v)) for k, v in excerpts.items()]
+        before = [item.copy() for item in items]
+        self.store._distinguish_day_labels(items, excerpts)
+        self.assertEqual(items, before)
+
+    def test_day_choices_keep_distinct_chinese_endings_and_the_exact_date(self):
+        day = '2024年六月十五日'
+        long = '上次全家出门郊游时在湖边野餐那天大家玩得很开心，' * 3
+        excerpts = {k: (lead + day + long + k, day)
+                    for lead, k in (('帮我找', '升起船帆'), ('我想看', '修理船桨'))}
+        items = [dict(thread_id=k, label=self.store._display_match(*v)) for k, v in excerpts.items()]
+        self.store._distinguish_day_labels(items, excerpts)
+        for item in items:
+            self.assertIn(day, item['label'])
+            self.assertTrue(item['label'].endswith(item['thread_id']))
+            self.assertLessEqual(len(item['label']), 64)
+
+    def test_thread_question_snippet_is_bounded_and_centered_on_a_literal_late_match(self):
+        account, library = 'member-a', 'family-a'
+        thread = self.store.create_thread(account, library)['thread_id']
+        self.append(account, library, thread, new_id(), 0, input_text='First question')
+        self.append(account, library, thread, new_id(), 1, input_text='Earlier STRASSE %_ match')
+        self.append(account, library, thread, new_id(), 2, input_text='x' * 120 +
+                    ' \u202eLatest Straße\t\u3000%_ at the end?' + '字' * 60)
+        for revision in range(3, 24):
+            self.append(account, library, thread, new_id(), revision,
+                        input_text=f'More recent unrelated question {revision}')
+
+        hit, = self.store.list_threads(account, library, include_labels=True, question_query='STRASSE %_')
+        self.assertEqual(hit['thread_id'], thread)
+        self.assertIn('Latest Straße %_', hit['label'])
+        self.assertNotIn('\u202e', hit['label'])
+        self.assertTrue(hit['label'].startswith('…') and hit['label'].endswith('…'))
+        self.assertLessEqual(len(hit['label']), 64)
+        self.assertEqual(self.store.list_threads(account, library, include_labels=True,
+                                               label_query='STRASSE %_'), [])
+        legacy, = self.store.list_threads(account, library, include_labels=True)
+        self.assertEqual(legacy['label'], 'First question')
+
     def test_history_pages_are_owned_revision_checked_and_strictly_older(self):
         thread = self.store.create_thread('member-a', 'family-a')['thread_id']
         for revision in range(22):

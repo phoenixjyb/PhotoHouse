@@ -70,6 +70,12 @@ While current saved-memory cards are displayed, support complete commands:
 - “读这个故事” or “打开这个故事” selects a sole displayed item. With several
   items, ask which one and keep their order for the next answer.
 
+When the user names a story or memoir, the item at that position must
+match the requested kind. Jude rechecks the complete list before answering a
+mismatch and leaves the list available for correction. No reader or opening
+speech action accompanies that reply. Generic “回忆” and “saved memory”
+can refer to either kind. The request and response formats are unchanged.
+
 The read action says it reads the **opening**. It uses the existing 240-code-point
 and 600-byte speech bound; it must not imply a whole story has been read. Full
 chapters are the next stage. No command substring, negation or appended mutation
@@ -90,6 +96,14 @@ The optional protected probe is:
 `GET /assistant/workspace/v1/saved-memory-action-capabilities?library_id=...`.
 It returns exactly `{version: 1, available: <boolean>}` and checks current readers.
 Reading audio additionally requires the separate opening-reading capability.
+
+On Web, Jude checks the workspace, saved cards, speech and paging first.
+It can then check the action, opening, section and reader controls in
+parallel. You can type while these checks run. Send and Start voice stay
+disabled until the checks finish, and a draft never sends automatically.
+On older servers, refusals of optional routes that require a workspace
+recheck run those rechecks one at a time under the original account and
+library. A reader access denial still clears the private state.
 
 New clients negotiate the exact ordered list
 `["saved_memory_cards_v1", "saved_memory_actions_v1"]`. Older clients retain

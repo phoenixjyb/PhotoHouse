@@ -19,7 +19,10 @@ sys.path[:0] = [str(SERVER / 'backend'), str(SERVER / 'scripts')]
 import selected_story_gguf_worker as story
 _STORY_RUN = story.run
 _STORY_FAILURE_RECORD = story._failure_record
-from app.access.agent_decision import generation, validate_state, validate_decision
+from app.access.agent_decision import (
+    RECALL_PROFILE, generation, recall_generation, story_order_generation,
+    normalize_recall_completion, validate_decision, validate_state, validate_story_order_decision,
+)
 from app.access.memory_narrative import (
     _generation_payload, _validate_bundle,
     grounded_editorial_bundle, validate_grounded_narrative,
@@ -290,14 +293,25 @@ def run(settings, *, agent_settings=None, enabled=False, environment=None, backe
                                       operation, raw, value, factory)
     phase = 'request'
     try:
-        if (type(value) is not dict or set(value) != {'version', 'kind', 'operation_id', 'state'}
-                or type(value['version']) is not int or value['version'] != 1
-                or value['kind'] != 'agent_decision_v1' or value['operation_id'] != operation
-                or type(value['state']) is not dict or set(value['state']) != {'turn', 'observations'}):
+        if (type(value) is not dict or type(value.get('version')) is not int
+                or value['version'] != 1 or value.get('operation_id') != operation):
             story._refuse(phase)
-        state = validate_state(value['state']['turn'], value['state']['observations'])
-        settings = agent_settings if agent_settings is not None else settings
-        expected = generation(state, settings.model)
+        kind = value.get('kind')
+        if kind in ('agent_story_order_v1', RECALL_PROFILE):
+            if (set(value) != {'version', 'kind', 'operation_id', 'text'}
+                    or agent_settings is None):
+                story._refuse(phase)
+            settings = agent_settings
+            prepare = story_order_generation if kind == 'agent_story_order_v1' else recall_generation
+            expected = prepare(value['text'], settings.model)
+        else:
+            if (set(value) != {'version', 'kind', 'operation_id', 'state'}
+                    or kind != 'agent_decision_v1'
+                    or type(value['state']) is not dict or set(value['state']) != {'turn', 'observations'}):
+                story._refuse(phase)
+            state = validate_state(value['state']['turn'], value['state']['observations'])
+            settings = agent_settings if agent_settings is not None else settings
+            expected = generation(state, settings.model)
         phase = 'model_pin'
         model_path, model_identity = story._model_pin(settings)
         phase = 'backend_load'
@@ -307,7 +321,13 @@ def run(settings, *, agent_settings=None, enabled=False, environment=None, backe
             output = engine.complete(expected, settings)
             if type(output) is not str or len(output.encode('utf-8')) > 4096:
                 story._refuse(phase)
-            result = validate_decision(story._strict_loads(output.encode('utf-8')), state)
+            decoded = story._strict_loads(output.encode('utf-8'))
+            if kind == 'agent_story_order_v1':
+                result = {'order': validate_story_order_decision(decoded)}
+            elif kind == RECALL_PROFILE:
+                result = normalize_recall_completion(decoded)
+            else:
+                result = validate_decision(decoded, state)
             payload = story._json_bytes({'version': 1, 'operation_id': operation,
                 'model': settings.model, 'result': result}, 'agent response', 8192)
         finally:

@@ -129,6 +129,14 @@ const pass=name=>{checks.push(name);console.log('PASS '+name);};
   await page.locator('#story-reader-next').click();
   assert.equal(await page.locator('#story-reader-title').textContent(),lastChapter,'next chapter returns to the previously viewed final chapter');
   assert.equal(await page.locator('#story-reader-frames button[aria-pressed=true]').getAttribute('aria-label'),'Photo 1 of 4','chapter navigation starts at the chapter opening frame');
+  await page.setViewportSize({width:844,height:270});
+  await page.locator('#story-reader-previous').click();
+  assert(await page.locator('#story-reader').evaluate(reader=>{
+    const focus=document.activeElement,box=focus.getBoundingClientRect(),bounds=reader.getBoundingClientRect();
+    return reader.contains(focus)&&focus.tagName==='BUTTON'&&!focus.disabled&&box.top>=bounds.top-1&&box.bottom<=bounds.bottom+1;
+  }),'explicit chapter changes keep a visible focus target even in short landscape views');
+  await page.setViewportSize({width:390,height:844});
+  await page.locator('#story-reader-next').click();
   pass('24 frames in six chapters use a localized, scrollable 44px filmstrip with explicit keyboard and chapter navigation');
 
   await page.locator('#story-reader-close').click();await page.locator('#story-reader').waitFor({state:'hidden'});

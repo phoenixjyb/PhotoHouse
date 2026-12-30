@@ -196,6 +196,190 @@ class AssistantIntentSearchTests(unittest.TestCase):
                 self.assertIn(wording, count['reply'])
                 self.assertEqual(self.planner.calls, [])
 
+    def test_video_time_only_counts_ranked_matches_or_one_explicit_video_in_one_read(self):
+        self.mutate("UPDATE assets SET mime='video/mp4',duration_sec=65 WHERE id=101")
+        self.mutate("UPDATE assets SET mime='video/mp4',duration_sec=90 WHERE id=103")
+        self.mutate("UPDATE assets SET duration_sec=0.8 WHERE id=102")
+        with self.connection() as db:
+            self.install(reviewed(AccessService(db, clock=lambda: NOW)))
+        original = SearchRuntime.call
+        for initial, phrase, op in (
+                ('find videos containing "red coat"', '1 minute 5 seconds', 'counted_search'),
+                ('find videos playing in snow', '2 minutes 35 seconds', 'counted_search'),
+                ('find photos in October 2032', 'Only videos', 'counted_search'),
+                ('find asset number 102', 'less than a second', 'assistant_asset')):
+            with self.subTest(query=initial):
+                before = self.intent(initial).json()
+                self.assertEqual(before['kind'], 'results', before)
+                self.planner.calls.clear()
+                calls = []
+
+                def observed(runtime, operation, *args, **kwargs):
+                    calls.append(operation)
+                    return original(runtime, operation, *args, **kwargs)
+
+                with patch.object(SearchRuntime, 'call', new=observed):
+                    after = self.intent('How long are these videos altogether?', before['context']).json()
+                self.assertEqual(calls, [op])
+                self.assertIn(phrase, after['reply'])
+                self.assertEqual(after, {**before, 'reply': after['reply']})
+                self.assertEqual(self.planner.calls, [])
+
+    def test_longest_clip_uses_ranked_order_and_preserves_the_exact_search(self):
+        from app.access.assistant_search import AssistantSearchReads
+        self.mutate("UPDATE assets SET mime='video/mp4',duration_sec=65 WHERE id=101")
+        self.mutate("UPDATE assets SET mime='video/mp4',duration_sec=90 WHERE id=103")
+        self.mutate("UPDATE assets SET duration_sec=500 WHERE id=102")
+        with self.connection() as db:
+            self.install(reviewed(AccessService(db, clock=lambda: NOW)))
+        # Force the opposite of source order for the two eligible clips.
+        with patch.object(AssistantSearchReads, '_rank', lambda _, cards: sorted(cards, key=lambda x: x['id'])):
+            before = self.intent('find videos playing in snow').json()
+            self.assertEqual([entry['id'] for entry in before['items']], ['101', '103'])
+            self.planner.calls.clear()
+            current = self.intent('Which clip is longest?', before['context']).json()
+            self.assertEqual(current, {**before, 'reply': current['reply']})
+            self.assertIn('item 2. It lasts 1 minute 30 seconds', current['reply'])
+            self.assertEqual(self.planner.calls, [])
+        singleton = self.intent('find asset number 102').json()
+        one = self.intent('哪段视频最长？', singleton['context']).json()
+        self.assertIn('只有一段视频，在第 1 项', one['reply'])
+        self.assertEqual(one, {**singleton, 'reply': one['reply']})
+
+    def test_capture_day_narrows_ranked_content_without_another_planner_call(self):
+        for initial, request, expected in (
+                ('Find photos playing in snow', 'Show just the earliest day', '101'),
+                ('Find photos playing in snow', '只看最晚那天的照片', '103'),
+                ('Find photos containing "red coat"', 'Show the day with the most photos', '101'),
+                ('Find photos containing "red coat"', 'Only the latest day please', '101')):
+            first = self.intent(initial).json()
+            self.planner.calls.clear()
+            response = self.intent(request, first['context'])
+            self.assertEqual(response.status_code, 200, response.text)
+            result = response.json()
+            day = '2032-09-01' if expected == '101' else '2032-09-02'
+            self.assertEqual(result['filters'], {**first['filters'], 'date': {'from': day, 'to': day}})
+            self.assertEqual([item['id'] for item in result['items']], [expected])
+            self.assertIsNone(result['effect'])
+            self.assertNotIn('red coat', result['reply'])
+            self.assertEqual(self.planner.calls, [])
+
+    def test_capture_day_does_not_broaden_an_empty_or_excluded_media_scope_or_an_id(self):
+        for ask in (self.turn, self.intent):
+            missing = ask('Show me the latest day').json()
+            self.assertEqual((missing['kind'], missing['context']), ('clarification', None))
+            for initial, follow, phrase in (
+                    ('Find photos in October 2032', 'Only the earliest day', 'no matching results'),
+                    ('Find videos', '只看最早那天', '没有记录拍摄日期'),
+                    ('Find videos', '只看视频最多的那天', '没有记录拍摄日期'),
+                    ('Find asset number 101', 'Show the busiest day', 'September 1, 2032'),
+                    ('Find photos', 'Show videos from the latest day', 'Only videos'),
+                    ('Find asset number 101', 'What about the most recent day?', 'September 1, 2032')):
+                with self.subTest(version=ask.__name__, initial=initial):
+                    first = ask(initial).json()
+                    result = ask(follow, context=first['context']).json()
+                    self.assertEqual(result, {**first, 'kind': 'clarification', 'reply': result['reply']})
+                    self.assertIn(phrase, result['reply'])
+        self.assertEqual(self.planner.calls, [])
+
+    def test_capture_day_leaves_unindexed_ties_visible_and_reports_missing_dates(self):
+        self.mutate("UPDATE assets SET taken_at='2032-09-01T23:30:00-03:00', mime='image/jpeg' WHERE id=102")
+        self.mutate("UPDATE assets SET taken_at='2032-02-30' WHERE id=103")
+        with self.connection() as db:
+            index = reviewed(AccessService(db, clock=lambda: NOW))
+        self.install(replace(index, indexed_ids=tuple(x for x in index.indexed_ids if x != '102')))
+        first = self.intent('Find photos').json()
+        self.assertEqual(first['total'], 3)
+        for words in ('Show just the earliest day', 'Show the busiest day'):
+            partial = self.intent(words, first['context']).json()
+            self.assertEqual(partial, {**first, 'kind': 'clarification', 'reply': partial['reply']})
+            self.assertIn('aren’t searchable by date yet', partial['reply'])
+        self.install(index)
+        first = self.intent('Find photos').json()
+        complete = self.intent('只看最晚那天', first['context']).json()
+        self.assertEqual([item['id'] for item in complete['items']], ['102', '101'])
+        self.assertIn('2032年9月1日', complete['reply'])
+        self.assertIn('1 项没有记录日期', complete['reply'])
+        peak = self.intent('Show the busiest day', first['context']).json()
+        self.assertEqual(peak['context'], complete['context'])
+        self.assertIn('One has no recorded date', peak['reply'])
+        self.assertEqual(self.planner.calls, [])
+
+    def test_capture_day_preserves_results_on_name_collision_or_disabled_date_search(self):
+        from app.access.discovery_provider import NamedPlace
+        index = self.index
+        child, adult = index.people
+        for update, words in (
+                (dict(people=(replace(child, aliases=(*child.aliases, 'latest')), adult)), 'Only the latest day'),
+                (dict(people=(replace(child, aliases=(*child.aliases, 'busiest')), adult)), 'Show the busiest day'),
+                (dict(places=(*index.places, NamedPlace('family-a', '602', 'Place', ('最早',)))), '只看最早那天'),
+                (dict(enabled=tuple(x for x in index.enabled if x != 'date')), 'Show me the latest day')):
+            self.install(replace(index, **update))
+            first = self.intent('Find photos').json()
+            result = self.intent(words, first['context']).json()
+            self.assertEqual(result, {**first, 'kind': 'clarification', 'reply': result['reply']})
+        self.assertEqual(self.planner.calls, [])
+
+    def test_capture_day_revalidates_access_between_the_tally_and_filter(self):
+        first = self.intent('Find photos').json()
+        original = SearchRuntime.call
+        calls = []
+
+        def revoke_after_read(runtime, operation, *args, **kwargs):
+            calls.append(operation)
+            result = original(runtime, operation, *args, **kwargs)
+            if operation == 'counted_search':
+                self.mutate("UPDATE access_memberships SET status='revoked' WHERE account_id='one'")
+            return result
+
+        with patch.object(SearchRuntime, 'call', new=revoke_after_read):
+            denied = self.intent('Show me the earliest day', first['context'])
+        self.assertEqual(calls, ['counted_search', 'search'])
+        self.assertIn(denied.status_code, (401, 403))
+        self.assertNotIn('2032', denied.text)
+        self.assertNotIn('items', denied.json())
+        self.assertEqual(self.planner.calls, [])
+
+    def test_capture_span_includes_only_eligible_ranked_matches_and_ignores_missing_dates(self):
+        for initial, question, expected, absent in (
+                ('find photos containing "red coat"', 'When were these photos taken?', 'September 1, 2032', 'September 2'),
+                ('find photos playing in snow', 'How far back do these go?', 'September 1, 2032 to September 2, 2032', '2026'),
+                ('find photos in October 2032', '这些结果从哪天到哪天？', '没有匹配的结果', '2032'),
+                ('find photos in 2032', '这些视频是什么时候录的？', '只看视频', '2032'),
+                ('find asset number 102', 'When were these videos taken?', 'no recorded capture date', '2032'),
+                ('find asset number 101', '这些照片是哪天拍的？', '2032年9月1日', '9月2日')):
+            with self.subTest(initial=initial, question=question):
+                first = self.intent(initial).json()
+                self.planner.calls.clear()
+                outcome = self.intent(question, first['context'])
+                self.assertEqual(outcome.status_code, 200, outcome.text)
+                result = outcome.json()
+                self.assertEqual(result, {**first, 'reply': result['reply']})
+                self.assertIn(expected, result['reply'])
+                self.assertNotIn(absent, result['reply'])
+                self.assertEqual(self.planner.calls, [])
+
+    def test_capture_span_keeps_the_recorded_day_and_reports_undated_items(self):
+        self.mutate("UPDATE assets SET taken_at='2032-02-29T00:10:00+08:00' WHERE id=101")
+        self.mutate("UPDATE assets SET taken_at='2032-02-30' WHERE id=103")
+        self.mutate("UPDATE assets SET taken_at='2015-04-30' WHERE id IN (201,999)")
+        with self.connection() as db:
+            self.install(reviewed(AccessService(db, clock=lambda: NOW)))
+        for ask in (self.turn, self.intent):
+            first = ask('Find photos').json()
+            self.assertEqual(first['total'], 2)
+            english = ask('When did we take these photos?', context=first['context']).json()
+            chinese = ask('这些照片都是哪天拍的？', context=first['context']).json()
+            self.assertIn('February 29, 2032', english['reply'])
+            self.assertIn('One has no recorded date', english['reply'])
+            self.assertIn('2032年2月29日', chinese['reply'])
+            self.assertIn('1 张没有记录拍摄日期', chinese['reply'])
+            for result in (english, chinese):
+                self.assertEqual(result, {**first, 'reply': result['reply']})
+                for excluded in ('2015', '2032-02-30', 'February 28', '2月28日', 'red coat', 'generated'):
+                    self.assertNotIn(excluded, result['reply'])
+        self.assertEqual(self.planner.calls, [])
+
     def test_about_followups_use_explicit_filters_in_both_versions(self):
         for version in (2, 3):
             def ask(text, context=None):
@@ -248,6 +432,77 @@ class AssistantIntentSearchTests(unittest.TestCase):
                     self.assertEqual(back['items'], first['items'])
         self.assertEqual(self.planner.calls, [])
 
+    def test_spoken_corrections_carry_context_across_empty_results_without_inference(self):
+        self.mutate("UPDATE assets SET taken_at='2024-09-15' WHERE id=102")
+        self.mutate("UPDATE assets SET taken_at='2024-09-02' WHERE id=103")
+        with self.connection() as db:
+            index = reviewed(AccessService(db, clock=lambda: NOW))
+        self.install(index)
+        for ask in (self.turn, self.intent):
+            context = None
+            for words, month, media, people, ids in (
+                    ('找2024年9月示例儿童的照片', '09', ['image'], True, ['103']),
+                    ('我想看同一个月的视频', '09', ['video'], True, []),
+                    ('去掉人物限制', '09', ['video'], False, ['102']),
+                    ('change that to October', '10', ['video'], False, []),
+                    ('再早一个月呢', '09', ['video'], False, ['102']),
+                    ('Show both photos and videos', '09', ['image', 'video'], False, ['103', '102']),
+                    ('same dates but videos', '09', ['video'], False, ['102'])):
+                with self.subTest(version=ask.__name__, words=words):
+                    response = ask(words, context=context)
+                    self.assertEqual(response.status_code, 200, response.text)
+                    result = response.json()
+                    self.assertEqual(result['kind'], 'results', result)
+                    self.assertEqual(result['filters']['date']['from'], f'2024-{month}-01')
+                    self.assertEqual(result['filters']['media'], media)
+                    self.assertEqual('people' in result['filters'], people)
+                    self.assertEqual([item['id'] for item in result['items']], ids)
+                    self.assertIsNone(result['effect'])
+                    context = result['context']
+        self.assertEqual(self.planner.calls, [])
+
+    def test_recap_and_show_me_use_only_the_current_cards(self):
+        for ask in (self.turn, self.intent):
+            first = ask('找照片').json()
+            context = first['context']
+            self.assertGreaterEqual(len(first['items']), 2)
+            for words in ('What did you find?', '刚才找到了什么？', 'Can you summarize the results?'):
+                with self.subTest(version=ask.__name__, words=words):
+                    summary = ask(words, context=context).json()
+                    self.assertEqual(summary['kind'], 'results', summary)
+                    self.assertEqual(summary['context'], context)
+                    self.assertEqual(summary['items'], first['items'])
+                    self.assertIsNone(summary['effect'])
+            for words, position in (('show me the first one', 0), ('帮我看看第一张', 0),
+                                    ('Could you show us the second photo, please?', 1),
+                                    ('麻烦你打开第二张照片吧', 1)):
+                with self.subTest(version=ask.__name__, words=words):
+                    opened = ask(words, context=context).json()
+                    self.assertEqual(opened['effect'], {'type': 'open_asset', 'asset_id': first['items'][position]['id']})
+                    self.assertEqual(opened['context'], context)
+            for words in ('show me the first video', '帮我看看第二段视频', 'show me the twentieth one'):
+                wrong = ask(words, context=context).json()
+                self.assertEqual(wrong['kind'], 'clarification')
+                self.assertIsNone(wrong['effect'])
+                self.assertEqual(wrong['context'], context)
+            stale = {**context, 'visible_ids': list(reversed(context['visible_ids']))}
+            self.assertEqual(ask('show me the first one', context=stale).status_code, 409)
+            self.assertEqual(ask('帮我看看第一张').json()['kind'], 'clarification')
+        self.assertEqual(self.planner.calls, [])
+
+    def test_named_month_keeps_the_person_and_year_or_clarifies_a_conflict(self):
+        for ask in (self.turn, self.intent):
+            first = ask('Find photos of Sample Child in September 2032').json()
+            for words in ('还是九月份，只看视频', 'Keep September, videos only'):
+                live = ask(words, context=first['context']).json()
+                self.assertEqual(live['kind'], 'results', live)
+                self.assertEqual(live['filters'], {**first['filters'], 'media': ['video']})
+            for words in ('还是八月份，只看视频', 'Keep October, videos only'):
+                refused = ask(words, context=first['context']).json()
+                self.assertEqual((refused['kind'], refused['context'], refused['effect']),
+                                 ('clarification', first['context'], None))
+        self.assertEqual(self.planner.calls, [])
+
     def test_bilingual_turns_use_the_last_result_to_switch_media_and_move_months(self):
         self.mutate("UPDATE assets SET taken_at='2024-09-15' WHERE id=102")
         self.mutate("UPDATE assets SET taken_at='2024-09-02' WHERE id=103")
@@ -261,6 +516,8 @@ class AssistantIntentSearchTests(unittest.TestCase):
             context = None
             for words, date, media, ids in (
                     ('找2024年9月的照片', september, 'image', ['103']),
+                    ('还是九月份，只看视频', september, 'video', ['102']),
+                    ('Stick with September, just photos', september, 'image', ['103']),
                     ('Show me videos instead', september, 'video', ['102']),
                     ('再换回照片', september, 'image', ['103']),
                     ('只看视频', september, 'video', ['102']),
@@ -409,6 +666,55 @@ class AssistantIntentSearchTests(unittest.TestCase):
                 self.assertEqual(refused['context'], initial['context'])
                 self.assertEqual(refused['filters'], initial['filters'])
                 self.assertIsNone(refused['effect'])
+        self.assertEqual(self.planner.calls, [])
+
+    def test_named_period_parts_are_one_date_before_week_and_year_parsing(self):
+        for ask in (self.turn, self.intent):
+            for words, year, start, end in (
+                    ('Find photos in the last week of February 2024', 2024, '02-23', '02-29'),
+                    ('Find photos in the first week of September 2032', 2032, '09-01', '09-07'),
+                    ('找去年九月下旬的照片', 2032, '09-21', '09-30'),
+                    ('找 2024 年 2 月下旬的照片', 2024, '02-21', '02-29'),
+                    ('找2024年上半年的照片', 2024, '01-01', '06-30'),
+                    ('Find photos from the second half of 2024', 2024, '07-01', '12-31')):
+                with self.subTest(ask=ask.__name__, words=words):
+                    body = ask(words).json()
+                    self.assertEqual(body['kind'], 'results', body)
+                    self.assertEqual(body['filters'], {'date': {'from': f'{year}-{start}',
+                                                               'to': f'{year}-{end}'},
+                                                       'media': ['image']})
+        self.assertEqual(self.planner.calls, [])
+
+    def test_period_parts_keep_the_search_through_empty_results_in_both_protocols(self):
+        for ask in (self.turn, self.intent):
+            first = ask('Find photos of Sample Child in September 2032').json()
+            current = first
+            for words, start, end, media, ids in (
+                    ('九月下旬呢', '21', '30', 'image', []),
+                    ('How about the first week?', '01', '07', 'image', ['103', '101']),
+                    ('第二周的视频呢', '08', '14', 'video', []),
+                    ('show me photos from the first week', '01', '07', 'image', ['103', '101'])):
+                with self.subTest(ask=ask.__name__, words=words):
+                    current = ask(words, context=current['context']).json()
+                    self.assertEqual(current['kind'], 'results', current)
+                    self.assertEqual(current['filters'], {**first['filters'], 'media': [media],
+                        'date': {'from': '2032-09-' + start, 'to': '2032-09-' + end}})
+                    self.assertEqual([item['id'] for item in current['items']], ids)
+                    self.assertIsNone(current['effect'])
+        self.assertEqual(self.planner.calls, [])
+
+    def test_period_parts_keep_scene_filters_and_refuse_partial_span_masking(self):
+        first = self.intent('find photos in September 2032 playing in snow').json()
+        self.assertIn('descriptive', first['filters'])
+        self.planner.calls.clear()
+        current = self.intent('只看第一周', context=first['context']).json()
+        self.assertEqual(current['filters'], {**first['filters'],
+                         'date': {'from': '2032-09-01', 'to': '2032-09-07'}})
+        for words in ('只看第一周，再删除', 'the first week and share them', 'second week red coat'):
+            refused = self.intent(words, context=current['context']).json()
+            self.assertNotEqual(refused['kind'], 'results', refused)
+            self.assertEqual(refused['context'], current['context'])
+            self.assertIsNone(refused['effect'])
         self.assertEqual(self.planner.calls, [])
 
     def test_adjacent_month_followups_keep_descriptive_search_without_provider_calls(self):
@@ -587,6 +893,34 @@ class AssistantIntentSearchTests(unittest.TestCase):
                     finally:
                         self.mutate('UPDATE captions SET text=? WHERE id=1', (original_caption,))
                         self.mutate("UPDATE access_memberships SET status='approved' WHERE account_id='one'")
+
+    def test_refinement_rechecks_membership_and_source_after_combined_replay(self):
+        current = self.intent('Find photos in September 2032').json()['context']
+        original_call = SearchRuntime.call
+        calls = []
+        def change_after_page(runtime, operation, *args, **kwargs):
+            calls.append(operation)
+            result = original_call(runtime, operation, *args, **kwargs)
+            if operation == 'search_and_entities':
+                self.mutate(change)
+            return result
+
+        for change, undo, status in (
+                ("UPDATE access_stories SET revision=2 WHERE id='note-101'",
+                 "UPDATE access_stories SET revision=1 WHERE id='note-101'", 409),
+                ("UPDATE access_memberships SET status='revoked' WHERE account_id='one'",
+                 "UPDATE access_memberships SET status='approved' WHERE account_id='one'", 401)):
+            with self.subTest(status=status), patch.object(SearchRuntime, 'call', change_after_page):
+                try:
+                    calls.clear()
+                    response = self.intent('只看视频', current)
+                    self.assertEqual(calls, ['search_and_entities', 'search'])
+                    self.assertEqual(response.status_code, status, response.text)
+                    self.assertNotIn('items', response.json())
+                    self.assertNotIn('_turn_entities', response.text)
+                finally:
+                    self.mutate(undo)
+        self.assertEqual(self.planner.calls, [])
 
     def test_conflicting_ready_continuation_revalidates_before_early_refusal(self):
         original_plan = search_intent.plan_query

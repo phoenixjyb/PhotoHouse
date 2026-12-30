@@ -102,6 +102,7 @@ class AgentTools:
     def __init__(self, *, engine, token, library, words, context, pending_intent,
                  clock, language, check, invalidated=None, reply_length=None, prior_search=None,
                  result_focus=None):
+        from .assistant import _language
         from .assistant_search import SearchRuntime
         if not isinstance(engine, SearchRuntime) or engine.search_version != 2:
             raise AgentToolError('Search v2 is required')
@@ -118,7 +119,7 @@ class AgentTools:
         self._result_focus_json = _pack(result_focus)
         self._pending_json = _pack(pending_intent)
         self._clock = clock
-        self._language = language if language in ('zh', 'en') else 'en'
+        self._language = language if language in ('zh', 'en') else _language(words)
         self._reply_length = reply_length
         self._check = check
         self._handle = None

@@ -18,6 +18,7 @@ from test_access_foundation import NOW
 from app.access.runtime import RuntimeConfiguration
 from app.access.original_deletions import OriginalDeletionJournal
 from app.access.prepared_video import PreparedVideos, pin
+from app.access.upload_playback import APPROVED, UploadPlayback
 from app.photo_delivery import PhotoCache
 
 fixture = PromotionTests()
@@ -62,16 +63,47 @@ try:
     with closing(fixture.connection()) as db:
         selected.bind(db)
     preview_tool = os.environ.get('PHOTOHOUSE_TEST_FFMPEG')
+    options = {}
+    if os.environ.get('PH_JUDE_UPLOAD_OVERVIEW') == '1':
+        import time
+        from dataclasses import asdict
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
+        import prepare_access_discovery_index as producer
+        from app.access.assistant_workspace_store import initialize_v2
+        with closing(producer.open_read_only(fixture.path.resolve(), time.monotonic())) as db:
+            index, _ = producer.derive(db, producer.library('family-a'), producer.revision('1'))
+        index_path = fixture.root / 'discovery-index.json'
+        producer.write_new(index_path, json.dumps(asdict(index), sort_keys=True, ensure_ascii=True,
+            separators=(',', ':')).encode())
+        workspace_path = fixture.root / 'assistant-workspace.sqlite'
+        initialize_v2(workspace_path, clock=fixture.access.clock)
+        options.update(assistant_enabled=True, assistant_workspace_path=workspace_path,
+                       discovery_indexes=(index_path,))
     client = TestClient(RuntimeConfiguration(fixture.path, 'https://photohouse.test',
         (fixture.originals,), fixture.root/'derived',
         incoming_root=fixture.incoming, upload_review_enabled=True,
         upload_review_video_ffmpeg=Path(preview_tool) if preview_tool else None,
-        annotation_intake_enabled=True,
+        annotation_intake_enabled=True, **options,
         original_deletion_journal_path=journal, original_deletion_namespace=namespace,
         # Resource admission is tested separately; this tiny synthetic image uses the real decoder.
         photo_cache=PhotoCache(fixture.root/'preview-cache', guard_factory=lambda _: lambda *a, **kw: None)).build_app(clock=fixture.access.clock),
         base_url='https://photohouse.test', client=('192.0.2.20', 23456))
-    print(json.dumps(dict(ready=True, asset_id=upload['asset_id'])), flush=True)
+    worker = None
+    private = fixture.root / 'playback'
+    private.mkdir(mode=0o700)
+    registry = UploadPlayback(private, 'family-a')
+    terminal_fixture = None
+    if preview_tool and os.environ.get('PHOTOHOUSE_TEST_FFPROBE'):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
+        from run_upload_playback import UploadPlaybackWorker
+        state = client.app.state
+        state.media_runtime = replace(state.media_runtime, upload_playback=registry)
+        worker = UploadPlaybackWorker(state.access_runtime.connection_factory, registry, fixture.originals,
+                                      Path(preview_tool), Path(os.environ['PHOTOHOUSE_TEST_FFPROBE']),
+                                      after_upload_id=0)
+    short_clip = (Path(__file__).parent / 'fixtures/home-video.mp4').read_bytes()
+    selected_clip = short_clip
+    print(json.dumps(dict(ready=True, asset_id=upload['asset_id'], automatic=bool(worker))), flush=True)
     for line in sys.stdin:
         message = json.loads(line)
         if message.get('command') == 'quit': break
@@ -81,19 +113,72 @@ try:
                 photo.paste('#dbc076', (0, 0, 720, 225))
                 output = io.BytesIO()
                 pillow_heif.from_pillow(photo).save(output, tile_size=256)
-            video = (Path(__file__).parent/'fixtures/home-video.mp4').read_bytes()
+            selected_clip = short_clip
+            if message.get('split_video') is True:
+                # Cross the real chunk boundary with an inert MP4 free box.
+                size = 4 * 1024 * 1024
+                selected_clip += size.to_bytes(4, 'big') + b'free' + bytes(size - 8)
             print(json.dumps(dict(id=message['id'],
                 heic=base64.b64encode(output.getvalue()).decode('ascii'),
-                mp4=base64.b64encode(video).decode('ascii'))), flush=True)
+                mp4=base64.b64encode(selected_clip).decode('ascii'))), flush=True)
             continue
-        if message.get('command') == 'prepare-fixture-video':
-            # Install a one-entry synthetic playback index after the real
-            # approval. The uploaded fixture is already H.264/AAC.
+        if message.get('command') == 'prepare-fixture-photo':
+            # A cache hit in the gallery must not count as a prepared thumbnail.
+            # Materialize it separately, using the approved synthetic HEIC.
             asset = int(message['asset'])
             [(filename,)] = fixture.rows('SELECT path FROM assets WHERE id=?', (asset,))
             source = Path(filename)
-            raw = (Path(__file__).parent / 'fixtures/home-video.mp4').read_bytes()
-            assert source.resolve().is_relative_to(fixture.originals) and source.read_bytes() == raw
+            assert source.resolve().is_relative_to(fixture.originals) and source.read_bytes() == output.getvalue()
+            target = derived / 'thumbnails' / '1024'
+            target.mkdir(parents=True, exist_ok=True)
+            with pillow_heif.open_heif(source).to_pillow() as preview:
+                preview.save(target / f'{asset}.jpg', format='JPEG')
+            print(json.dumps(dict(id=message['id'])), flush=True)
+            continue
+        if message.get('command') == 'set-fixture-video-stopped':
+            assert terminal_fixture is None
+            state = client.app.state
+            path = registry.root / 'registrations'
+            terminal_fixture = (state.media_runtime, path.read_bytes() if path.exists() else None)
+            asset = int(message['asset'])
+            with closing(fixture.connection()) as db:
+                receipt, source = db.execute('SELECT u.id,u.sha256' + APPROVED + ' AND a.id=:asset',
+                                             {'library': 'family-a', 'asset': asset}).fetchone()
+                rows = registry.load(db)
+                assert str(asset) not in rows
+                rows[str(asset)] = dict(receipt=receipt, source=source, state='failed',
+                                        due=0, failures=['interrupted'] * 3)
+                path.write_bytes(registry.signed(db, rows))
+            state.media_runtime = replace(state.media_runtime, upload_playback=registry)
+            print(json.dumps(dict(id=message['id'])), flush=True)
+            continue
+        if message.get('command') == 'clear-fixture-video-stopped':
+            media, previous = terminal_fixture
+            path = registry.root / 'registrations'
+            if previous is None:
+                path.unlink()
+            else:
+                path.write_bytes(previous)
+            client.app.state.media_runtime = media
+            terminal_fixture = None
+            print(json.dumps(dict(id=message['id'])), flush=True)
+            continue
+        if message.get('command') == 'prepare-fixture-video':
+            asset = int(message['asset'])
+            [(filename,)] = fixture.rows('SELECT path FROM assets WHERE id=?', (asset,))
+            source = Path(filename)
+            assert source.resolve().is_relative_to(fixture.originals) and source.read_bytes() == selected_clip
+            if worker:
+                result = worker.run_once()
+                assert result == {'status': 'ready'}, result
+                assert worker.run_once() == {'status': 'idle'}
+                with worker.database() as db:
+                    row = worker.registry.load(db)[str(asset)]
+                assert row['state'] == 'ready' and source.read_bytes() == selected_clip
+                print(json.dumps(dict(id=message['id'], size=row['output_pin'][2], encoded=True)), flush=True)
+                continue
+            # Retain the immutable fixture provider for browser runs without media tools.
+            raw = short_clip
             root = fixture.root / 'prepared'
             folder = root / 'clip'
             folder.mkdir(parents=True)

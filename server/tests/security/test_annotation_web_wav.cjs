@@ -26,11 +26,12 @@ assert.equal(view.getInt16(44, true), 8191);
 console.log('Browser WAV encoder: 16 kHz mono PCM verified.');
 
 const adapterStart = source.indexOf('  async function memoryCommunityCapture(');
-const adapterEnd = source.indexOf('  function clearMyUploads(', adapterStart);
+// Stop at the adapter's closing brace. Unrelated upload copy can follow it.
+const adapterEnd = source.indexOf('\n  }', adapterStart);
 assert.ok(adapterStart > 0 && adapterEnd > adapterStart);
 function captureAdapter(annotationState, assistantState, annotationCapture) {
-  return vm.runInNewContext(source.slice(adapterStart, adapterEnd) + '\nmemoryCommunityCapture;', {
-    annotationState, assistantState, annotationCapture, DOMException, AbortController,
+  return vm.runInNewContext(source.slice(adapterStart, adapterEnd + 4) + '\nmemoryCommunityCapture;', {
+    annotationState, jude:assistantState, annotationCapture, DOMException, AbortController,
   });
 }
 function fakeCapture(annotationState, { stopped = false } = {}) {

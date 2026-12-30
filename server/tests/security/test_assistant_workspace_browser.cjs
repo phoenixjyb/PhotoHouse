@@ -17,7 +17,7 @@ bridge.on('exit',code=>{if(code){readyReject(new Error(`Browser bridge exited ($
 const rpc=message=>new Promise((resolve,reject)=>{const id=++serial;pendingRpc.set(id,{resolve,reject});bridge.stdin.write(JSON.stringify({...message,id})+'\n');});
 const browserRequests=[],pageErrors=[],checkpoints=[],blockedOrigins=[];
 let loseNextTurn=false,loseNextTurnBeforeServer=false,loseNextCreationBeforeServer=false,holdNextTurn=null,releaseHeldTurn=null;
-function gateTurn(){let arrive,release;const seen=new Promise(resolve=>{arrive=resolve;});const released=new Promise(resolve=>{release=resolve;});releaseHeldTurn=release;holdNextTurn={arrive,released};return {seen,release:()=>{releaseHeldTurn=null;release();}};}
+function gateTurn(creation=false){let arrive,release;const seen=new Promise(resolve=>{arrive=resolve;});const released=new Promise(resolve=>{release=resolve;});releaseHeldTurn=release;holdNextTurn={arrive,released,creation};return {seen,release:()=>{releaseHeldTurn=null;release();}};}
 function checkpoint(text){checkpoints.push(text);console.log('PASS '+text);}
 function body(response){return JSON.parse(Buffer.from(response.body,'base64').toString());}
 let browser,context,phoneContext,page;
@@ -43,7 +43,8 @@ async function installSyntheticTransport(targetContext){
     try{entry.response=body(response);}catch{}
     if(entry.method==='GET'&&url.pathname==='/assistant/workspace/v1/threads')await initialThreads;
     if(entry.method==='GET'&&url.pathname==='/assistant/workspace/v1/scene-page-capabilities')await initialScenePages;
-    if(entry.method==='POST'&&/^\/assistant\/workspace\/v1\/threads\/[0-9a-f-]+\/turns$/.test(url.pathname)&&holdNextTurn){
+    if(entry.method==='POST'&&holdNextTurn&&(holdNextTurn.creation?url.pathname==='/assistant/workspace/v1/threads':
+       /^\/assistant\/workspace\/v1\/threads\/[0-9a-f-]+\/turns$/.test(url.pathname))){
       const gate=holdNextTurn;holdNextTurn=null;gate.arrive();await gate.released;
     }
     if(entry.method==='POST'&&/^\/assistant\/workspace\/v1\/threads\/[0-9a-f-]+\/turns$/.test(url.pathname)&&loseNextTurn){
@@ -122,10 +123,62 @@ async function installSyntheticTransport(targetContext){
   await page.locator('#assistant-private-new').waitFor({state:'visible'});
   checkpoint('Server-owned turn admission is false without discovery and returns when the synthetic discovery index is available');
 
+  // The first question has two independent POSTs. Stop before the created
+  // thread response arrives, even if the user has already edited the draft.
+  const firstQuestionGate=gateTurn(true);
+  const composer=page.locator('#assistant-text');
+  const editedDraft='我想再补充一个条件';
+  await composer.fill('找去年九月的照片');
+  await page.locator('#assistant-send').click();
+  await firstQuestionGate.seen;
+  const emptyThreadId=JSON.parse(threadCreates().at(-1).body).thread_id;
+  await composer.fill(editedDraft);
+  await page.locator('#assistant-cancel').click({timeout:3000});
+  const stopped=await page.waitForFunction(()=>document.getElementById('assistant-cancel').hidden,
+    null,{timeout:1500}).then(()=>true,()=>false);
+  firstQuestionGate.release();
+  await page.waitForFunction(()=>document.getElementById('assistant-cancel').hidden);
+  assert.equal(turns().length,0,'a late creation response must never submit a stopped question');
+  assert(stopped,'Stop waiting releases the interface before the creation response arrives');
+  assert.equal(await composer.inputValue(),editedDraft);
+  assert.match(await page.locator('#assistant-status').textContent(),/问题未发送/);
+  const firstConversationCheck=page.locator('#assistant-private-reconcile');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'assistant-private-reconcile');
+  const creationHelp=page.locator('#assistant-private-creation-help');
+  assert(await creationHelp.isVisible());
+  assert.equal(await firstConversationCheck.getAttribute('aria-describedby'),'assistant-private-creation-help');
+  assert(await page.locator('#assistant-private-welcome').isHidden());
+  assert(await firstConversationCheck.evaluate(el=>{
+    const box=el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
+  }),'a fixed navigation bar must not hide the focused recovery button');
+  await page.screenshot({path:path.join(artifacts,'stopped-first-question.png')});
+  await page.setViewportSize({width:390,height:844});
+  await page.evaluate(()=>{document.documentElement.style.fontSize='150%';});
+  await firstConversationCheck.scrollIntoViewIfNeeded();
+  assert(await firstConversationCheck.evaluate(el=>{
+    const box=el.getBoundingClientRect(),hint=document.getElementById('assistant-private-creation-help').getBoundingClientRect();
+    return hint.top>=0&&box.bottom<=innerHeight&&box.left>=0&&box.right<=innerWidth&&hint.right<=innerWidth;
+  }),'stop feedback and the check button fit an enlarged phone viewport');
+  await page.screenshot({path:path.join(artifacts,'stopped-first-question-phone.png')});
+  await firstConversationCheck.press('Enter');
+  await page.waitForFunction(()=>document.getElementById('assistant-private-reconcile').hidden);
+  assert.equal(requests('GET',workspace+'/threads/'+emptyThreadId+'?').length,1);
+  assert.equal(threadCreates().length,1,'checking the exact conversation never creates a replacement');
+  assert.equal(turns().length,0,'manual reconciliation must not send the first question');
+  assert.equal(await composer.inputValue(),editedDraft);
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'assistant-text');
+  assert.equal(await page.locator('#assistant-status').textContent(),'');
+  assert(await creationHelp.isHidden());
+  await page.evaluate(()=>{document.documentElement.style.removeProperty('font-size');});
+  await page.setViewportSize({width:1280,height:900});
+  await composer.fill('');
+  checkpoint('Stopping during first conversation creation keeps edits and sends no question, even after a late response and a manual check');
+
   // Create through the keyboard, then make a grounded server-owned search.
   const firstCreateCount=threadCreates().length;
   await page.locator('#assistant-private-new').focus();await page.keyboard.press('Enter');
-  await page.waitForFunction(()=>document.querySelector('#assistant-private-select')?.value);
+  await page.waitForFunction(before=>{const id=document.querySelector('#assistant-private-select')?.value;return id&&id!==before;},emptyThreadId);
   await page.waitForFunction(()=>document.getElementById('assistant-private-new')&&!document.getElementById('assistant-private-new').disabled,
     null,{timeout:10000});
   assert.equal(threadCreates().length,firstCreateCount+1,'keyboard activation creates one scoped thread');
@@ -838,7 +891,8 @@ async function installSyntheticTransport(targetContext){
   await threadQueryStatus.getByText('没有匹配的对话',{exact:true}).waitFor();
   assert.equal(await picker.inputValue(),refinementThreadId);
   await threadQuery.fill('较早的合成');await threadQuery.press('Enter');
-  await threadQueryStatus.getByText('此页匹配 1 段对话',{exact:true}).waitFor();
+  await page.locator('#assistant-private-thread-search-status[data-match="exact"]').waitFor();
+  assert.match(await threadQueryStatus.innerText(),/此页匹配 1 段对话/);
   assert.equal(await picker.locator(`option[value="${archived.thread_id}"]`).count(),1);
   assert.equal(await picker.inputValue(),refinementThreadId,'label search keeps the current conversation selected');
   assert.equal(turns().length,beforePaging);

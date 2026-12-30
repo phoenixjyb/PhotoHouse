@@ -40,6 +40,15 @@ class SearchIntentViewTests(unittest.TestCase):
             self.assertFalse(any(char.isalnum() for char in view[:query.index('playing')]))
             self.assertTrue(view.endswith('playing in snow'))
 
+    def test_all_media_masks_the_verb_only_before_known_terms(self):
+        for prefix in ('找出示例儿童的所有照片', '搜出全部视频', '找出2032年9月的所有照片'):
+            query = prefix + '穿红衣'
+            view = scene_view(query, TODAY, ['示例儿童'])
+            self.assert_same_offsets(query, view)
+            self.assertNotIn('出', view)
+            self.assertTrue(view.endswith('穿红衣'))
+        self.assertIn('出海', scene_view('找出海的照片', TODAY, []))
+
     def test_masks_only_a_recognized_leading_command_and_keeps_scene_offsets(self):
         for command in ('Find', 'find', 'Please show me', '找', '请帮我查找一下', 'only', '只看', 'Ｆｉｎｄ', 'ﬁnd'):
             query = '  ' + command + ' photos carrying a yellow suitcase'

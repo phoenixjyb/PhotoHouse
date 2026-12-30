@@ -46,6 +46,86 @@ def plan(words, *, entities=None, previous=None, refine=False):
 
 
 class AssistantQueryPlanTests(unittest.TestCase):
+    def test_all_media_modifies_the_noun_and_preserves_the_people_relation(self):
+        september = {'from': '2032-09-01', 'to': '2032-09-30'}
+        for words, media in (
+                ('Show me all the photos from September 2032', ['image']),
+                ('All pictures in September 2032', ['image']),
+                ('Could you show me all of the videos from September 2032?', ['video']),
+                ('找所有2032年9月的相片', ['image']),
+                ('请帮我找出2032年9月的所有照片', ['image']),
+                ('搜出全部2032年9月的视频', ['video']),
+                ('帮我找一下2032年九月的全部视频', ['video']),
+                ('2032年9月所有照片和视频', ['image', 'video']),
+                ('All photos and videos from September 2032', ['image', 'video'])):
+            with self.subTest(words=words):
+                self.assertEqual(query_mode(words), 'search')
+                self.assert_ready(words, {'date': september, 'media': media})
+        for words, relation in (
+                ('Find all photos of Sample Child or Sample Adult', 'any'),
+                ('找出示例儿童或示例成人的所有照片', 'any'),
+                ('找示例儿童和示例成人的全部照片', 'all')):
+            with self.subTest(words=words):
+                self.assert_ready(words, {'people': {'ids': ['301', '302'], 'match': relation},
+                                          'media': ['image']})
+        self.assert_ready('Find all videos containing "all photos"',
+                          {'media': ['video'], 'text': 'all photos'})
+        self.assert_ready('找所有的照片包含“全部视频”', {'media': ['image'], 'text': '全部视频'})
+        for words in ('All videos', 'All photos from September', '九月的全部视频呢？'):
+            self.assertEqual(query_mode(words), 'media_question')
+
+    def test_all_media_never_swallows_a_label_condition_or_action(self):
+        for words, label in (('Find all photos', 'All'), ('Show all the videos', 'all the'),
+                             ('找所有照片', '所有'), ('找全部照片', '全部照片')):
+            with self.subTest(words=words):
+                entities = {**ENTITIES, 'groups': {'people': ['301']}, 'labels': [label]}
+                self.assertEqual(plan(words, entities=entities).reason, 'ambiguous_media_entity')
+        for words in ('Show all photos of everyone', 'Show me all of them', 'Show me all the',
+                      'Find small photos', '找所有人的照片', '找全部照片并分享', '找所有的照片不要视频',
+                      'Find all photos except September', 'Find all photos from 2032 and delete them',
+                      'Show all photos from September 31, 2032', 'Find all photos and only videos',
+                      'Find all photos indoors', '找2032年所有照片和未知类型',
+                      '找出海的照片', '找出门的视频', '查找出行的照片'):
+            with self.subTest(words=words):
+                self.assertEqual(plan(words).status, 'clarification')
+        for words in ('Find all my photos', '找我的所有照片', '找我们的全部视频'):
+            self.assertEqual(plan(words).reason, 'personal_media_scope')
+
+    def test_media_pair_is_separate_from_the_people_relation(self):
+        for words, mode in (
+                ('Find photos and videos of Sample Child or Sample Adult in September 2032', 'any'),
+                ('Show me both photos and videos of Sample Child or Sample Adult in September 2032', 'any'),
+                ('Show videos and pictures of Sample Child and Sample Adult in September 2032', 'all'),
+                ('找示例儿童或示例成人2032年9月的照片和视频', 'any'),
+                ('帮我找示例儿童和示例成人2032年9月的影片与相片', 'all')):
+            with self.subTest(words=words):
+                ready = plan(words)
+                self.assertEqual(ready.status, 'ready', ready)
+                self.assertEqual(ready.filters, {'media': ['image', 'video'],
+                    'people': {'ids': ['301', '302'], 'match': mode},
+                    'date': {'from': '2032-09-01', 'to': '2032-09-30'}})
+        self.assertEqual(plan('Find photos and videos containing "photos and videos"').filters,
+                         {'text': 'photos and videos', 'media': ['image', 'video']})
+        self.assertEqual(plan('找照片包含“照片和视频”').filters,
+                         {'text': '照片和视频', 'media': ['image']})
+
+    def test_mixed_media_does_not_discard_other_conditions_or_ambiguity(self):
+        for words in ('Find photos videos', 'Find photos and videos not photos',
+                      '找照片和视频，不要视频', 'Find only photos and videos in September',
+                      'Find photos and videos and photos', '找照片和视频并分享',
+                      'Find photos and videos of Sample Child and an unknown name',
+                      'Find photos in September and videos in May',
+                      'Find photos, videos and pictures', 'Find my both photos and videos',
+                      'Find photos and September videos', 'Find photos and "picnic" videos',
+                      'Find my photos and videos', '找2032年我的照片和视频',
+                      'Find photos with videos', 'Find photos and videos containing videos'):
+            with self.subTest(words=words):
+                self.assertEqual(plan(words).status, 'clarification')
+        for label in ('and', 'photos', 'photos and videos'):
+            ambiguous = {**ENTITIES, 'groups': {'people': ['301']}, 'labels': [label]}
+            self.assertEqual(plan('Find photos and videos in September', entities=ambiguous).status,
+                             'clarification')
+
     def test_conversation_about_is_distinct_from_a_caption_cue(self):
         prior = {'media': ['image'], 'people': {'ids': ['301'], 'match': 'any'},
                  'date': {'from': '2026-09-01', 'to': '2026-09-30'}}

@@ -5,7 +5,10 @@ import asyncio
 import json
 import math
 
-from .agent_decision import generation, validate_decision, validate_state
+from .agent_decision import (
+    RECALL_PROFILE, generation, recall_generation, story_order_generation,
+    validate_decision, validate_recall_decision, validate_state, validate_story_order_decision,
+)
 from .host_inference_admission import HostAdmissionError
 from .memory_narrative import MAX_PROVIDER_BYTES, _json_bytes, _strict_loads
 from .selected_story_native import NativeStoryOwnerError
@@ -56,12 +59,20 @@ def native_dialogue_state(state):
 class ProcessAgentDecisionProvider(ProcessSelectedStoryProvider):
     """Shares launch, native Job, host admission and cleanup with story generation.
 
-    The explicit launch must select the household worker, which accepts only the
-    existing story packet or this separately versioned decision packet. No model,
-    service, shell or tool is selected from model output.
+    The explicit launch must select the household worker. Its separately versioned
+    search, story-order and recall packets use the same contained process exchange.
     """
 
     async def decide(self, state, scope):
+        return await self._request('agent_decision_v1', state, scope)
+
+    async def suggest_order(self, text, scope):
+        return await self._request('agent_story_order_v1', text, scope)
+
+    async def expand_recall(self, text, scope):
+        return await self._request(RECALL_PROFILE, text, scope)
+
+    async def _request(self, kind, value, scope):
         self._bind()
         if not self.enabled:
             raise ProcessSelectedStoryError('disabled')
@@ -73,17 +84,25 @@ class ProcessAgentDecisionProvider(ProcessSelectedStoryProvider):
             raise ProcessSelectedStoryError('busy')
         try:
             self._check(scope)
-            if type(state) is not dict or set(state) != {'turn', 'observations'}:
-                raise ValueError('Invalid state')
-            clean = validate_state(state['turn'], state['observations'])
             # Verify that the exact bounded canonical decision can be constructed
             # before taking a native permit or writing any private exchange.
-            generation(clean, self.model)
+            if kind == 'agent_story_order_v1':
+                story_order_generation(value, self.model)
+                fields = {'text': value}
+            elif kind == RECALL_PROFILE:
+                recall_generation(value, self.model)
+                fields = {'text': value}
+            else:
+                if type(value) is not dict or set(value) != {'turn', 'observations'}:
+                    raise ValueError('Invalid state')
+                clean = validate_state(value['turn'], value['observations'])
+                generation(clean, self.model)
+                fields = {'state': native_dialogue_state(clean)}
             if (self._last_settled_scope is not None and
                     self._last_settled_scope.operation_id == scope.operation_id):
                 raise ValueError('Reused operation')
-            payload = _json_bytes({'version': 1, 'kind': 'agent_decision_v1',
-                'operation_id': scope.operation_id, 'state': native_dialogue_state(clean)},
+            payload = _json_bytes({'version': 1, 'kind': kind,
+                'operation_id': scope.operation_id, **fields},
                 'agent decision request', MAX_REQUEST_BYTES)
             remaining = min(self.timeout, scope.deadline_monotonic - scope._clock())
             if not math.isfinite(remaining) or remaining <= 0:
@@ -111,7 +130,12 @@ class ProcessAgentDecisionProvider(ProcessSelectedStoryProvider):
                         or response['operation_id'] != scope.operation_id or response['model'] != self.model):
                     raise ValueError('Response binding')
                 _json_bytes(response, 'agent decision response', MAX_PROVIDER_BYTES)
-                result = validate_decision(response['result'], clean)
+                if kind == 'agent_story_order_v1':
+                    result = validate_story_order_decision(response['result'])
+                elif kind == RECALL_PROFILE:
+                    result = validate_recall_decision(response['result'])
+                else:
+                    result = validate_decision(response['result'], clean)
                 self._check(scope)
                 return result
         except (ProcessSelectedStoryError, HostAdmissionError):

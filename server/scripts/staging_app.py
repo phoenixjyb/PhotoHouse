@@ -591,9 +591,20 @@ def load_configuration(path):
 
 
 def delivery_paths(config, photo_cache=None, prepared_index=None, prepared_root=None, prepared_sha256=None,
-                   video_moment_catalog=None, video_moment_sha256=None):
-    selected = [p for p in (photo_cache, prepared_index, prepared_root, video_moment_catalog) if p is not None]
+                   video_moment_catalog=None, video_moment_sha256=None,
+                   upload_playback_root=None, upload_playback_library=None):
+    selected = [p for p in (photo_cache, prepared_index, prepared_root, video_moment_catalog,
+                            upload_playback_root) if p is not None]
     if any(_path(str(p)) != p for p in selected): raise InvalidConfiguration()
+    if upload_playback_root is not None or upload_playback_library is not None:
+        if (upload_playback_root is None or type(upload_playback_library) is not str
+                or not re.fullmatch('[a-z0-9][a-z0-9_-]{2,63}', upload_playback_library)):
+            raise InvalidConfiguration()
+        for other in (config.assistant_journal_path, config.assistant_workspace_path,
+                      config.assistant_kinship_path, config.semantic_configuration_path,
+                      config.original_deletion_journal_path):
+            if other and (upload_playback_root.is_relative_to(other) or other.is_relative_to(upload_playback_root)):
+                raise InvalidConfiguration()
     if any(v is not None for v in (prepared_index, prepared_root, prepared_sha256)):
         if (prepared_index is None or prepared_root is None or type(prepared_sha256) is not str
                 or not re.fullmatch('[0-9a-f]{64}', prepared_sha256)):
@@ -620,9 +631,10 @@ def delivery_paths(config, photo_cache=None, prepared_index=None, prepared_root=
 
 
 def serve(config, *, server_run=None, photo_cache=None, prepared_index=None,
-          prepared_root=None, prepared_sha256=None, video_moment_catalog=None, video_moment_sha256=None):
+          prepared_root=None, prepared_sha256=None, video_moment_catalog=None, video_moment_sha256=None,
+          upload_playback_root=None, upload_playback_library=None):
     delivery_paths(config, photo_cache, prepared_index, prepared_root, prepared_sha256,
-                   video_moment_catalog, video_moment_sha256)
+                   video_moment_catalog, video_moment_sha256, upload_playback_root, upload_playback_library)
     if video_moment_catalog is None:
         app = config.build_app(photo_cache=photo_cache)
     else:
@@ -634,6 +646,16 @@ def serve(config, *, server_run=None, photo_cache=None, prepared_index=None,
         from app.access.prepared_video import PreparedVideos
         provider = PreparedVideos(prepared_index, prepared_sha256, prepared_root)
         app.state.media_runtime = replace(app.state.media_runtime, prepared_videos=provider)
+    if upload_playback_root is not None:
+        from dataclasses import replace
+        from app.access.upload_playback import UploadPlayback
+        try:
+            registry = UploadPlayback(upload_playback_root, upload_playback_library)
+            with app.state.access_runtime.connection_factory() as db:
+                registry.load(db)
+        except Exception:
+            raise InvalidConfiguration() from None
+        app.state.media_runtime = replace(app.state.media_runtime, upload_playback=registry)
     if server_run is None:
         import uvicorn
         server_run = uvicorn.run
@@ -649,6 +671,8 @@ def main(argv=None):
     parser.add_argument('--prepared-sha256')
     parser.add_argument('--video-moment-catalog', type=Path)
     parser.add_argument('--video-moment-sha256')
+    parser.add_argument('--upload-playback-root', type=Path)
+    parser.add_argument('--upload-playback-library')
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--check-config', action='store_true')
     mode.add_argument('--serve', action='store_true')
@@ -656,10 +680,11 @@ def main(argv=None):
     try:
         config = load_configuration(args.config)
         delivery_paths(config, args.photo_cache, args.prepared_index, args.prepared_root, args.prepared_sha256,
-                       args.video_moment_catalog, args.video_moment_sha256)
+                       args.video_moment_catalog, args.video_moment_sha256,
+                       args.upload_playback_root, args.upload_playback_library)
         if any(args.config.is_relative_to(p) or p.is_relative_to(args.config)
                for p in (args.photo_cache, args.prepared_index, args.prepared_root,
-                         args.video_moment_catalog) if p is not None):
+                         args.video_moment_catalog, args.upload_playback_root) if p is not None):
             raise InvalidConfiguration()
         if args.check_config:
             print(json.dumps({'configuration_syntax': 'valid', 'storage_checked': False,
@@ -667,7 +692,8 @@ def main(argv=None):
         else:
             serve(config, photo_cache=args.photo_cache, prepared_index=args.prepared_index,
                   prepared_root=args.prepared_root, prepared_sha256=args.prepared_sha256,
-                  video_moment_catalog=args.video_moment_catalog, video_moment_sha256=args.video_moment_sha256)
+                  video_moment_catalog=args.video_moment_catalog, video_moment_sha256=args.video_moment_sha256,
+                  upload_playback_root=args.upload_playback_root, upload_playback_library=args.upload_playback_library)
         return 0
     except InvalidConfiguration:
         print('Invalid staging configuration', file=sys.stderr)

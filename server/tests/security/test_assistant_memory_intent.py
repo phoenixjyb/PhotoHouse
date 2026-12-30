@@ -13,6 +13,38 @@ from app.access.assistant_memory_intent import (SavedMemoryIntent,
 
 
 class AssistantMemoryIntentTests(unittest.TestCase):
+    def test_spoken_topic_search_keeps_literal_phrase_and_memory_kind(self):
+        for words, kind, phrase in (
+            ('请帮我找一下关于野餐的故事。', 'story', '野餐'),
+            ('有没有关于春游的回忆录？', 'memoir', '春游'),
+            ('小贾，找找有关 “Lake 100%_!” 的家庭故事', 'story', 'Lake 100%_!'),
+            ('能不能帮我找找关于生日的回忆？', None, '生日'),
+            ('有关于海边的回忆册吗？', 'memoir', '海边'),
+            ('Can you find a saved story about Lake Day?', 'story', 'Lake Day'),
+            ('Show me our saved stories about the lake.', 'story', 'the lake'),
+            ('Jude, do we have any saved memories about "春节？"', None, '春节？'),
+            ('Please find my saved memoirs about 2019.', 'memoir', '2019'),
+            ('Are there any saved stories about picnic?', 'story', 'picnic'),
+        ):
+            with self.subTest(words=words):
+                self.assertEqual(parse_saved_memory_command(words), SavedMemoryIntent(kind, phrase))
+
+    def test_topic_search_does_not_capture_media_drafts_or_commands_inside_text(self):
+        for words in ('帮我找一下关于野餐的照片', '帮我写一篇关于野餐的故事', '给我讲个关于生日的故事',
+                      '别找关于野餐的故事', '“有没有关于野餐的故事？”', '有没有关于野餐的故事并发送给家人',
+                      'Find photos of a saved story about cats', 'Make a story about my birthday',
+                      'Read my saved stories about the trip', 'Show me pictures about the picnic',
+                      'Do we have any videos about stories?', 'Find a story about the lake',
+                      'Can you delete my saved stories about 2020?', 'Show me saved stories about\npicnic',
+                      'Find our saved storİes about 2020',
+                      'Show me saved stories about to be deleted\nFind photos'):
+            with self.subTest(words=words):
+                self.assertIsNone(parse_saved_memory_command(words))
+        self.assertEqual(parse_saved_memory_command('find saved story About Time'),
+                         SavedMemoryIntent('story', 'About Time'))
+        with self.assertRaises(ValueError):
+            parse_saved_memory_command('有没有关于' + 'x' * (MAX_QUERY_CHARS + 1) + '的故事？')
+
     def test_current_chinese_reader_names_search_the_exact_saved_kind(self):
         for command in ('找回忆录 春节。', '搜索回忆录「春节」'):
             with self.subTest(command=command):

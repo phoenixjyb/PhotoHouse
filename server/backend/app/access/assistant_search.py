@@ -54,6 +54,97 @@ def name_hits(words, label, aliases=(), *, person=False):
         if re.fullmatch(r'[\w .-]+', name, flags=re.ASCII) else d.fold(name) in haystack)]
 
 
+def _speakable_region(label):
+    # Some approved labels contain a translated name separated by " / ".
+    return (type(label) is str and len(label) <= 80
+            and all(part and part[0].isalpha() and all(c.isalpha() or c in ' ·-()（）' for c in part)
+                    for part in label.split(' / ')))
+
+
+class SearchTally:
+    """One authorized result set. Never retain identifiers or source rows."""
+
+    def __init__(self, date_scope=None, *, peak=False, durations=False):
+        d.require(date_scope in (None, 'all', 'image', 'video'))
+        d.require(type(peak) is bool and (not peak or date_scope is not None))
+        d.require(type(durations) is bool)
+        self.durations = durations
+        self.timed = 0
+        self.seconds = self.correction = 0.0
+        self.longest = self.shortest = None
+        self.date_scope = date_scope
+        self.counts = {'image': 0, 'video': 0, 'other': 0}
+        self.dated = 0
+        self.first = self.last = None
+        self.first_count = self.last_count = 0
+        # Only this question needs per-day counts. Keep the histogram within
+        # the existing bounded search and never attach it to a returned card.
+        self.per_day = {} if peak else None
+        self.peak = self.ties = 0
+        self.peak_first = self.peak_last = None
+
+    def observe(self, kind, taken_at, duration_sec=None):
+        self.counts[kind] += 1
+        if (self.durations and kind == 'video' and type(duration_sec) in (int, float)
+                and 0 < duration_sec <= 1e9):
+            # Match the pick summary. Sum before rounding and retain lost
+            # low bits even if the next clip is longer than the running sum.
+            self.timed += 1
+            a, b = self.seconds, duration_sec
+            self.seconds = a + b
+            self.correction += (a - self.seconds) + b if a >= b else (b - self.seconds) + a
+            # Use exact durations for comparisons. Round only the spoken
+            # answer. Ordinals include photos and clips with no duration.
+            if self.longest is None or b > self.longest[0]:
+                self.longest = (b, sum(self.counts.values()), 1)
+            elif b == self.longest[0]:
+                self.longest = (b, self.longest[1], self.longest[2] + 1)
+            if self.shortest is None or b < self.shortest[0]:
+                self.shortest = (b, sum(self.counts.values()), 1)
+            elif b == self.shortest[0]:
+                self.shortest = (b, self.shortest[1], self.shortest[2] + 1)
+        if self.date_scope is None or self.date_scope not in ('all', kind) or not taken_at:
+            return
+        # The discovery projection has already validated each timestamp
+        # with taken_day. Preserve its recorded day even across UTC offsets.
+        day = taken_at[:10]
+        self.dated += 1
+        if self.per_day is not None:
+            count = self.per_day[day] = self.per_day.get(day, 0) + 1
+            if count > self.peak:
+                self.peak, self.ties = count, 1
+                self.peak_first = self.peak_last = day
+            elif count == self.peak:
+                self.ties += 1
+                self.peak_first = min(day, self.peak_first)
+                self.peak_last = max(day, self.peak_last)
+        if self.first is None or day < self.first:
+            self.first = day
+            self.first_count = 1
+        elif day == self.first:
+            self.first_count += 1
+        if self.last is None or day > self.last:
+            self.last = day
+            self.last_count = 1
+        elif day == self.last:
+            self.last_count += 1
+
+    def finish(self, result):
+        if sum(self.counts.values()) != result['total']:
+            raise d.DiscoveryChanged()
+        value = {**result, '_media_counts': self.counts}
+        if self.durations:
+            value['_video_duration'] = (self.timed, self.seconds + self.correction)
+            value['_video_extremes'] = {'longest': self.longest, 'shortest': self.shortest}
+        if self.date_scope is not None:
+            total = result['total'] if self.date_scope == 'all' else self.counts[self.date_scope]
+            value['_capture_span'] = (total, self.dated, self.first, self.last)
+            if self.per_day is not None:
+                value['_capture_days'] = len(self.per_day)
+                value['_capture_peak'] = (self.peak, self.ties, self.peak_first, self.peak_last)
+        return value
+
+
 class AssistantSearchReads(d.DiscoveryReads):
     def __init__(self, access, provider, budget, *, kinship=None, facts_cache=None,
                  description_enabled=False, text_projection_required=True,
@@ -63,6 +154,7 @@ class AssistantSearchReads(d.DiscoveryReads):
         d.require(type(description_enabled) is bool)
         d.require(type(text_projection_required) is bool)
         self.kinship = kinship
+        self._reuse_accounting_bytes = type(self) is AssistantSearchReads and type(self.budget) is d.ReadBudget
         self._facts_cache = facts_cache
         self.description_enabled = description_enabled
         self._text_projection_required = text_projection_required
@@ -177,8 +269,8 @@ class AssistantSearchReads(d.DiscoveryReads):
             self._attach_text_sources(rows, source, check)
         return assets, rows, facets, coverage
 
-    @staticmethod
-    def _attach_text_sources(rows, source, check):
+    @classmethod
+    def _attach_text_sources(cls, rows, source, check):
         captions = defaultdict(list)
         for row in source['text_captions']:
             check(); captions[str(row[1])].append(row)
@@ -188,17 +280,33 @@ class AssistantSearchReads(d.DiscoveryReads):
             if type(title) is str and type(content) is str:
                 notes[str(aid)].append({'source': 'photo_memory', 'source_id': sid,
                     'revision': revision, 'content': title + '\n' + content})
+        # The ordinary search action and readiness explicitly consume lazy
+        # sources. Preserve eager facts for readers with their own actions.
+        eager = cls is not AssistantSearchReads
         for aid, row in rows.items():
             check()
             row['_asset_id'] = aid
             row['text_sources'] = list(notes.get(aid, ()))
-            asset_captions = captions.get(aid, ())
+            asset_captions = captions.get(aid)
+            if asset_captions is not None:
+                row['_text_captions'] = asset_captions
+                if eager:
+                    cls._text_sources(row)
+
+    @staticmethod
+    def _text_sources(row):
+        """Derive caption provenance only after the candidate passes hard filters."""
+        sources = row['text_sources']
+        asset_captions = row.get('_text_captions')
+        if asset_captions is not None:
             caption = d.current_caption(asset_captions)
             if caption is not None:
                 eligible = [r for r in asset_captions if r[2] == caption and r[6] == 0 and r[5] in (0, 1)]
                 chosen = max(eligible, key=lambda r: r[5])
-                row['text_sources'].append({'source': 'edited_caption' if chosen[5] == 1 else 'generated_caption',
+                sources.append({'source': 'edited_caption' if chosen[5] == 1 else 'generated_caption',
                     'source_id': str(chosen[0]), 'revision': d.digest(chosen), 'content': caption})
+            del row['_text_captions']
+        return sources
 
     def _content_match(self, row, filters):
         has_text_filter = 'text' in filters or 'descriptive' in filters
@@ -207,7 +315,7 @@ class AssistantSearchReads(d.DiscoveryReads):
             # lexical condition or turn it into a broad semantic search.
             raise d.DiscoveryUnavailable()
         if row and has_text_filter and '_normalized_sources' not in row:
-            row['_normalized_sources'] = search_text.normalize_sources(row['text_sources'], self._check)
+            row['_normalized_sources'] = search_text.normalize_sources(self._text_sources(row), self._check)
         text_reasons = []
         text_quality = (0, 0, 0, 0)
         if 'text' in filters:
@@ -258,16 +366,111 @@ class AssistantSearchReads(d.DiscoveryReads):
                 reasons.append({'source': 'capture_date', 'value': row['date']})
         return True, reasons
 
+    def _plain_refinement(self, words, required, index, facts, context, member, check):
+        """Do not treat a reviewed name in a short follow-up as syntax."""
+        from .assistant_query_plan import _entity_filters
+        words = ' '.join(d.fold(words).split())
+        if re.search(r'[\u3400-\u9fff]', words):
+            words = words.replace(' ', '')
+        entities = self._entity_action(words)(index, facts, context, member, check)
+        data, error = _entity_filters(entities)
+        if error:
+            return False
+        groups, labels, enabled = data
+        if labels or any(groups.values()) or not required <= enabled:
+            return False
+        # The public location facet intentionally omits private aliases.
+        for place in index.places:
+            check()
+            aliases = getattr(place, 'aliases', ())
+            if aliases and name_hits(words, '', aliases):
+                return False
+        return True
+
     def counted_search(self, token, library, *, binding, filters, page, page_size,
-                       fingerprint, cancelled):
+                       fingerprint, cancelled, date_scope=None, day_words=None, peak=False, entity_words=None,
+                       durations=False):
         """Tally the same authorized matches as a restored context, before slicing."""
-        counts = {'image': 0, 'video': 0, 'other': 0}
-        action = self._search_action(library, binding, filters, page, page_size, fingerprint,
-                                     media_counts=counts)
-        result = self._run(token, library, binding, action, cancelled)
-        if sum(counts.values()) != result['total']:
-            raise d.DiscoveryChanged()
-        return {**result, '_media_counts': counts}
+        tally = SearchTally(date_scope, peak=peak, durations=durations)
+        restore = self._search_action(library, binding, filters, page, page_size, fingerprint,
+                                      on_match=tally.observe)
+
+        def action(index, facts, context, member, check):
+            result = restore(index, facts, context, member, check)
+            if day_words is not None:
+                required = {'date'} if date_scope == 'all' else {'date', 'media'}
+                # A reply to "which day?" must pass both name checks. Never
+                # join operands across a turn boundary into a new alias.
+                operands = day_words if type(day_words) is tuple else (day_words,)
+                if type(day_words) is tuple:
+                    d.require(len(day_words) == 2)
+                    required.add('media')
+                if all(self._plain_refinement(part, required, index, facts, context, member, check)
+                       for part in operands):
+                    # A media-only search can include unindexed dates. Only
+                    # accept a date filter that recovers every tied match.
+                    result['_day_ties'] = {'first': tally.first_count, 'last': tally.last_count}
+            return result
+
+        if entity_words is not None:
+            # The collision guard above folds whitespace. The planner still
+            # gets a separate resolution of the original unquoted wording.
+            d.require(day_words is not None and date_scope is not None)
+            result = self._run_with_entities(token, library, binding, action, cancelled, entity_words)
+        else:
+            result = self._run(token, library, binding, action, cancelled)
+        return tally.finish(result)
+
+    def search_with_region(self, token, library, *, binding, filters, page_size, fingerprint,
+                           asset_id, position, kind, cancelled, region_words=None):
+        """Resolve one reviewed region while rechecking the page and any name collisions."""
+        d.require(binding is not None and fingerprint is not None and type(page_size) is int
+                  and 1 <= page_size <= 20 and kind in (None, 'image', 'video'))
+        d.require((type(position) is int and 1 <= position <= page_size) or
+                  (position is None and region_words is not None and asset_id is None
+                   and type(filters.get('locations')) is list and len(filters['locations']) == 1))
+        restore = (self._assistant_asset_action(library, asset_id, binding, fingerprint)
+                   if asset_id else self._search_action(library, binding, filters, 1, page_size, fingerprint))
+
+        def action(index, facts, context, member, check):
+            result = restore(index, facts, context, member, check)
+            _, rows, facets, _ = facts
+            if position is not None:
+                if position > len(result['items']):
+                    raise d.DiscoveryChanged()
+                card = result['items'][position - 1]
+                if card['kind'] not in ('image', 'video') or (kind and card['kind'] != kind):
+                    return result
+                regions = rows.get(card['id'], {}).get('locations', ())
+            else:
+                regions = filters['locations']
+            if region_words is not None:
+                from .result_explanation import region_period
+                # Check the question and each answer separately. A name in
+                # any of them must not become a date or form a new alias.
+                followup = type(region_words) is tuple
+                operands = region_words if followup else (region_words,)
+                required = {'media', 'locations'}
+                if followup:
+                    d.require(2 <= len(operands) <= 3)
+                if followup or region_period(region_words) is not None:
+                    required.add('date')
+                if not all(self._plain_refinement(part, required, index, facts, context, member, check)
+                           for part in operands):
+                    return result
+            # One approved region for this item only. Don't guess between
+            # overlapping regions or use captions, aliases or coordinates.
+            if len(regions) == 1:
+                for place in facets['locations']:
+                    check()
+                    if place['id'] in regions and place['provenance'] == 'reviewed_region':
+                        label = place['label']
+                        if _speakable_region(label):
+                            result['_reviewed_region'] = {'id': place['id'], 'label': label}
+                        break
+            return result
+
+        return self._run(token, library, binding, action, cancelled)
 
     def _page_in_source_order(self, filters):
         # Evidence for structured matches is presentational. Literal,
@@ -307,11 +510,48 @@ class AssistantSearchReads(d.DiscoveryReads):
         A current source can still have incomplete metadata or a partial index.
         """
         from .search_readiness import build_readiness
-        return self._run(token, library, binding,
-            lambda index, facts, context, member, check:
-                build_readiness(index, facts, context, self.kinship, check), cancelled)
+
+        def action(index, facts, context, member, check):
+            # Readiness counts lexical evidence for every indexed asset.
+            _, rows, _, _ = facts
+            for row in rows.values():
+                check()
+                self._text_sources(row)
+            return build_readiness(index, facts, context, self.kinship, check)
+
+        return self._run(token, library, binding, action, cancelled)
 
     def entities(self, token, library, *, words, binding=None, cancelled=lambda: False):
+        return self._run(token, library, binding, self._entity_action(words), cancelled)
+
+    def search_and_entities(self, token, library, *, binding, filters, page, page_size,
+                            fingerprint, words, cancelled):
+        """Restore a page and resolve a refinement against the same authorized facts.
+
+        Neither lookup needs the planner. Close the read before planning and
+        retain the separate bound search (or v3 clarification check) afterwards.
+        """
+        page_action = self._search_action(library, binding, filters, page, page_size, fingerprint)
+        return self._run_with_entities(token, library, binding, page_action, cancelled, words)
+
+    def _run_with_entities(self, token, library, binding, page_action, cancelled, words):
+        entity_action = self._entity_action(words)
+        entities = {}
+
+        def action(index, facts, context, member, check):
+            page_result = page_action(index, facts, context, member, check)
+            check()
+            entities.update(entity_action(index, facts, context, member, check))
+            # Each projection still has its original response budget. _run
+            # checks the page independently and enforces the shared deadline.
+            if len(d.packed(entities)) > self.budget.response_bytes:
+                raise d.DiscoveryUnavailable()
+            return page_result
+
+        result = self._run(token, library, binding, action, cancelled)
+        return {**result, '_turn_entities': entities}
+
+    def _entity_action(self, words):
         d.text(words, 1024)
         def action(index, facts, context, member, check):
             from .kinship import KinshipUnavailable
@@ -355,7 +595,7 @@ class AssistantSearchReads(d.DiscoveryReads):
                     'matched_names': matched_names,
                     **({'text_source_limited': True} if self._text_source_limited else {}),
                     **self._search_presentation(facts[2], {})}
-        return self._run(token, library, binding, action, cancelled)
+        return action
 
 
 class SearchRuntime:
@@ -417,7 +657,7 @@ class SearchRuntime:
             # Avoid deriving per-asset caption and note evidence for a
             # structured query. _run still reads, charges and hashes the
             # complete source before any derived facts can be reused.
-            searching = operation in ('search', 'counted_search')
+            searching = operation in ('search', 'counted_search', 'search_and_entities', 'search_with_region')
             defer_text = operation in ('entities', 'facets', 'assistant_asset', 'presentation') or (
                 searching and type(values.get('filters')) is dict
                 and values['filters'].keys() <= set(d.FIELDS))
@@ -430,6 +670,8 @@ class SearchRuntime:
                                               and operation != 'readiness'))
             reader.search_version = self.search_version
             methods = {'entities': reader.entities, 'search': reader.search,
+                       'search_and_entities': reader.search_and_entities,
+                       'search_with_region': reader.search_with_region,
                        'counted_search': reader.counted_search,
                        'facets': reader.facets, 'assistant_asset': reader.assistant_asset,
                        'presentation': reader.presentation, 'readiness': reader.readiness}

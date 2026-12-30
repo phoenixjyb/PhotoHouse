@@ -109,6 +109,14 @@ deterministic and explicit so ordinary photo search keeps its current behavior:
 | --- | --- | --- |
 | Chinese | `找回忆 <phrase>`; `搜索故事 <phrase>` or `找故事 <phrase>`; `找回忆册 <phrase>`, `找回忆录 <phrase>` or `搜索回忆录 <phrase>` (a space is optional) | Trimmed remainder |
 | English | `find saved story <phrase>`, `search saved memories for <phrase>`, `find memoir <phrase>` | Trimmed remainder |
+| Chinese topic search | 请帮我找一下关于野餐的故事 / 有没有关于野餐的回忆录？ / 找找关于野餐的回忆 | 野餐 |
+| English topic search | Show me our saved stories about the lake / Do we have any saved memoirs about the lake? / Find our saved memories about the lake | the lake |
+
+The topic forms are a local source extension for opted-in turns. The noun
+selects stories, memoirs or both, respectively. The original prefix forms
+take precedence so “find saved story About Time” keeps the whole title.
+Ordinary media requests and requests to write a new story do not use
+these forms.
 
 Chinese prefix matching accepts ASR output with no separating space (for
 example, `找回忆野餐`); a space after the prefix is optional. `搜索故事` selects

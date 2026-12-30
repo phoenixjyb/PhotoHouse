@@ -45,9 +45,9 @@ async function startContext(){
   context.on('page',target=>target.on('pageerror',error=>errors.push(error.message)));
   page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
 }
-async function signIn(phone='+12025550102'){
-  await page.goto('https://photohouse.test/ui');await page.locator('#auth').waitFor({state:'visible'});
-  assert.equal(await page.locator('html').getAttribute('lang'),'zh-CN','Chinese is the default locale');
+async function signIn(phone='+12025550102',expectedLanguage='zh-CN'){
+  await page.locator('#auth').waitFor({state:'visible'});
+  assert.equal(await page.locator('html').getAttribute('lang'),expectedLanguage,'fresh tabs start in Chinese and account switches keep the chosen tab language');
   await page.locator('#login-tab').click();await page.locator('#phone').fill(phone);await page.locator('#password').fill('Synthetic family passphrase!');await page.locator('#auth-submit').click();
   await page.locator('#library').waitFor({state:'visible',timeout:15000});await page.locator('.asset').first().waitFor({timeout:15000});
 }
@@ -69,7 +69,7 @@ async function assertExpandedHeaderVisible(){
 }
 (async()=>{
   await ready;browser=await chromium.launch({headless:true,...(process.env.PH_BROWSER_EXECUTABLE?{executablePath:process.env.PH_BROWSER_EXECUTABLE}:{}),args:['--disable-background-networking','--disable-component-update','--no-first-run','--host-resolver-rules=MAP * ~NOTFOUND']});
-  await startContext();await signIn();
+  await startContext();await page.goto('https://photohouse.test/ui');await signIn();
   assert.equal(await page.locator('#photo-stack-reset').isVisible(),true,'library scope keeps reset available even if groups later dissolve');
   assert.match(await page.locator('#photo-stack-help').textContent(),/全相册/);
   assert.match(await page.locator('#photo-stack-status').textContent(),/只保存我的显示方式/);
@@ -208,7 +208,7 @@ async function assertExpandedHeaderVisible(){
   await page.reload();await page.locator('.photo-stack-count').waitFor();holdPreference=true;const held=new Promise(resolve=>heldResolve=resolve);
   const firstCover=page.locator('.photo-stack-count').locator('xpath=ancestor::article');await firstCover.locator('.photo-stack-action[data-stack-action="expand"]').click();
   await page.locator('#grid .asset[data-asset-id="101"] .photo-stack-action[data-stack-action="cover"]').click();await held;
-  await page.locator('#logout').click();await page.locator('#auth').waitFor({state:'visible'});await signIn('+12025550101');
+  await page.locator('#logout').click();await page.locator('#auth').waitFor({state:'visible'});await signIn('+12025550101','en');
   await page.locator('#grid .asset[data-asset-id="202"]').waitFor();release();await page.waitForTimeout(300);
   assert.equal(await page.locator('#grid .asset[data-asset-id="202"]').count(),1,'late preference response cannot update another account gallery');
   assert.equal(await page.locator('#grid .asset[data-asset-id="101"]').count(),0,'previous account member does not reappear after late reply');

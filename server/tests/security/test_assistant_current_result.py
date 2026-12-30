@@ -69,13 +69,16 @@ class AssistantCurrentResultTests(unittest.TestCase):
                     return self.fixture.turn(tid, request, turn['revision'], '只看视频', headers=headers)
                 response = submit()
                 self.assertEqual(response.status_code, 200, response.text)
-                self.assertEqual((reads.call_count, builds.call_count), (7, 2))
+                # One bound replay also resolves names, then a fresh search
+                # and a separate read of the committed result.
+                self.assertEqual((reads.call_count, builds.call_count), (6, 2))
+                self.assertNotIn('_turn_entities', response.text)
                 items = response.json()['result']['items']
                 self.assertTrue(items and all(i['kind'] == 'video' for i in items))
                 replay = submit()
                 self.assertEqual(replay.status_code, 200, replay.text)
                 self.assertEqual(replay.json()['result']['items'], items)
-                self.assertEqual((reads.call_count, builds.call_count), (8, 3))
+                self.assertEqual((reads.call_count, builds.call_count), (7, 3))
 
     def test_private_turn_post_commit_renegotiates_and_isolates_a_replaced_runtime(self):
         from dataclasses import replace

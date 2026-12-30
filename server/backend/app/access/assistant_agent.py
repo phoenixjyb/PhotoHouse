@@ -30,6 +30,8 @@ class AgentIdentity:
     request_id: str
     expected_revision: int
     text: str
+    # An ephemeral ordering plan cannot alias a search turn or a different result.
+    source_request_id: str | None = None
 
     @property
     def key(self):
@@ -81,6 +83,7 @@ class AgentOperation:
         self.calls = 0
         self.tool_busy = False
         self.runtime_started = False
+        self.order_waiters = 0
         self.tasks = set()
 
     @staticmethod
@@ -224,6 +227,10 @@ class AgentSupervisor:
 
     async def _run(self, operation, execute):
         try:
+            # close() can run before this task's first step. Settle the
+            # waiter and release the reservation without starting any work.
+            if self.closed:
+                raise AgentUnavailable()
             value = await execute(operation)
             operation.publish(value)
         except BaseException as error:
@@ -253,9 +260,13 @@ class AgentSupervisor:
         self.closed = True
         operations = list(self.operations.values())
         for operation in operations:
+            # Only wake an executing operation. Cancelling a task before
+            # start() skips its finally block. Cancelling a terminal task
+            # interrupts reconciliation while its shielded worker still runs.
+            wake = operation.deadline is not None and operation.phase != 'terminal'
             operation.invalidate()
-            # Wakes work waits while leaving protected threadpool calls owned.
-            operation.task.cancel()
+            if wake:
+                operation.task.cancel()
         if operations:
             _done, pending = await asyncio.wait(
                 [op.task for op in operations], timeout=self.cleanup_seconds)

@@ -72,7 +72,7 @@ _ACCOUNTING_CHUNK_CELLS = 32
 _ACCOUNTING_CHUNK_BYTES = 2 * 1024**2
 
 
-def _packed_chunk_size(chunk, remaining_bytes):
+def _packed_chunk_size(chunk, remaining_bytes, *, parts=None):
     """Return the exact sum of packed row sizes for a safely bounded chunk.
 
     Unsupported values and chunks whose conservative encoded-size bound is too
@@ -90,20 +90,33 @@ def _packed_chunk_size(chunk, remaining_bytes):
     for row in chunk:
         if type(row) is not tuple or len(row) > _ACCOUNTING_CHUNK_CELLS:
             return None
-        # The tuple is serialized as a JSON array. Empty tuples have brackets
-        # but no cell separators.
-        encoded_bound += 2 + max(0, len(row) - 1)
-        if encoded_bound > limit:
-            return None
+        # The common asset projection has four integers, two strings and
+        # a duration. Check every cell before combining the same bounds as
+        # below. Missing fields and other SQLite shapes use the general path.
+        if len(row) == 7 and type(row[1]) is str and type(row[5]) is str:
+            aid, kind, width, height, duration, stamp, size = row
+            if (type(aid) is int and 0 <= aid < 2**63
+                    and type(width) is int and 0 <= width < 2**63
+                    and type(height) is int and 0 <= height < 2**63
+                    and type(size) is int and 0 <= size < 2**63
+                    and (duration is None or (type(duration) is float and math.isfinite(duration)))):
+                # Eight framing bytes, four integer budgets, four quote bytes.
+                encoded_bound += 8 + 4 * 20 + 4 + 12 * (len(kind) + len(stamp))
+                encoded_bound += 4 if duration is None else 32
+                if encoded_bound > limit:
+                    return None
+                continue
+        # Two brackets and a comma between adjacent cells.
+        encoded_bound += len(row) + 1 if row else 2
         for value in row:
             value_type = type(value)
-            if value_type is str:
-                # ensure_ascii can expand an astral code point to two escapes.
-                encoded_bound += 12 * len(value) + 2
-            elif value_type is int:
+            if value_type is int:
                 if not -(2**63) <= value <= 2**63 - 1:
                     return None
                 encoded_bound += 20
+            elif value_type is str:
+                # ensure_ascii can expand an astral code point to two escapes.
+                encoded_bound += 12 * len(value) + 2
             elif value_type is float:
                 if not math.isfinite(value):
                     return None
@@ -118,7 +131,56 @@ def _packed_chunk_size(chunk, remaining_bytes):
 
     # For a nonempty chunk, outer-list brackets and row commas add exactly
     # row_count + 1 bytes to the individually packed row sizes.
-    return len(packed(chunk)) - (row_count + 1)
+    encoded = packed(chunk)
+    if parts is not None:
+        parts.append(encoded)
+    return len(encoded) - (row_count + 1)
+
+
+class _SourceEncoding:
+    """Reuse accounting bytes only within the read that just produced them.
+
+    The source hashes are canonical JSON. A large, fully checked SQL result
+    consists of immutable tuples of scalar values. Freeze the outer sequence
+    too, so only that exact object can use its accounting chunks. A different
+    sequence, a partial projection or an unsupported cell uses ordinary JSON.
+    """
+    def __init__(self, limit):
+        self.remaining = min(limit, 4 * 1024**2)
+        self.rows = {}
+
+    def retain(self, result, parts, size):
+        if len(result) < _ACCOUNTING_CHUNK_ROWS:
+            return result
+        frozen = tuple(result)
+        self.rows[id(frozen)] = (frozen, tuple(parts))
+        self.remaining -= size
+        return frozen
+
+    def digest(self, document):
+        if not self.rows:
+            return digest(document)
+        # Only the top-level keys are assembled here. Nested objects still
+        # go through packed(), and each chunk loses only its outer brackets.
+        result = hashlib.sha256(b'{')
+        for n, key in enumerate(sorted(document)):
+            if n:
+                result.update(b',')
+            result.update(packed(key))
+            result.update(b':')
+            value = document[key]
+            entry = self.rows.get(id(value))
+            if entry is None or entry[0] is not value:
+                result.update(packed(value))
+                continue
+            result.update(b'[')
+            for i, part in enumerate(entry[1]):
+                if i:
+                    result.update(b',')
+                result.update(memoryview(part)[1:-1])
+            result.update(b']')
+        result.update(b'}')
+        return result.hexdigest()
 
 
 def place_fold(value):
@@ -216,7 +278,7 @@ class ReadBudget:
         return view
 
     @contextmanager
-    def attempt(self, connection, cancelled):
+    def attempt(self, connection, cancelled, *, encoding=None):
         if not self.slots.acquire(blocking=False): raise DiscoveryBusy()
         snapshot = self._request_source_snapshot
         attempt = None
@@ -243,6 +305,8 @@ class ReadBudget:
                 check()
                 if count>self.rows: raise DiscoverySourceRowLimit()
                 result=[]
+                parts = [] if encoding is not None and encoding.remaining else None
+                retained = 0
                 cursor=connection.execute(sql,args)
                 while True:
                     # Read at most one extra row to distinguish an exact fit from overflow.
@@ -250,8 +314,9 @@ class ReadBudget:
                     if not chunk: break
                     check(); count+=len(chunk)
                     if count>self.rows: raise DiscoverySourceRowLimit()
-                    chunk_size = _packed_chunk_size(chunk, self.source_bytes - size)
+                    chunk_size = _packed_chunk_size(chunk, self.source_bytes - size, parts=parts)
                     if chunk_size is None:
+                        parts = None
                         for row in chunk:
                             size+=len(packed(row))
                             if size>self.source_bytes: raise DiscoveryUnavailable()
@@ -260,6 +325,12 @@ class ReadBudget:
                         size+=chunk_size
                         if size>self.source_bytes: raise DiscoveryUnavailable()
                         result.extend(chunk)
+                        if parts is not None:
+                            retained += len(parts[-1])
+                            if retained > encoding.remaining:
+                                parts = None
+                if parts:
+                    return encoding.retain(result, parts, retained)
                 return result
             check(); connection.set_progress_handler(progress,1000)
             successful = False
@@ -473,7 +544,7 @@ def refreshed_index(index, source, check, maximum):
     return _refresh_with_source_identity(index, source, check, maximum)[0]
 
 
-def _refresh_with_source_identity(index, source, check, maximum):
+def _refresh_with_source_identity(index, source, check, maximum, *, encoding=None):
     """Build the current index and return the independently derived identity.
 
     The source is local to this read transaction. Keep its ordered scope and
@@ -489,7 +560,7 @@ def _refresh_with_source_identity(index, source, check, maximum):
                 if len(pairs) >= maximum: raise DiscoveryUnavailable()
                 pairs.append((str(aid), rule.place_id))
     scope = tuple(str(row[0]) for row in source['assets'])
-    source_digest = digest(source)
+    source_digest = encoding.digest(source) if encoding else digest(source)
     current = replace(index, scope_ids=scope, indexed_ids=scope,
                       source_digest=source_digest, regions=tuple(pairs))
     return current, scope, source_digest
@@ -522,6 +593,8 @@ def assistant_asset_fingerprint(binding, asset_id):
 
 
 class DiscoveryReads:
+    _reuse_accounting_bytes = False
+
     def _extra_source(self, index, source, read, check):
         return {}
 
@@ -556,7 +629,10 @@ class DiscoveryReads:
     def _run(self, token, library, expected, action, cancelled, *, facets_only=False):
         if type(library) is not str or not 1<=len(library)<=128 or any(ord(c)<32 for c in library):
             raise AccessDenied('Access denied')
-        with self.budget.attempt(self.access.db,cancelled) as (check,read):
+        encoding = _SourceEncoding(self.budget.source_bytes) if self._reuse_accounting_bytes else None
+        source_hash = encoding.digest if encoding else digest
+        options = {'encoding': encoding} if encoding else {}
+        with self.budget.attempt(self.access.db, cancelled, **options) as (check,read):
             with self.access._transaction():
                 # The sole authorization decision precedes index lookup and all metadata.
                 member=self.access._require(token,library,'library.read')
@@ -572,18 +648,22 @@ class DiscoveryReads:
                     validate_people_source(index, source)
                 if type(index) in (RefreshingPlaceIndex, RefreshingPeopleIndex):
                     index, scope, source_digest = _refresh_with_source_identity(
-                        index, source, check, self.budget.rows)
+                        index, source, check, self.budget.rows, encoding=encoding)
                     index_document = _index_document(index)
                     if len(packed(index_document))>self.budget.index_bytes: raise DiscoveryUnavailable()
                     check()
                     if scope != index.scope_ids or source_digest != index.source_digest:
                         raise DiscoveryChanged()
-                elif tuple(str(r[0]) for r in source['assets'])!=index.scope_ids or digest(source)!=index.source_digest:
+                elif (tuple(str(r[0]) for r in source['assets']) != index.scope_ids
+                      or source_hash(source) != index.source_digest):
                     raise DiscoveryChanged()
                 extra = self._extra_source(index, source, read, check)
+                extension = source_hash(extra) if extra else None
+                if encoding:
+                    encoding.rows.clear()
                 binding=digest({'policy':POLICY,'library':library,'session':session_digest(token),'account':member['account_id'],
                                 'membership':member['revision'],'originals':member['originals'],'index':index_document,
-                                **({'extension': digest(extra)} if extra else {})})
+                                **({'extension': extension} if extra else {})})
                 if expected is not None:
                     require(hashed(expected))
                     if binding!=expected: raise DiscoveryChanged()
@@ -702,22 +782,29 @@ class DiscoveryReads:
         Its opaque fingerprint lets existing clients retain the ordinary context
         shape while recovery can distinguish a singleton from the first page.
         """
+        action = self._assistant_asset_action(library, asset_id, binding, fingerprint)
+        return self._run(token, library, binding, action, cancelled)
+
+    def _assistant_asset_action(self, library, asset_id, binding, fingerprint):
         identifier(asset_id)
         def action(index, facts, context, member, check):
             require(binding is not None)
             expected = assistant_asset_fingerprint(context, asset_id)
             if fingerprint is not None and fingerprint != expected:
                 raise DiscoveryChanged()
-            assets, _, _, _ = facts
+            assets, _, facets, _ = facts
             item = assets.get(asset_id)
+            # A numbered result has no facet filters. Project its presentation
+            # during each authorized read, just like an ordinary search page.
             return {'library_id': library, 'binding': context, 'fingerprint': expected,
                     'page': 1, 'page_size': 20, 'total': int(item is not None),
                     'has_more': False, 'originals_allowed': bool(member['originals']),
-                    'items': [item] if item is not None else []}
-        return self._run(token, library, binding, action, cancelled)
+                    'items': [item] if item is not None else [],
+                    **self._search_presentation(facets, {})}
+        return action
 
     def _search_action(self, library, binding, filters, page=1, page_size=50, fingerprint=None,
-                       *, allow_unbound_first_page=False, binding_observer=None, media_counts=None):
+                       *, allow_unbound_first_page=False, binding_observer=None, on_match=None):
         def action(index,facts,context,member,check):
             unbound_first_page = binding is None and allow_unbound_first_page
             require((binding is not None or
@@ -782,20 +869,22 @@ class DiscoveryReads:
                     # Count the complete authorized match set, but only build
                     # evidence and result cards for this page.
                     total += 1
-                    if media_counts is not None:
-                        media_counts[asset['kind']] += 1
+                    if on_match is not None:
+                        on_match(asset['kind'], asset['taken_at'], asset['duration_sec'])
                     if total <= offset or total > offset + page_size:
                         continue
                 matches, reasons = self._content_match(row, normalized)
                 if not matches: continue
-                if not direct_page and media_counts is not None:
-                    # Literal and descriptive searches may reject the row
-                    # after the structured filters have accepted it.
-                    media_counts[asset['kind']] += 1
                 found.append(dict(asset, match_reasons=reasons) if reasons else asset)
             if not direct_page:
                 found = self._rank(found)
                 total = len(found)
+                if on_match is not None:
+                    # An ordinal must refer to the final displayed order, not
+                    # the source order before text or semantic ranking.
+                    for asset in found:
+                        check()
+                        on_match(asset['kind'], asset['taken_at'], asset['duration_sec'])
                 found = found[offset:offset + page_size]
             return {'library_id':library,'binding':context,'fingerprint':expected,'page':page,'page_size':page_size,
                     'total':total,'has_more':offset+page_size<total,'originals_allowed':bool(member['originals']),

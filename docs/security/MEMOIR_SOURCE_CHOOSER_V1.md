@@ -35,10 +35,11 @@ recording”; playback does not autoplay.
 
 ## Evidence
 
-The source is in `backend/app/ui/access/memory-community.js`, with presentation
-in `backend/app/ui/access/styles.css`. The synthetic Chromium journey and bridge
-are `tests/security/test_memory_book_editorial_browser.cjs` and
-`tests/security/memory_book_editorial_browser_bridge.py`.
+The [readable source](../../server/web-src/memory-community.js) produces the
+[served script](../WEB_DEVELOPMENT.md#editing-the-story-and-memoir-panel).
+Presentation lives in `server/backend/app/ui/access/styles.css`. The synthetic
+Chromium journey and bridge are `server/tests/security/test_memory_book_editorial_browser.cjs`
+and `server/tests/security/memory_book_editorial_browser_bridge.py`.
 
 The expanded fixture supplies 24 eligible sources across two saved stories. The
 journey covers 12-row paging, title/chapter/recall-label search, zero-match and

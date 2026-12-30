@@ -117,6 +117,16 @@ try:
             promotion_runtime.promote_and_assign(plan, review=fixture.review(plan), clock=lambda: NOW)
             print(json.dumps(dict(id=message['id'], order=[str(i) for i in reversed(ids)])), flush=True)
             continue
+        if message.get('command') == 'prepare-photos':
+            # Simulate a staggered worker run across two pages. These synthetic
+            # photos are 120 x 80, so neither derivative needs to be resized.
+            larger = derived / 'thumbnails/1024'
+            larger.mkdir(exist_ok=True)
+            for position in (0, 8, 10, 13):
+                name = f'{ids[-1 - position]}.jpg'
+                (larger / name).write_bytes((derived / 'thumbnails/256' / name).read_bytes())
+            print(json.dumps(dict(id=message['id'], ok=True)), flush=True)
+            continue
         if message.get('command') == 'withdraw-story-pick':
             plan = fixture.planned('unassign', library_id='family-a',
                                    operator_account_id=fixture.owner_id,

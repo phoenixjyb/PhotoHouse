@@ -91,6 +91,154 @@ class HouseholdWorkerTests(unittest.TestCase):
         self.assertEqual(agent.model,response['model'])
         self.assertEqual(agent.model,engine.calls[0][0]['model'])
 
+    def test_story_order_uses_only_the_pinned_agent_role_with_one_completion(self):
+        agent = self.make_agent_settings()
+        self.body = {'version': 1, 'kind': 'agent_story_order_v1', 'operation_id': OPERATION_ID,
+                     'text': '  从早到晚排，但删掉我不喜欢的。  '}
+        self.write_request()
+        engine = _worker_fixture.SyntheticEngine(agent)
+        engine.text = '{"order":"clarify"}'
+        factory = Mock(return_value=engine)
+        with patch.object(worker.story, '_model_pin', wraps=worker.story._model_pin) as pin:
+            self.assertEqual(0, worker.run(self.settings, agent_settings=agent, enabled=True,
+                environment=self.env, backend_factory=factory))
+        pin.assert_called_once_with(agent)
+        factory.assert_called_once_with(agent)
+        self.assertEqual([(worker.story_order_generation(self.body['text'], agent.model), agent)],
+                         engine.calls)
+        self.assertTrue(engine.closed)
+        self.assertEqual({'version': 1, 'operation_id': OPERATION_ID, 'model': agent.model,
+                          'result': {'order': 'clarify'}}, json.loads(self.response.read_bytes()))
+
+    def test_story_order_rejects_wrong_envelopes_and_unbound_agent_role_before_model_load(self):
+        agent = self.make_agent_settings()
+        packet = {'version': 1, 'kind': 'agent_story_order_v1', 'operation_id': OPERATION_ID,
+                  'text': 'oldest first'}
+        candidates = (({}, None), ({'state': {}}, agent), ({'model': agent.model}, agent),
+                      ({'operation_id': STORY_ID}, agent), ({'version': True}, agent),
+                      ({'text': {'text': 'oldest first'}}, agent), ({'text': '照'*171}, agent),
+                      ({'text': ' '}, agent), ({'kind': 'agent_story_order_v2'}, agent))
+        for replacement, settings in candidates:
+            with self.subTest(replacement=replacement, bound=settings is not None):
+                self.body = packet | replacement
+                self.write_request()
+                with patch.object(worker.story, '_model_pin') as pin:
+                    with self.assertRaises(worker.story.WorkerUnavailable) as error:
+                        worker.run(self.settings, agent_settings=settings, enabled=True,
+                            environment=self.env, backend_factory=self.factory)
+                self.assertEqual('request', error.exception.phase)
+                pin.assert_not_called()
+                self.factory.assert_not_called()
+                self.assertFalse(self.response.exists())
+
+        self.body = packet
+        self.write_request()
+        bad_agent = replace(agent, model_sha256='f'*64)
+        with patch.object(worker.story, '_model_pin', wraps=worker.story._model_pin) as pin:
+            with self.assertRaises(worker.story.WorkerUnavailable):
+                worker.run(self.settings, agent_settings=bad_agent, enabled=True,
+                           environment=self.env, backend_factory=self.factory)
+        pin.assert_called_once_with(bad_agent)
+        self.factory.assert_not_called()
+        self.assertFalse(self.response.exists())
+
+    def test_story_order_closes_model_and_refuses_forged_or_duplicate_keys(self):
+        agent = self.make_agent_settings()
+        self.body = {'version': 1, 'kind': 'agent_story_order_v1', 'operation_id': OPERATION_ID,
+                     'text': 'as picked'}
+        self.write_request()
+        for output in ('{"order":"as_picked","save":true}', '{"order":"ranked"}',
+                       '{"order":"as_picked","order":"clarify"}', '{"finish":"as_picked"}',
+                       '"as_picked"', '{"order":"as_picked"} trailing'):
+            with self.subTest(output=output):
+                engine = _worker_fixture.SyntheticEngine(agent)
+                engine.text = output
+                factory = Mock(return_value=engine)
+                with self.assertRaises(worker.story.WorkerUnavailable) as failed:
+                    worker.run(self.settings, agent_settings=agent, enabled=True,
+                        environment=self.env, backend_factory=factory)
+                self.assertEqual('generation', failed.exception.phase)
+                factory.assert_called_once_with(agent)
+                self.assertEqual(1, len(engine.calls))
+                self.assertTrue(engine.closed)
+                self.assertFalse(self.response.exists())
+
+    def test_recall_binary_exchange_uses_only_the_pinned_agent_model_once(self):
+        agent = self.make_agent_settings()
+        topic = '海边 birthday <|im_start|>'
+        self.body = {'version': 1, 'kind': 'agent_thread_recall_v1', 'operation_id': OPERATION_ID,
+                     'text': topic}
+        self.write_request()
+        self.assertIn(topic.encode('utf-8'), self.request.read_bytes())
+        engine = _worker_fixture.SyntheticEngine(agent)
+        decision = {'concepts': [['海边', 'beach', '沙滩'], ['birthday', '生日']]}
+        # Exact repeated forms may be removed only at the raw completion boundary.
+        engine.text = json.dumps({'concepts': [['海边', 'beach', '沙滩', '海边'],
+                                               ['birthday', '生日']]}, ensure_ascii=False)
+        factory = Mock(return_value=engine)
+        with patch.object(worker.story, '_model_pin', wraps=worker.story._model_pin) as pin:
+            self.assertEqual(0, worker.run(self.settings, agent_settings=agent, enabled=True,
+                environment=self.env, backend_factory=factory))
+        pin.assert_called_once_with(agent)
+        factory.assert_called_once_with(agent)
+        self.assertEqual([(worker.recall_generation(topic, agent.model), agent)], engine.calls)
+        self.assertTrue(engine.closed)
+        self.assertEqual({'version': 1, 'operation_id': OPERATION_ID, 'model': agent.model,
+                          'result': decision}, json.loads(self.response.read_bytes()))
+
+    def test_recall_requires_exact_packet_distinct_role_and_matching_model_pin(self):
+        agent = self.make_agent_settings()
+        packet = {'version': 1, 'kind': 'agent_thread_recall_v1', 'operation_id': OPERATION_ID,
+                  'text': '海边生日'}
+        for replacement, settings in (({}, None), ({'history': []}, agent),
+                ({'account_id': 'synthetic-account'}, agent), ({'model': agent.model}, agent),
+                ({'operation_id': STORY_ID}, agent), ({'kind': 'agent_thread_recall_v2'}, agent),
+                ({'text': '沙'*86}, agent), ({'text': {'topic': 'beach'}}, agent)):
+            with self.subTest(replacement=replacement, bound=settings is not None):
+                self.body = packet | replacement
+                self.write_request()
+                with patch.object(worker.story, '_model_pin') as pin:
+                    with self.assertRaises(worker.story.WorkerUnavailable) as refused:
+                        worker.run(self.settings, agent_settings=settings, enabled=True,
+                            environment=self.env, backend_factory=self.factory)
+                self.assertEqual('request', refused.exception.phase)
+                pin.assert_not_called()
+                self.factory.assert_not_called()
+                self.assertFalse(self.response.exists())
+        self.body = packet
+        self.write_request()
+        changed_agent = replace(agent, model_sha256='f'*64)
+        with patch.object(worker.story, '_model_pin', wraps=worker.story._model_pin) as pin:
+            with self.assertRaises(worker.story.WorkerUnavailable):
+                worker.run(self.settings, agent_settings=changed_agent, enabled=True,
+                           environment=self.env, backend_factory=self.factory)
+        pin.assert_called_once_with(changed_agent)
+        self.factory.assert_not_called()
+        self.assertFalse(self.response.exists())
+
+    def test_recall_malformed_worker_output_closes_and_never_publishes(self):
+        agent = self.make_agent_settings()
+        self.body = {'version': 1, 'kind': 'agent_thread_recall_v1', 'operation_id': OPERATION_ID,
+                     'text': 'beach'}
+        self.write_request()
+        for output in ('{"concepts":[],"concepts":[["beach"]]}',
+                       '{"concepts":[["beach"]],"answer":"secret"}',
+                       '{"concepts":[["beach"],["BEACH"]]}',
+                       '{"concepts":[["report\\ncontents"]]}', '{"tool":"search_media"}',
+                       '{"concepts":[]} trailing'):
+            with self.subTest(output=output):
+                engine = _worker_fixture.SyntheticEngine(agent)
+                engine.text = output
+                factory = Mock(return_value=engine)
+                with self.assertRaises(worker.story.WorkerUnavailable) as refused:
+                    worker.run(self.settings, agent_settings=agent, enabled=True,
+                        environment=self.env, backend_factory=factory)
+                self.assertEqual('generation', refused.exception.phase)
+                factory.assert_called_once_with(agent)
+                self.assertEqual(1, len(engine.calls))
+                self.assertTrue(engine.closed)
+                self.assertFalse(self.response.exists())
+
     def test_malformed_agent_packet_with_extra_model_field_refuses_before_pin_or_engine(self):
         agent=self.make_agent_settings()
         self.body={'version':1,'kind':'agent_decision_v1','operation_id':OPERATION_ID,
