@@ -30,6 +30,7 @@ class MediaRuntime:
     derived_root: Path
     photo_cache: object = None
     prepared_videos: object = None
+    upload_playback: object = None
 
     def __post_init__(self):
         if not self.original_roots or any(not isinstance(p, Path) or not p.is_absolute()
@@ -136,6 +137,41 @@ class MediaRuntime:
                 raise TransportError(409,'Media changed')
             return raw
         finally: opened.close()
+
+    def playback_source_pin(self, access, token, library, object_id):
+        from .prepared_video import pin
+
+        # Playback requires current library access. No original bytes are read.
+        source, info, extension = self.open_file(access, token, library, object_id, 'display_source', 256)
+        source.close()
+        if extension not in ('.mp4', '.mov', '.webm'):
+            raise TransportError(404, 'Video unavailable')
+        return pin(info)
+
+    def checked_playback_chunk(self, access, token, library, object_id, reader, source_pin, index):
+        if self.playback_source_pin(access, token, library, object_id) != source_pin:
+            raise TransportError(409, 'Media changed')
+        data = reader.chunk(index)
+        if self.playback_source_pin(access, token, library, object_id) != source_pin:
+            raise TransportError(409, 'Media changed')
+        return data
+
+    def playback_provider(self, access, token, library, object_id, source_pin):
+        """Never replace an existing pinned asset, even if it is damaged."""
+        if self.upload_playback is None:
+            return verified_prepared_video_provider(self)
+        base = self.prepared_videos
+        if base is not None:
+            base = verified_prepared_video_provider(self)
+            base.current()
+            if object_id in base.entries:
+                return base
+        self.upload_playback.check(*self.original_roots, self.derived_root,
+                                   getattr(self.photo_cache, 'root', None),
+                                   getattr(base, 'index', None), getattr(base, 'root', None))
+        return self.upload_playback.resolve(access, token, library, object_id,
+                                            source_pin, getattr(base, 'slots', None))
+
 
 def verified_prepared_video_provider(media):
     """Return the prepared provider only when its root and index stay isolated."""
@@ -299,25 +335,17 @@ class AuthorizedMediaResponse(Response):
 
 
     async def playback(self, media, access, lease, scope):
-        from .prepared_video import pin
         from ..home_catalog import CHUNK_BYTES
-        provider = media.prepared_videos
 
-        def authorize():
-            # Uses library.read, never media.original.read; no original bytes read.
-            source, info, extension = media.open_file(access, self.token, self.library,
-                self.object_id, 'display_source', 256)
-            source.close()
-            if extension not in ('.mp4', '.mov', '.webm'):
-                raise TransportError(404, 'Video unavailable')
-            return pin(info)
-
-        source_pin = await run_in_threadpool(authorize)
-        provider = verified_prepared_video_provider(media)
+        source_pin = await run_in_threadpool(media.playback_source_pin, access, self.token,
+                                             self.library, self.object_id)
+        provider = await run_in_threadpool(media.playback_provider, access, self.token,
+                                           self.library, self.object_id, source_pin)
         # A moment result pins the exact prepared output hash. Check it against
         # the current prepared index before opening a reader or sending success.
-        provider.current()
-        prepared = provider.entries.get(self.object_id)
+        if provider is not None:
+            provider.current()
+        prepared = provider.entries.get(self.object_id) if provider is not None else None
         if prepared is None:
             from .upload_preparation import approved_video_probe_state
             state = await run_in_threadpool(approved_video_probe_state, access,
@@ -348,11 +376,8 @@ class AuthorizedMediaResponse(Response):
             headers.update({'Content-Range': f'bytes {lower}-{upper-1}/{length}', 'Content-Length': str(upper-lower)})
 
         def checked_chunk(index):
-            if authorize() != source_pin: raise TransportError(409, 'Media changed')
-            data = reader.chunk(index)
-            # Check again after disk/hash work, before bytes can leave this worker.
-            if authorize() != source_pin: raise TransportError(409, 'Media changed')
-            return data
+            return media.checked_playback_chunk(access, self.token, self.library, self.object_id,
+                                                reader, source_pin, index)
 
         # Verify the first requested chunk before committing success headers, HEAD
         # included. Later corruption/revocation aborts streaming; it never falls back.

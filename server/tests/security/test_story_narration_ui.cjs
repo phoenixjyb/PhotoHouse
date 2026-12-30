@@ -8,10 +8,28 @@ const appSource=fs.readFileSync(require('node:path').join(__dirname,'../../backe
 const start=source.indexOf('  const narrationCopy =');
 const end=source.indexOf('  const message =',start);
 assert(start>=0&&end>start,'narration controller source remains present');
-assert.match(source,/document\.addEventListener\('visibilitychange',\(\)=>\{if\(document\.hidden\)\{stopPlaying\(\);stopNarration\(\);\}\}\)/,'hidden documents stop browser narration');
 assert.match(source,/mountNarration\(pane,section\.title,section\.narration,readingStory\.language/,'the authorized memoir essay reader offers the same chapter narrator');
-assert.match(source,/window\.addEventListener\('pagehide',stopNarration\)/,'page hide cancels browser narration');
-assert.match(source,/window\.addEventListener\('photohouse-memory-audio-start',stopNarration\)/,'family playback and microphone starts cancel browser narration');
+// Exercise the actual lifecycle handlers, including dictation and cloud-preview
+// cleanup that now share the same visibility and pagehide listeners.
+const events=new Map(), calls=[];
+const target={addEventListener:(name,fn)=>events.set(name,fn)};
+const page={...target,hidden:false};
+const listeners=source.indexOf("document.addEventListener('visibilitychange'");
+const afterListeners=source.indexOf("document.getElementById('view-play')",listeners);
+assert.ok(listeners>0&&afterListeners>listeners);
+vm.runInNewContext(source.slice(listeners,afterListeners),{
+  document:page,window:target,cloudReview:null,renderCloudPanels(){},
+  stopAutoRefinementPolling(){},cancelDictation(){},
+  stopPlaying:()=>calls.push('playing'),stopNarration:()=>calls.push('narration')
+});
+events.get('visibilitychange')();
+assert.deepEqual(calls,[],'bringing the page into view does not interrupt playback');
+page.hidden=true;events.get('visibilitychange')();
+assert.deepEqual(calls.splice(0),['playing','narration'],'hiding stops both playback and narration');
+for(const name of ['pagehide','photohouse-memory-audio-start']){
+  events.get(name)();
+  assert.deepEqual(calls.splice(0),['narration'],name+' cancels browser narration');
+}
 class Element {
   constructor(tag,text='',cls=''){this.tag=tag;this.textContent=text;this.className=cls;this.children=[];this.listeners={};this.attributes={};this.style={};this.disabled=false;this.hidden=false;this.isConnected=false;this.parent=null;}
   append(...items){for(const item of items){item.parent=this;item.setConnected(this.isConnected);this.children.push(item);}}
@@ -30,6 +48,8 @@ const synth={speaking:false,pending:false,paused:false,resumeCount:0,cancelCount
 const window={speechSynthesis:synth,SpeechSynthesisUtterance:Utterance};
 const context={window,TextEncoder,validText:(value,max)=>typeof value==='string'&&Array.from(value).length<=max&&!/[\u0000\uD800-\uDFFF]/u.test(value),scope:()=>({account,library,locked,language}),narrationEpoch:0,narrationState:null,community:{stopPlayback(){playbackStops++;},isCapturing(){return captureBusy;}},
   stopPlaying(){},node:(tag,text,cls)=>new Element(tag,text,cls),button:(label,action)=>{const el=new Element('button',label);if(action)el.addEventListener('click',action);return el;}};
+let assistantRecording=false;
+context.canCapture=()=>!assistantRecording;
 vm.runInNewContext(source.slice(start,end),context);
 const mount=context.mountNarration;
 const mountReplySpeech=context.mountReplySpeech;
@@ -40,7 +60,12 @@ assert.match(appSource,/mountReplySpeech:\(\.\.\.args\)=>storyWorkspace\?\.mount
 const noVoice=makeContainer();voices=[{lang:'zh-CN',localService:false}];mount(noVoice,'标题','正文','zh',()=>true);
 assert.equal(utterances.length,0,'mounting does not autoplay');controlsOf(noVoice).children[0].click();assert.equal(utterances.length,0,'remote-only voices are never spoken');assert.match(controlsOf(noVoice).children[4].textContent,/本机中文或英文语音/,'unsupported narration explains that text remains available');
 const zh=makeContainer();voices=[{lang:'en-US',localService:true},{lang:'zh-CN',localService:true},{lang:'zh-TW',localService:false}];mount(zh,'标题','仅朗读正文','zh',()=>true);
-const z=controlsOf(zh);assert.equal(utterances.length,0,'mounting does not autoplay');captureBusy=true;z.children[0].click();assert.equal(utterances.length,0,'active microphone capture blocks narration');assert.match(z.children[4].textContent,/请先结束录音/);captureBusy=false;const playbackStopsBefore=playbackStops;z.children[0].click();assert.equal(playbackStops,playbackStopsBefore+1,'authorized narrator start first stops family original playback');assert.equal(utterances.length,1);assert.equal(utterances[0].voice.lang,'zh-CN');assert.match(utterances[0].text,/标题.*仅朗读正文/);assert.doesNotMatch(utterances[0].text,/参考资料|原始贡献/);
+const z=controlsOf(zh);assert.equal(utterances.length,0,'mounting does not autoplay');
+assistantRecording=true;z.children[0].click();
+assert.equal(utterances.length,0,'active assistant recording blocks narration');
+assert.match(z.children[4].textContent,/请先结束录音/);
+assistantRecording=false;
+captureBusy=true;z.children[0].click();assert.equal(utterances.length,0,'active microphone capture blocks narration');assert.match(z.children[4].textContent,/请先结束录音/);captureBusy=false;const playbackStopsBefore=playbackStops;z.children[0].click();assert.equal(playbackStops,playbackStopsBefore+1,'authorized narrator start first stops family original playback');assert.equal(utterances.length,1);assert.equal(utterances[0].voice.lang,'zh-CN');assert.match(utterances[0].text,/标题.*仅朗读正文/);assert.doesNotMatch(utterances[0].text,/参考资料|原始贡献/);
 z.children[1].click();assert.equal(synth.paused,true);z.children[1].click();assert.equal(synth.paused,false);const stale=utterances[0];z.children[2].click();assert.match(z.children[4].textContent,/已停止朗读/);assert.match(z.children[3].textContent,/片段 1 \/ 1/,'Stop keeps the last chunk position visible');stale.onend();assert.equal(utterances.length,1,'late callback after Stop cannot speak another chunk');
 z.children[0].click();z.children[1].click();z.children[2].click();assert.equal(synth.paused,true,'cancel does not assume the browser clears its paused state');assert.equal(z.children[1].textContent,'暂停朗读','Stop resets the pause control label');const resumes=synth.resumeCount;z.children[0].click();assert.equal(synth.paused,false,'an authorized new start resumes a paused speech engine');assert.equal(synth.resumeCount,resumes+1);
 const mismatch=makeContainer();mount(mismatch,'Title','Body','en',()=>true);voices=[{lang:'zh-CN',localService:true}];const beforeMismatch=utterances.length;controlsOf(mismatch).children[0].click();assert.equal(utterances.length,beforeMismatch,'story language must match a local voice');assert.match(controlsOf(mismatch).children[4].textContent,/本机中文或英文语音/);

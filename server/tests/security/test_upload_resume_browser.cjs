@@ -37,11 +37,13 @@ function rpc(body){
 }
 
 const MiB=1024*1024,chunk=4*MiB,limit=16*1024*MiB;
-const errors=[],outside=[],creates=[],puts=[],completions=[];
+const errors=[],outside=[],creates=[],puts=[],completions=[],transferWrites=[],stopLookups=[];
 let busy=false,dropPut=false,dropComplete=false,boundary=null;
+let missedCreate=null,holdPut=null;
+let oldLookupServer=false,dropDelete=false;
 let resumedPhase=null,confirmingPhase=null;
 let createLegacy=false;
-let wrongCentre=false;
+let wrongCentre=false,holdTotals=null;
 const expectStatus=(page,pattern)=>page.locator('#web-upload-status').filter({hasText:pattern}).waitFor();
 // Isolated WebKit interception can drop Set-Cookie even on a successful
 // test login. Model that context's cookie jar in the pipe, never a real token.
@@ -56,6 +58,18 @@ async function intercept(route){
   if(webkit&&!headers.cookie&&testSessions.has(context))headers.cookie=testSessions.get(context);
   const raw=req.postDataBuffer()||Buffer.alloc(0);
   const failure=status=>route.fulfill({status,contentType:'application/json',body:'{}'});
+  const sessionBody=pathname==='/upload-sessions'?req.postDataJSON():null;
+  const lookup=sessionBody&&Object.hasOwn(sessionBody,'find_existing_for_stop');
+  if(lookup){
+    stopLookups.push(sessionBody);
+    if(oldLookupServer){oldLookupServer=false;return failure(400);}
+  }else if(pathname.startsWith('/upload-sessions')&&['POST','PUT','DELETE'].includes(method)){
+    transferWrites.push({method,pathname,create:sessionBody});
+  }
+  if(sessionBody&&!lookup&&missedCreate==='before-server'){
+    missedCreate=null;
+    return failure(503);
+  }
   if(boundary&&pathname.startsWith('/upload-sessions')){
     const item={upload_id:'b'.repeat(32),offset:limit-chunk,chunk_bytes:chunk,bytes:limit,state:'uploading',asset_id:null,
       destination_library_id:'family-a'};
@@ -78,13 +92,18 @@ async function intercept(route){
     confirmingPhase=await req.frame().page().locator('#web-upload-phase').innerText();
   }
   let input=raw;
-  if(createLegacy&&pathname==='/upload-sessions'){
+  if(createLegacy&&sessionBody&&!lookup){
     createLegacy=false;
     const legacy=req.postDataJSON();
     delete legacy.review_library_id;
     input=Buffer.from(JSON.stringify(legacy));
   }
   const response=await rpc({method,path:pathname+url.search,headers,body:input.toString('base64')});
+  if(holdTotals&&pathname==='/uploads'&&url.searchParams.has('centre_for')){
+    const paused=holdTotals;
+    holdTotals=null;
+    await paused;
+  }
   if(webkit&&response.headers['set-cookie']){
     const cookie=response.headers['set-cookie'];
     const prefix=/^(__Host-ph_session=[A-Za-z0-9_-]{43});/.exec(cookie);
@@ -103,15 +122,24 @@ async function intercept(route){
   }
   if(pathname.startsWith('/upload-sessions')&&response.status<300){
     const result=JSON.parse(body.toString());
-    if(pathname==='/upload-sessions')creates.push({body:req.postDataJSON(),result});
+    if(sessionBody&&!lookup){
+      creates.push({body:sessionBody,result});
+      if(missedCreate==='after-commit'){missedCreate=null;return failure(503);}
+    }
     if(method==='PUT'){
       puts.push([Number(headers['upload-offset']),raw.length]);
       if(dropPut){dropPut=false;return failure(503);}
+      if(holdPut){
+        const release=holdPut;
+        holdPut=null;
+        await release;
+      }
     }
     if(pathname.endsWith('/complete')){
       completions.push(result.asset_id);
       if(dropComplete){dropComplete=false;return failure(503);}
     }
+    if(method==='DELETE'&&dropDelete){dropDelete=false;return failure(503);}
   }
   return route.fulfill({status:response.status,headers:output,body});
 }
@@ -136,6 +164,127 @@ async function choose(page,file){
   await page.locator('#web-upload-send:enabled').waitFor();
 }
 async function send(page){await page.locator('#web-upload-send').click();}
+async function checkUnconfirmedStop(page,photo,scenario){
+  const arrived=scenario!=='never-arrived';
+  const unfinished=page.locator('#upload-unfinished');
+  await unfinished.waitFor();
+  const baseline=Number(await unfinished.textContent());
+  const transactions=creates.length;
+  missedCreate=arrived?'after-commit':'before-server';
+  await choose(page,{name:`stop-${scenario}.jpg`,mimeType:'image/jpeg',buffer:photo});
+  await send(page);
+  await expectStatus(page,/上传中断|Upload interrupted/);
+  await unfinished.filter({hasText:new RegExp(`^${baseline+(arrived?1:0)}$`)}).waitFor();
+  const original=transferWrites.at(-1).create;
+  assert.ok(original);
+  assert.equal(creates.length,transactions+(arrived?1:0));
+  const pointers=()=>page.evaluate(()=>localStorage.getItem('photohouse.upload.v1'));
+  const saved=await pointers();
+  assert.ok(JSON.parse(saved).some(row=>row.requestId===original.request_id));
+
+  const writes=transferWrites.length,lookups=stopLookups.length;
+  const stop=page.locator('#web-upload-cancel');
+  dropDelete=scenario==='lost-stop-reply';
+  await stop.click();
+  if(arrived){
+    const expected={method:'DELETE',pathname:'/upload-sessions/'+creates[transactions].result.upload_id,create:null};
+    const expectedWrites=[expected];
+    if(scenario==='lost-stop-reply'){
+      await expectStatus(page,/暂时无法确认是否已停止|The stop could not be confirmed/);
+      assert.equal(await pointers(),saved);
+      await unfinished.filter({hasText:new RegExp(`^${baseline}$`)}).waitFor();
+      await stop.click();
+      expectedWrites.push(expected);
+    }
+    await expectStatus(page,/已停止本批上传|Batch stopped/);
+    assert.deepEqual(stopLookups.slice(lookups),[{find_existing_for_stop:original}]);
+    assert.deepEqual(transferWrites.slice(writes),expectedWrites,'Stop must only cancel the exact recovered ID');
+    assert.equal(creates.length,transactions+1);
+    await unfinished.filter({hasText:new RegExp(`^${baseline}$`)}).waitFor();
+    assert.ok(!JSON.parse(await pointers()||'[]').some(row=>row.requestId===original.request_id));
+    if(scenario==='committed'){
+      // The test restored a pointer for a different, already received movie.
+      // A local pointer alone cannot establish that the server needs more bytes.
+      assert.equal(baseline,0);
+      const hint=page.locator('#web-upload-recovery');
+      for(let lang=0;lang<2;lang++){
+        const chinese=await page.locator('html').getAttribute('lang')==='zh-CN';
+        await hint.filter({hasText:chinese?/此浏览器保留了上次上传的记录/:/This browser remembers an earlier upload/}).waitFor();
+        assert.doesNotMatch(await hint.innerText(),/尚未完成|Unfinished/);
+        assert.doesNotMatch(await page.locator('#my-uploads-open').innerText(),/待续传|Resume/);
+        await screenshot(page,lang?'stop-status-alternate':'stop-recovered-session');
+        // With no pending batch, the locale refresh reauthorizes the gallery
+        // and discards old receipt DOM. Reopen only after the same check as
+        // the upload-history fixture.
+        await page.locator('#language').click();
+        await page.waitForFunction(priorZh=>(document.documentElement.lang==='zh-CN')!==priorZh&&
+          !document.querySelector('#my-uploads-panel').open&&
+          !document.querySelector('#my-uploads-open').hidden&&
+          document.querySelectorAll('#grid .asset').length>0&&document.querySelector('#status').textContent==='',chinese);
+        await page.locator('#my-uploads-open').click();
+        await unfinished.filter({hasText:/^0$/}).waitFor();
+      }
+      assert.deepEqual(transferWrites.slice(writes),expectedWrites);
+    }
+    return;
+  }
+  const chinese=/暂时无法确认这次上传是否已停止/,english=/couldn’t confirm that the upload session was stopped/;
+  const unconfirmed=new RegExp(`${chinese.source}|${english.source}`);
+  await expectStatus(page,unconfirmed);
+  assert.deepEqual(stopLookups.slice(lookups),[{find_existing_for_stop:original}]);
+  const wasEnglish=english.test(await page.locator('#web-upload-status').textContent());
+  await page.locator('#language').click();
+  await expectStatus(page,wasEnglish?chinese:english);
+  oldLookupServer=true;
+  await stop.click();
+  await expectStatus(page,unconfirmed);
+  assert.deepEqual(stopLookups.slice(lookups),Array(2).fill({find_existing_for_stop:original}));
+  assert.equal(transferWrites.length,writes,'A miss or older server must never create, send or delete a session');
+  assert.equal(await pointers(),saved);
+  await screenshot(page,'stop-before-server');
+
+  // The user may later decide to send the file after all. Stop itself
+  // never uses this potentially creating request to resolve uncertainty.
+  dropPut=true;
+  await send(page);
+  await expectStatus(page,/上传中断|Upload interrupted/);
+  assert.deepEqual(transferWrites[writes].create,original,'explicit Resume must use the original request identity');
+  await stop.click();
+  await expectStatus(page,/已停止本批上传|Batch stopped/);
+  assert.equal(transferWrites.at(-1).method,'DELETE');
+  await unfinished.filter({hasText:new RegExp(`^${baseline}$`)}).waitFor();
+  assert.ok(!JSON.parse(await pointers()||'[]').some(row=>row.requestId===original.request_id));
+}
+async function checkOpenDuringUpload(page,photo,video){
+  const receipt=page.locator('#my-uploads-list .receipt-card button').filter({hasText:/^(Open|打开)$/}).first();
+  await receipt.waitFor();
+  const asset=await receipt.evaluate(node=>node.closest('.receipt-card').dataset.asset);
+  const queue=[{name:'Keep-queued.jpg',mimeType:'image/jpeg',buffer:photo},
+    {name:'Keep-queued.MOV',mimeType:'video/quicktime',buffer:video}];
+  await choose(page,queue);
+  const priorCreates=creates.length,priorCompletions=completions.length;
+  let releasePut;
+  holdPut=new Promise(resolve=>{releasePut=resolve;});
+  try{
+    await Promise.all([page.waitForRequest(request=>request.method()==='PUT'&&
+      new URL(request.url()).pathname.startsWith('/upload-sessions/')),send(page)]);
+    const [details]=await Promise.all([page.waitForResponse(response=>
+      new URL(response.url()).pathname===`/assets/detail/${asset}`),receipt.click()]);
+    assert.equal(details.status(),200);
+    assert.equal(new URL(details.url()).searchParams.get('library'),'family-a');
+    const viewer=page.locator('#viewer[open]');
+    await viewer.waitFor();
+    if(artifacts)await viewer.screenshot({path:path.join(artifacts,'receipt-during-upload.png')});
+    await viewer.locator('#close-viewer').click();
+    assert.equal(await page.locator('#web-upload-queue-files li').count(),2);
+    assert.ok(await page.locator('#web-upload-pause').isVisible());
+  }finally{releasePut();}
+  await expectStatus(page,/已收到 2|2 received/);
+  const sent=creates.slice(priorCreates);
+  assert.deepEqual(sent.map(item=>item.body.filename),queue.map(file=>file.name));
+  assert.ok(sent.every(item=>item.body.review_library_id==='family-a'));
+  assert.equal(new Set(completions.slice(priorCompletions)).size,2);
+}
 async function screenshot(page,name){
   const form=page.locator('#web-upload-upload');
   await form.evaluate(el=>{
@@ -323,7 +472,7 @@ async function runBoundary(page){
     for(const secret of [seed.account_id,expected,'Family-review','family-a',creates[0].result.upload_id])assert(!saved.includes(secret));
     await page.close();
     page=await uploadPage(context);
-    await page.locator('#web-upload-recovery').filter({hasText:/上次上传|Unfinished/}).waitFor();
+    await page.locator('#web-upload-recovery').filter({hasText:/上次上传|earlier upload/}).waitFor();
     const centre=page.locator('#upload-centre');
     const remaining=page.locator('#upload-centre-remaining');
     await centre.locator('#upload-unfinished').filter({hasText:/^1$/}).waitFor();
@@ -348,7 +497,7 @@ async function runBoundary(page){
     await centre.locator('#my-uploads-refresh').click();
     await progress.waitFor();
     await screenshot(page,'recovery-zh');
-    assert.match(await page.locator('#my-uploads-open').innerText(),/待续传|Resume/);
+    assert.match(await page.locator('#my-uploads-open').innerText(),/核对进度|Check status/);
     await choose(page,movie);
     assert.equal(creates.length,1,'reselecting the file must not send anything');
     dropComplete=true;
@@ -395,7 +544,7 @@ async function runBoundary(page){
     await page.evaluate(value=>localStorage.setItem('photohouse.upload.v1',value),saved);
     await page.close();
     page=await uploadPage(context);
-    await page.locator('#web-upload-recovery').filter({hasText:/上次上传|Unfinished/}).waitFor();
+    await page.locator('#web-upload-recovery').filter({hasText:/上次上传|earlier upload/}).waitFor();
     const handle=fs.openSync(movie,'r+');
     try{fs.writeSync(handle,Buffer.from([1]),0,1,position-1);}finally{fs.closeSync(handle);}
     dropPut=true;
@@ -432,15 +581,40 @@ async function runBoundary(page){
     await page.evaluate(rows=>localStorage.setItem('photohouse.upload.v1',JSON.stringify(rows)),pointers);
     await page.close();
     page=await uploadPage(context);
+    await page.locator('#upload-centre-counts').waitFor();
+    let releaseTotals;
+    holdTotals=new Promise(resolve=>{releaseTotals=resolve;});
     await choose(page,legacy);await send(page);
     await expectStatus(page,/旧上传|older transfer/);
     assert.equal(puts.length,beforeLegacy);
     assert.equal(creates.at(-1).result.upload_id,original.result.upload_id);
-    await send(page);
+    // Deliver a real centre response in the middle of a press. The whole
+    // form used to move by 38px in narrow WebKit, losing this consent click.
+    const resume=page.locator('#web-upload-send');
+    await resume.evaluate(button=>button.scrollIntoView({block:'center'}));
+    const rect=await resume.boundingBox(),point={x:rect.x+rect.width/2,y:rect.y+rect.height/2};
+    await page.mouse.move(point.x,point.y);
+    await page.mouse.down();
+    try{
+      const response=page.waitForResponse(r=>new URL(r.url()).searchParams.has('centre_for'),{timeout:6000});
+      releaseTotals();
+      const totals=await response;
+      assert.equal(totals.status(),200);
+      await totals.finished();
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+      assert.ok(await resume.evaluate((button,{x,y})=>button.contains(document.elementFromPoint(x,y)),point));
+    }finally{await page.mouse.up();}
     await expectStatus(page,/已收到 1|1 received/);
     assert.equal(puts.length,beforeLegacy+1);
     assert.equal(creates.at(-1).result.upload_id,original.result.upload_id);
-    console.log('PASS new pointer refuses unbound response, old transfer requires explicit resume');
+    console.log('PASS new pointer refuses unbound response, old transfer requires explicit resume, late totals preserve the press');
+    const photo=fs.readFileSync(path.join(__dirname,'fixtures','home-8x8.jpg'));
+    await checkUnconfirmedStop(page,photo,'committed');
+    await checkUnconfirmedStop(page,photo,'lost-stop-reply');
+    await checkUnconfirmedStop(page,photo,'never-arrived');
+    console.log('PASS Stop recovers only an exact committed session, retries lost cancellation, and preserves uncertainty if absent or unsupported');
+    await checkOpenDuringUpload(page,photo,video);
+    console.log('PASS own approved receipt opens during a held upload and both queued files finish in the same library');
     await page.locator('#logout').click();
     await page.locator('#phone').fill('+12025550100');
     await page.locator('#password').fill('Synthetic family passphrase!');

@@ -206,6 +206,64 @@ class AssistantWorkspaceReplySpeechTests(unittest.TestCase):
         _, restored = self.create_turn(tid, text='找照片', revision=2, search_v2=True)
         self.assertEqual(restored['result']['reply'], detail['result']['reply'])
 
+    def test_capture_span_speaks_the_saved_answer_under_brief_preferences(self):
+        self.update('''CREATE TABLE access_stories (
+            id TEXT PRIMARY KEY, asset_id INTEGER, library_id TEXT, author_id TEXT,
+            revision INTEGER, title TEXT, text TEXT, updated_at INTEGER, deleted INTEGER)''')
+        self.workspace.update_preferences('one', 0, {'reply_length': 'brief', 'locale': 'en'})
+        tid = self.create_thread()
+        self.create_turn(tid, text='Find photos', search_v2=True)
+        turn_id, dates = self.create_turn(tid, text='这些照片是什么时候拍的？', revision=1, search_v2=True)
+        reply = dates['result']['reply']
+        self.assertIn('December 1, 2025 to January 2, 2026', reply)
+        _, speech = self.speak(tid, turn_id, revision=2, search_v2=True)
+        self.assertEqual(speech.status_code, 200, speech.text)
+        self.assertEqual(self.tts.calls, [(reply, 'en')])
+
+    def test_video_total_is_spoken_from_the_saved_search_and_rechecked_before_delivery(self):
+        self.update('''CREATE TABLE access_stories (
+            id TEXT PRIMARY KEY, asset_id INTEGER, library_id TEXT, author_id TEXT,
+            revision INTEGER, title TEXT, text TEXT, updated_at INTEGER, deleted INTEGER)''')
+        self.update('UPDATE assets SET duration_sec=3673.9 WHERE id=102')
+        with self.connection() as db:
+            index = reviewed(AccessService(db, clock=lambda: NOW))
+        self.app.state.discovery_runtime = DiscoveryRuntime(
+            self.access, MemoryIndexProvider((index,)), discovery_module.ReadBudget())
+        self.workspace.update_preferences('one', 0, {'reply_length': 'brief', 'locale': 'zh'})
+        tid = self.create_thread()
+        self.create_turn(tid, text='Find videos', search_v2=True)
+        turn, answer = self.create_turn(tid, text='How long are these videos in total?', revision=1, search_v2=True)
+        reply = answer['result']['reply']
+        self.assertIn('时长约 1 小时 1 分钟 14 秒', reply)
+        _, speech = self.speak(tid, turn, revision=2, search_v2=True)
+        self.assertEqual(speech.status_code, 200, speech.text)
+        self.assertEqual(self.tts.calls, [(reply, 'zh')])
+        self.update('UPDATE assets SET duration_sec=31 WHERE id=102')
+        _, changed = self.speak(tid, turn, revision=2, search_v2=True)
+        self.assertEqual(changed.status_code, 409)
+        self.assertEqual(self.tts.calls, [(reply, 'zh')])
+
+    def test_single_video_without_date_uses_its_saved_reply_and_respects_preferences(self):
+        self.update('''CREATE TABLE access_stories (
+            id TEXT PRIMARY KEY, asset_id INTEGER, library_id TEXT, author_id TEXT,
+            revision INTEGER, title TEXT, text TEXT, updated_at INTEGER, deleted INTEGER)''')
+        tid = self.create_thread()
+        turn, envelope = self.create_turn(tid, text='Find videos', search_v2=True)
+        result = envelope['result']
+        self.assertEqual(result['reply'], 'I found 1 video. No date was recorded. Say “Open item 1” to view it.')
+        self.assertEqual(self.tts.calls, [])
+        _, spoken = self.speak(tid, turn, search_v2=True)
+        self.assertEqual(spoken.status_code, 200, spoken.text)
+        self.assertEqual(self.tts.calls, [(result['reply'], 'en')])
+        self.workspace.update_preferences('one', 0, {'reply_length': 'standard'})
+        _, full = self.create_turn(tid, text='Find videos', revision=1, search_v2=True)
+        self.assertIn('Result 1 is a video, date not recorded.', full['result']['reply'])
+        self.assertEqual(full['result'], {**result, 'reply': full['result']['reply']})
+        self.workspace.update_preferences('one', 1, {'reply_length': 'brief'})
+        _, short = self.create_turn(tid, text='Find videos', revision=2, search_v2=True)
+        self.assertEqual(short['result'], {**result, 'reply': 'Found 1 video.'})
+        self.assertLess(len(result['reply']), len(full['result']['reply']))
+
     def test_filter_explanation_reply_is_spoken_only_while_source_remains_current(self):
         self.update('''CREATE TABLE access_stories (
             id TEXT PRIMARY KEY, asset_id INTEGER, library_id TEXT, author_id TEXT,

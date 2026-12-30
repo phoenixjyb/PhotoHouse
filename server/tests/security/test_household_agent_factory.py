@@ -28,6 +28,46 @@ class HouseholdFactoryTests(unittest.TestCase):
   with patch.object(factory,'bind_windows_provider',return_value=story),patch.object(factory,'strict_recipe',return_value={'schema':SCHEMA,'model':'story-4b'}):
    _original,runtime=factory.bind_household_providers(b'fixture',expected_model='story-4b',expected_launch_sha256='b'*64,expected_profile_sha256='c'*64)
   self.assertEqual('story-4b',runtime.provider.model)
+  self.assertFalse(runtime.story_order_enabled)
+ def test_ordering_requires_v2_before_constructing_a_provider(self):
+  with patch.object(factory,'strict_recipe',return_value={'schema':SCHEMA}),patch.object(factory,'bind_windows_provider') as bind:
+   with self.assertRaisesRegex(ValueError,'explicit agent model'):
+    factory.bind_household_providers(b'fixture',expected_model='story-4b',expected_launch_sha256='b'*64,expected_profile_sha256='c'*64,enabled=True,story_order_enabled=True)
+   bind.assert_not_called()
+ def test_v2_ordering_requires_both_explicit_switches(self):
+  story=SimpleNamespace(launch=SimpleNamespace(argv=(r'C:\Synthetic\household_gguf_worker.py',)),timeout=60,cleanup_seconds=5,host_admission=object(),exchange_root='scratch')
+  with patch.object(factory,'bind_windows_provider',return_value=story),patch.object(factory,'strict_recipe',return_value={'schema':SCHEMA_V2,'agent_model':'pinned-agent'}),patch.object(factory,'ProcessAgentDecisionProvider') as provider:
+   for enabled,order in ((False,True),(True,False),(True,True)):
+    _,runtime=factory.bind_household_providers(b'fixture',expected_model='story-4b',expected_launch_sha256='b'*64,expected_profile_sha256='c'*64,enabled=enabled,story_order_enabled=order)
+    self.assertIs(runtime.story_order_enabled,enabled and order)
+    self.assertEqual(provider.call_args.args[1],'pinned-agent')
+ def test_recall_refuses_v1_and_non_boolean_opt_in_before_constructing_provider(self):
+  kwargs = dict(expected_model='story-4b', expected_launch_sha256='b'*64,
+                expected_profile_sha256='c'*64, enabled=True)
+  for schema, recall in ((SCHEMA, True), (SCHEMA_V2, 1), (SCHEMA_V2, 'true')):
+   with self.subTest(schema=schema, recall=recall), \
+        patch.object(factory, 'strict_recipe', return_value={'schema': schema}), \
+        patch.object(factory, 'bind_windows_provider') as bind:
+    with self.assertRaisesRegex(ValueError, 'explicit agent model'):
+     factory.bind_household_providers(b'fixture', **kwargs, thread_recall_enabled=recall)
+    bind.assert_not_called()
+ def test_v2_recall_is_independent_of_order_opt_in_and_defaults_off(self):
+  story = SimpleNamespace(launch=SimpleNamespace(argv=(r'C:\Synthetic\household_gguf_worker.py',)),
+                          timeout=60, cleanup_seconds=5, host_admission=object(), exchange_root='scratch')
+  kwargs = dict(expected_model='story-4b', expected_launch_sha256='b'*64,
+                expected_profile_sha256='c'*64)
+  with patch.object(factory, 'bind_windows_provider', return_value=story), \
+       patch.object(factory, 'strict_recipe', return_value={'schema': SCHEMA_V2, 'agent_model': 'pinned-agent'}), \
+       patch.object(factory, 'ProcessAgentDecisionProvider') as provider:
+   _, runtime = factory.bind_household_providers(b'fixture', **kwargs, enabled=True, story_order_enabled=True)
+   self.assertIs(runtime.thread_recall_enabled, False)
+   for enabled in (False, True):
+    _, runtime = factory.bind_household_providers(b'fixture', **kwargs, enabled=enabled,
+                                                  thread_recall_enabled=True)
+    self.assertIs(runtime.thread_recall_enabled, enabled)
+    self.assertIs(runtime.story_order_enabled, False)
+    self.assertEqual(provider.call_args.args[1], 'pinned-agent')
+    self.assertIs(provider.call_args.kwargs['host_admission'], story.host_admission)
  def test_original_single_purpose_worker_cannot_silently_be_used_for_agent_packets(self):
   story=SimpleNamespace(launch=SimpleNamespace(argv=(r'C:\Synthetic\selected_story_gguf_worker.py',)))
   with patch.object(factory,'bind_windows_provider',return_value=story),patch.object(factory,'strict_recipe',return_value={'schema':SCHEMA,'model':'qwen-local'}),self.assertRaisesRegex(ValueError,'household worker'):factory.bind_household_providers(b'fixture',expected_model='qwen-local',expected_launch_sha256='b'*64,expected_profile_sha256='c'*64)

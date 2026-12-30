@@ -78,6 +78,12 @@ class OverlayBuilderTests(unittest.TestCase):
         builder.ROOT = cls.original_builder_root
         cls.git_temp.cleanup()
 
+    def test_current_web_sources_fit_the_real_overlay_limits(self):
+        sizes = {name: (ROOT / name).stat().st_size for name in ASSETS}
+        for name, size in sizes.items():
+            self.assertLessEqual(size, builder.MAX_ASSET_BYTES, name)
+        self.assertLessEqual(sum(sizes.values()), builder.MAX_TOTAL_BYTES)
+
     def test_reads_exact_pinned_blobs_and_builds_deterministic_closed_zip(self):
         self.assertEqual(builder.ASSETS, ASSETS)
         self.assertEqual(builder.MANIFEST_NAME, MANIFEST_NAME)

@@ -36,7 +36,14 @@ async function exerciseCapabilityRecovery(){
     await page.locator('#auth-submit').click();
     await page.locator(`#grid .asset[data-asset-id="${asset}"]`).waitFor();
   };
-  const reloadGallery=async()=>{await page.goto('https://photohouse.test/ui');await page.locator('#grid .asset').first().waitFor();};
+  const reloadGallery=async()=>{
+    // Each independent recovery case starts in a new navigation entry.
+    // Reloading the previous entry now preserves its chosen language.
+    await page.goto('about:blank');
+    await page.goto('https://photohouse.test/ui');
+    await page.locator('#grid .asset').first().waitFor();
+    assert.equal(await page.locator('html').getAttribute('lang'),'zh-CN');
+  };
   const afterRender=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   const waitForRetryNotice=async copy=>{
     await page.waitForFunction(expected=>{

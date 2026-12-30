@@ -86,14 +86,34 @@ let browser,ctx,assistantTextFixture=false;
     const box=button.getBoundingClientRect(),text=range.getBoundingClientRect();
     return text.left<box.left-1||text.right>box.right+1;
   });
-  return {width:document.documentElement.scrollWidth,nav:nav.bottom,top:saved.top,wide,clipped:clippedThemes.length};
+  const disclosure=document.querySelector('#library > #assistant-panel > summary');
+  const label=document.createRange();label.selectNodeContents(disclosure);
+  const summary=disclosure.getBoundingClientRect();
+  const disclosureFits=[...label.getClientRects()].every(rect=>rect.left>=summary.left-1&&rect.right<=summary.right+1);
+  return {width:document.documentElement.scrollWidth,nav:nav.bottom,top:saved.top,wide,clipped:clippedThemes.length,disclosureFits};
  });
  assert(englishLayout.width<=320,JSON.stringify(englishLayout));
  assert(englishLayout.nav<=680/3&&englishLayout.top>=englishLayout.nav-1,JSON.stringify(englishLayout));
  assert.deepEqual(englishLayout.wide,[]);
  assert.equal(englishLayout.clipped,0);
+ assert.equal(englishLayout.disclosureFits,true);
  await page.screenshot({path:path.join(artifacts,'story-navigation-en-320-font200.png')});
  console.log('PASS English gallery, saved stories and theme labels fit at 320px and 200% text');
+ const filters=page.locator('#discovery-panel');
+ if(!await filters.evaluate(node=>node.open))await filters.locator(':scope > summary').click();
+ const place=filters.locator('#discovery-place-list .place-choice').first();
+ await place.waitFor({state:'visible'});
+ const placeLayout=await place.evaluate(button=>{
+  const list=button.parentElement.getBoundingClientRect(),control=button.getBoundingClientRect();
+  const range=document.createRange();range.selectNodeContents(button.querySelector('span'));
+  const label=[...range.getClientRects()];
+  return {
+   controlFits:control.width>=44&&control.height>=44&&control.left>=list.left-1&&control.right<=Math.min(list.right,innerWidth)+1,
+   labelFits:label.length>0&&label.every(rect=>rect.left>=control.left-1&&rect.right<=control.right+1),
+  };
+ });
+ assert.deepEqual(placeLayout,{controlFits:true,labelFits:true});
+ console.log('PASS English place button and its label fit inside the open filters at 320px and 200% text');
  await page.locator('#logout').click();await page.locator('#auth').waitFor({state:'visible'});await page.waitForFunction(()=>document.querySelectorAll('#memory-navigation [aria-current]').length===0);
- assert.deepEqual(errors,[]);assert.deepEqual(external,[]);console.log('PASS Language and signed-out states keep navigation scope honest');console.log(JSON.stringify({artifacts,checks:7,externalRequests:external.length,pageErrors:errors.length}));
+ assert.deepEqual(errors,[]);assert.deepEqual(external,[]);console.log('PASS Language and signed-out states keep navigation scope honest');console.log(JSON.stringify({artifacts,checks:8,externalRequests:external.length,pageErrors:errors.length}));
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(async()=>{if(ctx)await ctx.close();if(browser)await browser.close();bridge.stdin.write(JSON.stringify({command:'quit'})+'\n');bridge.stdin.end();});

@@ -260,6 +260,35 @@ class UploadHistoryTests(unittest.TestCase):
         summary = self.get(CENTRE).json()
         self.assertEqual((0, 1, []), (summary['unfinished'], summary['awaiting_review'], summary['items']))
 
+    def test_summary_for_jude_contains_only_counts_and_requires_the_same_browser_session(self):
+        self.create_transfer(1)
+        self.assigned(b'mine')
+        self.assigned(b'not mine', token=self.f.owner_token)
+        pending = self.accepted(b'my pending file')
+        self.mutate("UPDATE access_uploads SET destination_library_id='family-a' WHERE asset_id=?", (pending,))
+        path = CENTRE + '&view=counts'
+        headers = {'Cookie': COOKIE + '=' + self.f.member_token, 'Sec-Fetch-Site': 'same-origin',
+                   'X-CSRF-Token': csrf_token(self.f.member_token)}
+        before = self.f.path.read_bytes()
+        answer = self.get(path, headers=headers)
+        self.assertEqual(200, answer.status_code)
+        self.assertIn('no-store', answer.headers['cache-control'])
+        self.assertEqual({'library_id': 'family-a', 'unfinished': 1, 'awaiting_review': 1, 'approved': 1},
+                         answer.json())
+        self.assertEqual(before, self.f.path.read_bytes())
+        # Switching to a different permitted account in a second tab must
+        # not paint its totals in the old conversation, even in family-a.
+        for changed in ({**headers, 'Cookie': COOKIE + '=' + self.f.owner_token},
+                        {k:v for k,v in headers.items() if k!='X-CSRF-Token'},
+                        {**headers,'Sec-Fetch-Site':'cross-site'}, self.headers):
+            denied = self.get(path, headers=changed)
+            self.assertEqual((403, {'detail':'Access denied'}), (denied.status_code, denied.json()))
+        for suffix in ('&view=counts', '&page=1', '&account_id=other'):
+            self.assertEqual(400, self.get(path + suffix, headers=headers).status_code)
+        self.assertEqual(400, self.get(CENTRE+'&view=unknown', headers=headers).status_code)
+        self.mutate("UPDATE access_memberships SET status='revoked' WHERE account_id=?", (self.f.member_id,))
+        self.assertEqual(401, self.get(path, headers=headers).status_code)
+
     def test_centre_requires_exact_query_proof_and_current_library_membership(self):
         self.add_second_library()
         for query in ('', '../escape', 'FAMILY-A', 'family-a&centre_for=family-a',

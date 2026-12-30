@@ -22,6 +22,7 @@ MAX_MATCH_REASONS = 43
 _AUTHORED_SOURCES = frozenset(("photo_memory", "edited_caption"))
 _WORD = re.compile(r"[\w]+", re.UNICODE)
 _CJK = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
+_ONLY_CJK = re.compile(_CJK.pattern + "+")
 
 
 def normalize_text(value: str) -> str:
@@ -205,11 +206,18 @@ def match_text(row: Mapping, normalized_filters: Mapping,
         candidate = (query_cache.quality_for(source.normalized_text, phrase)
                      if type(query_cache) is TextQueryCache else None)
         if candidate is None or query_cache._shadow:
-            original = (
-                _coverage(source.normalized_text, phrase, query_tokens),
-                int(_has_whole_phrase_boundary(source.normalized_text, phrase)),
-                -len(source.normalized_text),
-            )
+            boundary = _has_whole_phrase_boundary(source.normalized_text, phrase)
+            # The literal already matched. Non-word edges preserve every
+            # query token, and Han tokens are individual characters even
+            # inside a longer word. Other substrings (e.g. art in party)
+            # still need the whole source to establish token coverage.
+            if not query_tokens:
+                coverage = 0
+            elif boundary or _ONLY_CJK.fullmatch(phrase):
+                coverage = 1000
+            else:
+                coverage = _coverage(source.normalized_text, phrase, query_tokens)
+            original = (coverage, int(boundary), -len(source.normalized_text))
             if candidate is not None and candidate != original:
                 raise RuntimeError('literal_text_shadow_mismatch')
             candidate = original

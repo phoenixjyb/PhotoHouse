@@ -32,7 +32,7 @@ uses fatal UTF-8 decoding and accepts only an object with exactly `code` and
 the server detail or raw body. Oversized, malformed, stale, unrelated, or
 non-JSON errors remain ordinary rate-limit failures.
 
-`server/backend/app/ui/access/memory-community.js` offers **Continue in a new
+The [story chat panel](../server/web-src/memory-community.js) offers **Continue in a new
 conversation** only for the recognized full-conversation response bound to the
 current target, thread, and rendered panel. The refused question remains
 available in the editable composer. The member can edit those words before
@@ -84,8 +84,8 @@ save rules.
 - Backend error-code allowlist: `server/backend/app/access/transport.py`
   (`TRANSPORT_ERROR_CODES`)
 - Web bounded error parsing: `server/backend/app/ui/access/app.js`
-- Web continuation and verified-history flow:
-  `server/backend/app/ui/access/memory-community.js`
+- Web continuation and verified-history flow in
+  `server/web-src/memory-community.js` ([regeneration instructions](WEB_DEVELOPMENT.md#editing-the-story-and-memoir-panel))
 - Android bounded error parsing: `clients/android/android/live-core/src/main/kotlin/dev/photohouse/connected/core/HttpsMemoryCommunityApi.kt`
 - Android typed error contract: `clients/android/android/live-core/src/main/kotlin/dev/photohouse/connected/core/PhotoHouseApi.kt`
 - Android scope, retry, and draft handling: `clients/android/android/live-core/src/main/kotlin/dev/photohouse/connected/core/ConnectedStore.kt`

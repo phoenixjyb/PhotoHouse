@@ -70,7 +70,15 @@ function makePreparation(page){const history=historyByPage.get(page);if(!history
         return route.abort().catch(()=>{});
       }
     }
-    if(req.method()==='GET'&&url.pathname==='/uploads'&&result.status===200){try{const data=JSON.parse(body.toString());if(historyFixtureMode==='awaiting'&&data.items[0]){data.items[0].state='awaiting_review';data.items[0].library_id=null;body=Buffer.from(JSON.stringify(data));}historyByPage.set(data.page,data);}catch{}}
+    if(req.method()==='GET'&&url.pathname==='/uploads'&&result.status===200&&
+       !url.searchParams.has('centre_for')&&!url.searchParams.has('updates_for')){
+      const data=JSON.parse(body.toString());
+      if(historyFixtureMode==='awaiting'&&data.items[0]){
+        data.items[0].state='awaiting_review';data.items[0].library_id=null;
+        body=Buffer.from(JSON.stringify(data));
+      }
+      historyByPage.set(data.page,data);
+    }
     const output={...result.headers};delete output['content-length'];delete output['content-encoding'];
     await route.fulfill({status:result.status,headers:output,body});
   });

@@ -72,6 +72,33 @@ async function expectNegotiation({supported,unsupported=[],headers}){
 }
 
 (async()=>{
+  {
+    const scope={account:'generated-one',library,generation:1,locked:false};
+    const calls=[];
+    const stop=new AbortController();
+    const controller=PrivateAssistant.createController({scope:()=>scope,newUUID:()=>threadId,
+      request:async(path,options)=>{
+        calls.push(options.method);
+        if(options.method==='POST'){
+          stop.abort();
+          assert.equal(options.signal.aborted,true);
+          // Simulate an adapter that returns the created thread despite abort.
+          return {version:1,thread:thread(0)};
+        }
+        assert(path.includes(threadId));
+        return {version:1,thread:thread(0),exchanges:[],latest_request_id:null};
+      }});
+    controller.setDraft('Keep this unsent');
+    await assert.rejects(controller.create({signal:stop.signal}),e=>e.code==='aborted');
+    assert.equal(controller.state().activeThread,null);
+    assert.equal(controller.state().pendingCreation.thread_id,threadId);
+    await controller.reconcileCreation();
+    assert.equal(controller.state().activeThread.thread_id,threadId);
+    assert.equal(controller.state().draft,'Keep this unsent');
+    await assert.rejects(controller.create({signal:stop.signal}),e=>e.code==='aborted');
+    assert.deepEqual(calls,['POST','GET']);
+    controller.close();
+  }
   for(const status of [401,403]){
     const scope={account:'generated-one',library,generation:1,locked:false};
     let deny;

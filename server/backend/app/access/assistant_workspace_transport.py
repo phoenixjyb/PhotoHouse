@@ -6,6 +6,7 @@ Readback revalidates current source authorization and never replays effects.
 import asyncio
 import json
 import re
+import secrets
 import threading
 import unicodedata
 import uuid
@@ -22,9 +23,12 @@ from . import discovery as discovery_engine
 from .assistant_journal import Journal, JournalUnavailable, JournalConflict, JournalMissing
 from .assistant_saved_memory_tool import AssistantSavedMemoryTool, _language as _memory_language
 from .assistant_memory_followup import (AssistantMemoryFollowupTool,
+                                        parse_memory_continuation,
                                         parse_saved_memory_followup,
-                                        parse_saved_memory_action)
+                                        parse_saved_memory_action,
+                                        resolve_memory_question)
 from .assistant_memory_discovery import AssistantMemoryDiscovery
+from .assistant_query_plan import split_story_plan, story_trip_search
 
 from .assistant_workspace_store import (AssistantWorkspaceStore, MAX_THREAD_LABEL_QUERY_BYTES, MAX_THREAD_TIMESTAMP,
     WorkspaceStoreConflict, WorkspaceStoreMissing, WorkspaceStoreUnavailable, WorkspaceThreadFull,
@@ -33,6 +37,8 @@ from .assistant_speech import (AssistantSpeechUnavailable, LocalAssistantTts,
                                valid_reply_wav)
 from .assistant_reading_segments import saved_reading_segments, MAX_SEGMENTS
 from .assistant_agent import AgentIdentity, AgentUnavailable
+from .agent_decision import RECALL_PROFILE, validate_recall_decision
+from .assistant_thread_memory import PROFILE as QUESTION_VECTOR_PROFILE, Ranking, question_day, questions_on_day
 from .service import AccessDenied, AccessService
 from .transport import (AccessRuntime, PRIVACY_HEADERS, TransportError, _runtime,
                         _single, credentials_from_request, _memory_runtime)
@@ -46,6 +52,15 @@ MAX_MEMORY_READER_ORDINAL = 11
 MAX_AGENT_DIALOGUE_PAIRS = 4
 MAX_AGENT_DIALOGUE_TEXT_BYTES = 1024
 MAX_AGENT_DIALOGUE_BYTES = 4096
+STORY_PLAN_HEADER = 'x-photohouse-story-plan'
+THREAD_MATCH_HEADER = 'X-PhotoHouse-Thread-Match'
+THREAD_QUESTIONS_MATCH = 'questions-v1'
+THREAD_RECALL_HEADER = 'X-PhotoHouse-Thread-Recall'
+QUESTION_VECTOR_HEADER = 'X-PhotoHouse-Question-Vectors'
+THREAD_COMPARE_HEADER = 'X-PhotoHouse-Thread-Compare'
+THREAD_COMPARE_PROFILE = 'pair-v1'
+THREAD_DAY_HEADER = 'X-PhotoHouse-Thread-Day'
+THREAD_DAY_PROFILE = 'day-v1'
 
 
 class WorkspaceInvalid(ValueError):
@@ -408,7 +423,7 @@ def _turn_result(engine, token, library, summary, *, recovered, cancelled=None):
 
 
 async def _turn_envelope(request, account, library, row, *, recovered, memory_outcome=None,
-                         turn_engine=None):
+                         turn_engine=None, story_template=None):
     if (row.get('error_code') == 'scene_query_unsupported'
             and _single(request, 'x-photohouse-search-version') != '4'):
         raise TransportError(400, 'Search version is not supported on this endpoint')
@@ -431,12 +446,24 @@ async def _turn_envelope(request, account, library, row, *, recovered, memory_ou
     else:
         owned = await _call(_workspace(request), 'get_thread', account, library, row['thread_id'])
         revision = owned['thread']['revision']
+    headers = dict(PRIVACY_HEADERS)
+    if (story_template is not None and not recovered and result is not None and
+            result['kind'] == 'results' and result['effect'] is None and
+            result['total'] > 0 and result['items']):
+        try:
+            # A newer request may have superseded this result after commit.
+            await _call(_workspace(request), 'get_result_page_source', account,
+                        library, row['thread_id'], row['request_id'], revision)
+        except (WorkspaceStoreConflict, WorkspaceStoreMissing):
+            pass
+        else:
+            headers[STORY_PLAN_HEADER] = story_template
     if await _principal(request, library) != account:
         raise AccessDenied()
     return JSONResponse({'version': 1, 'thread_id': row['thread_id'],
         'request_id': row['request_id'], 'status': row['status'],
         'revision': revision, 'recovered': recovered,
-        'error': row['error_code'], 'result': result}, headers=PRIVACY_HEADERS)
+        'error': row['error_code'], 'result': result}, headers=headers)
 
 
 def _journal(request):
@@ -588,7 +615,7 @@ def _saved_memory_reader(access, token, library, reference):
 
 
 def _saved_memory_followup_parent(store, account, library, thread_id,
-                                  request_id, revision):
+                                  request_id, revision, followup=None):
     """Bind a followup to the exact latest completed display cohort."""
     thread = store.get_thread(account, library, thread_id)
     if (thread.get('thread', {}).get('revision') != revision or
@@ -623,12 +650,15 @@ def _saved_memory_followup_parent(store, account, library, thread_id,
         if identity in seen:
             raise WorkspaceStoreMissing()
         seen.add(identity)
-    return cards
+    if followup is not None:
+        followup = resolve_memory_question(followup, exchanges[0], turn['result_summary'],
+                                           int(store.clock()))
+    return cards, followup
 
 
-def _memory_followup(access, token, library, locale, mode, cards, ordinal):
+def _memory_followup(access, token, library, locale, followup, cards):
     return AssistantMemoryFollowupTool().run(access, token, library, locale,
-                                             mode, cards, ordinal)
+        followup.mode, cards, followup.ordinal, expected_kind=followup.kind)
 
 
 def _reader_expected_revision(value):
@@ -892,12 +922,24 @@ def _recall_search(engine, token, library, current, target, action, lang, reply_
             assistant_engine._context_result(engine, token, library, assistant_engine._context(current, library))
         # Build the spoken confirmation only after the second read succeeds.
         reply = None
+    elif action == 'step':
+        reply = ('刚才没有可以直接撤销的单个筛选变更。要回到之前的查找，可以说“回到上一次搜索”。' if lang == 'zh' else
+                 'I can only undo one filter right after it changes. To revisit an earlier search, '
+                 'say “Go back to the previous search”.')
     elif action == 'filter':
         reply = ('没法单独撤销一个条件。请说要改哪个条件，或说“回到上一次搜索”。' if lang == 'zh' else
                  'I can’t isolate one filter change. Name the filter or say “go back to the previous search”.')
     elif action in ('matches', 'recent'):
         reply = ('最近没有找到可以恢复的结果。想换个时间或条件吗？' if lang == 'zh' else
                  'I couldn’t find an earlier search with matches. Try another date or filter.')
+    elif action == 'first':
+        reply = ('我无法确认这段对话里的第一次搜索。可以试试说“回到上一次搜索”，或告诉我想找什么。' if lang == 'zh' else
+                 'I can’t identify the first search in this conversation. Try “go back one search”, '
+                 'or tell me what to find.')
+    elif action == 'two_back':
+        reply = ('没能恢复上上次搜索。可以试试说“回到上一次搜索”，或告诉我想找什么。' if lang == 'zh' else
+                 'I couldn’t restore the search from two searches ago. Try “go back one search”, '
+                 'or tell me what to find.')
     else:
         reply = ('没有更早的搜索可以恢复。请告诉我想找什么。' if lang == 'zh' else
                  'There’s no earlier search I can restore here. What would you like to find?')
@@ -925,7 +967,8 @@ def _workspace_search_turn(engine, token, library, words, previous, clock, *, la
     from .assistant_search import SearchRuntime
     from .search_explanation import asks_for_both, search_history_action
     from .search_intent import intent_mode, _strong_content_cue_before
-    from .search_refinement import plan_query as plan_deterministic, query_mode
+    from .search_refinement import (month_answer_year, month_question,
+                                    plan_query as plan_deterministic, query_mode)
     from .search_pending import (current_pending, description_context_digest,
                                  exclusion_context_digest, find_date_slot,
                                  make_description_pending, make_exclusion_pending,
@@ -947,6 +990,7 @@ def _workspace_search_turn(engine, token, library, words, previous, clock, *, la
     lang = language if language in ('zh', 'en') else assistant_engine._language(words)
     history_action = search_history_action(words)
     new_search = (not history_action and not asks_for_both(words) and
+                  not assistant_engine._refers_to_results(words) and
                   (intent_mode(words) if engine.search_version == 3 else query_mode(words)) == 'search')
     if type(previous) is dict and previous.get('search_version') == 4:
         if not new_search:
@@ -1154,6 +1198,14 @@ def _workspace_search_turn(engine, token, library, words, previous, clock, *, la
     result = assistant_engine._turn(engine, token, library, words, previous, clock,
                                     language=language, planner_outcome=planner_outcome,
                                     reply_length=reply_length, prior_search=prior_search, result_focus=result_focus)
+    if (previous and result['kind'] == 'clarification' and result['context'] == previous
+            and planner_outcome.get('reason') in ('date_context_unavailable', 'month_day_reference_unavailable')
+            and month_question(words, previous['filters'])):
+        year = month_answer_year(previous['filters'])
+        if year:
+            result['reply'] = f'是{year}年的哪个月？' if lang == 'zh' else f'Which month in {year}?'
+        else:
+            result['reply'] = '是哪一年、哪个月？' if lang == 'zh' else 'Which month and year?'
     if (new_search and result['kind'] == 'clarification' and result['context'] is None
             and planner_outcome.get('can_answer_scope')):
         result['reply'] = scope_prompt()
@@ -1388,6 +1440,54 @@ async def _agent_response(request, account, library, operation):
     return response
 
 
+def _story_plan_parent(store, account, library, thread, revision):
+    """Pin an immediately preceding completed result before reserving this turn."""
+    latest = store.latest_turn_id(account, library, thread)
+    if latest is None:
+        return None
+    try:
+        source = store.get_result_page_source(account, library, thread, latest, revision)
+    except (WorkspaceStoreConflict, WorkspaceStoreMissing):
+        return None
+    summary = source['summary']
+    return summary if summary['total'] > 0 and 'pending_intent' not in summary else None
+
+
+def _story_plan_turn(engine, token, library, plan, parent, current, now, *, language, reply_length):
+    from datetime import datetime
+    from .assistant_query_plan import plan_query
+    from .search_refinement import plan_location_answer
+    from .search_policy import requires_exclusion_clarification
+
+    if plan.search is None:
+        if (parent is None or parent['version'] != engine.search_version or
+                parent['context'] != current):
+            return None
+        result = _turn_result(engine, token, library, parent, recovered=False)
+        result['reply'] = assistant_engine._restored_search_reply(result, language, reply_length)
+        return result
+    if requires_exclusion_clarification(plan.search):
+        return None
+    trip = story_trip_search(plan.search)
+    words, media = trip if trip is not None else (plan.search, None)
+    entities = engine.call('entities', token, library, lambda: False, {'words': words})
+    stamp = datetime.fromtimestamp(now)
+    if trip is not None:
+        # A named trip is a location query, never a free-text or date guess.
+        decision = plan_location_answer(words, now=stamp, entities=entities,
+                                        previous_filters={'media': media})
+    else:
+        decision = plan_query(words, now=stamp, entities=entities,
+                              previous_filters=None, refine=False)
+    if decision is None or decision.status != 'ready' or not decision.filters:
+        return None
+    source = {}
+    result = assistant_engine._search_reply(engine, token, library, entities['binding'],
+        decision.filters, source, language, reply_length)
+    result['version'] = result['context']['search_version'] = engine.search_version
+    return result
+
+
 @router.post('/assistant/workspace/v1/threads/{thread_id}/turns')
 async def create_turn(request: Request, thread_id: str):
     body = await _body(request, {'library_id', 'request_id', 'expected_revision', 'text', 'accepts', 'memory_parent'},
@@ -1469,6 +1569,17 @@ async def create_turn(request: Request, thread_id: str):
             raise WorkspaceInvalid()
         memory_actions_opt_in = body['accepts'] == ['saved_memory_cards_v1', 'saved_memory_actions_v1']
         _saved_memory_enabled(request)
+    search_version = _single(request, 'x-photohouse-search-version')
+    story_version = _single(request, STORY_PLAN_HEADER)
+    if story_version not in (None, '1'):
+        raise WorkspaceInvalid()
+    story_plan = (split_story_plan(words) if story_version == '1' and
+                  search_version in ('2', '3') and parent is None else None)
+    story_parent = None
+    story_template = None
+    if story_plan is not None and story_plan.search is None and revision:
+        story_parent = await run_in_threadpool(_story_plan_parent, store, account,
+                                               library, selected, revision)
     begin_options = {'require_resolved_scope': True} if scene_opt_in else {}
     row = await _call(store, 'begin_turn', account, library, selected, ident, revision, words,
                       **begin_options)
@@ -1478,7 +1589,7 @@ async def create_turn(request: Request, thread_id: str):
     committed = False
     journal_started = False
     journal = None
-    anchored_cards = None
+    anchored_cards = []
     turn_scopes = ExitStack()
     try:
         journal = _journal(request)
@@ -1489,21 +1600,18 @@ async def create_turn(request: Request, thread_id: str):
         preferences = await _call(store, 'get_preferences', account)
         memory_access = _memory_runtime(request) if memory_opt_in else None
         followup = parse_saved_memory_followup(words) if memory_opt_in else None
+        if followup is None and parent is not None:
+            followup = parse_memory_continuation(words)
         if followup is None and memory_actions_opt_in:
             followup = parse_saved_memory_action(words)
         if followup is not None:
             followup_locale = _memory_language(words, preferences['locale'])
-            if parent is None:
-                memory_outcome = await run_in_threadpool(_memory_followup,
-                    memory_access, token, library, followup_locale,
-                    followup.mode, [], followup.ordinal)
-            else:
-                cards = await run_in_threadpool(_saved_memory_followup_parent,
-                    store, account, library, selected, parent['request_id'], revision)
-                anchored_cards = cards
-                memory_outcome = await run_in_threadpool(_memory_followup,
-                    memory_access, token, library, followup_locale,
-                    followup.mode, cards, followup.ordinal)
+            resolved = followup
+            if parent is not None:
+                anchored_cards, resolved = await run_in_threadpool(_saved_memory_followup_parent,
+                    store, account, library, selected, parent['request_id'], revision, followup)
+            memory_outcome = await run_in_threadpool(_memory_followup,
+                memory_access, token, library, followup_locale, resolved, anchored_cards)
         else:
             memory_outcome = (await run_in_threadpool(_memory_command, memory_access, token, library,
                                words, preferences['locale']) if memory_opt_in else None)
@@ -1514,11 +1622,25 @@ async def create_turn(request: Request, thread_id: str):
                 pending_intent = None
             else:
                 turn_scopes.enter_context(_result_read_scope(engine))
-                result, pending_intent = await run_in_threadpool(_workspace_search_turn,
-                    engine, token, library, words, row['context'], access.clock,
-                    language=preferences['locale'], pending_intent=row.get('pending_intent'),
-                    prior_search=row.get('prior_search'), result_focus=row.get('result_focus'),
-                    reply_length=preferences['reply_length'])
+                if story_plan is None:
+                    result, pending_intent = await run_in_threadpool(_workspace_search_turn,
+                        engine, token, library, words, row['context'], access.clock,
+                        language=preferences['locale'], pending_intent=row.get('pending_intent'),
+                        prior_search=row.get('prior_search'), result_focus=row.get('result_focus'),
+                        reply_length=preferences['reply_length'])
+                else:
+                    lang = preferences['locale'] or assistant_engine._language(words)
+                    result = await run_in_threadpool(_story_plan_turn, engine, token, library,
+                        story_plan, story_parent, row['context'], access.clock(),
+                        language=lang, reply_length=preferences['reply_length'])
+                    pending_intent = None
+                    if result is None:
+                        reply = ('请先查找有明确条件的照片或视频，再准备故事。' if lang == 'zh' else
+                                 'First search for photos or videos with clear filters, then ask to prepare a story.')
+                        result = dict(version=engine.search_version, kind='clarification', reply=reply,
+                                      context=None, filters=None, items=[], total=0, has_more=False, effect=None)
+                    else:
+                        story_template = story_plan.template
             summary = {key: value for key, value in result.items() if key not in ('items', 'interpretation', 'semantic')}
             if pending_intent is not None:
                 summary['pending_intent'] = pending_intent
@@ -1536,9 +1658,9 @@ async def create_turn(request: Request, thread_id: str):
         if await _principal(request, library) != account:
             raise AccessDenied()
         if followup is not None and parent is not None:
-            latest_cards = await run_in_threadpool(_saved_memory_followup_parent,
-                store, account, library, selected, parent['request_id'], revision)
-            if latest_cards != anchored_cards:
+            latest = await run_in_threadpool(_saved_memory_followup_parent,
+                store, account, library, selected, parent['request_id'], revision, followup)
+            if latest != (anchored_cards, resolved):
                 raise WorkspaceStoreConflict()
         row = await _call(store, 'complete_turn', account, library, selected, ident,
                           lease, summary, cards, [ident] if journal_started else [])
@@ -1550,7 +1672,8 @@ async def create_turn(request: Request, thread_id: str):
                 kind=summary['kind'] if committed else None,
                 total=summary['total'] if committed else None)
         response = await _turn_envelope(request, account, library, row, recovered=False,
-            memory_outcome=memory_outcome if committed else None, turn_engine=engine)
+            memory_outcome=memory_outcome if committed else None, turn_engine=engine,
+            story_template=story_template)
         if journal is not None:
             response.headers['X-PhotoHouse-Request-Id'] = ident
         response.headers['X-PhotoHouse-Tracking'] = 'enabled' if journal is not None else 'disabled'
@@ -1829,7 +1952,7 @@ async def _saved_memory_reading_speech(request: Request, thread_id: str,
     if (current['thread']['revision'] != expected_revision or
             turn.get('revision') != expected_revision):
         raise WorkspaceStoreConflict()
-    refs = await run_in_threadpool(_saved_memory_followup_parent, store, account,
+    refs, _ = await run_in_threadpool(_saved_memory_followup_parent, store, account,
         library, selected_thread, selected_turn, expected_revision)
     if selected_ordinal >= len(refs):
         raise WorkspaceStoreMissing()
@@ -1868,7 +1991,7 @@ async def _saved_memory_reading_speech(request: Request, thread_id: str,
     if latest_store is not store or latest_journal is not journal or latest_tts is not tts:
         raise WorkspaceStoreConflict()
     latest_turn = await _call(store, 'get_turn', account, library, selected_thread, selected_turn)
-    latest_refs = await run_in_threadpool(_saved_memory_followup_parent, store,
+    latest_refs, _ = await run_in_threadpool(_saved_memory_followup_parent, store,
         account, library, selected_thread, selected_turn, expected_revision)
     if (latest_turn.get('status') != 'completed' or
             latest_turn.get('revision') != expected_revision or latest_refs != refs):
@@ -2072,6 +2195,9 @@ async def current_result(request: Request, thread_id: str, request_id: str):
 @router.get('/assistant/workspace/v1/result-page-capabilities')
 async def result_page_capabilities(request: Request):
     query = _query(request, {'library_id'}, {'library_id'})
+    picks = _single(request, 'x-photohouse-pick-version')
+    if picks not in (None, '1'):
+        raise WorkspaceInvalid()
     library = _library(query['library_id'])
     account = await _principal(request, library)
     store = _workspace(request)
@@ -2083,16 +2209,21 @@ async def result_page_capabilities(request: Request):
     available = available and _result_page_runtime_ready(request, engine, store, allow_query=True)
     if type(engine) is not DiscoveryRuntime:
         available = False
-    return JSONResponse({'version': 1, 'available': bool(available), 'page_size': 20},
+    return JSONResponse({'version': 1, 'available': bool(available), 'page_size': 20,
+                         **({'earlier_picks': bool(available)} if picks else {})},
                         headers=PRIVACY_HEADERS)
 
 
 @router.post('/assistant/workspace/v1/threads/{thread_id}/requests/{request_id}/result-pages')
 async def result_page(request: Request, thread_id: str, request_id: str):
     fields = {'version', 'library_id', 'expected_revision', 'page'}
-    body = await _body(request, fields, required=fields)
-    if type(body['version']) is not int or body['version'] != 1:
+    body = await _body(request, fields | {'pick_source'}, required=fields)
+    # v1 always means the latest result. v2 checks one earlier source
+    # against that same latest turn, with no client filters or asset list.
+    version = body['version']
+    if type(version) is not int or version != (2 if 'pick_source' in body else 1):
         raise WorkspaceInvalid()
+    origin = {'pick_source': _thread_id(body['pick_source'])} if version == 2 else {}
     library = _library(body['library_id'])
     selected_thread = _thread_id(thread_id)
     selected_request = _thread_id(request_id)
@@ -2108,7 +2239,7 @@ async def result_page(request: Request, thread_id: str, request_id: str):
         raise WorkspaceStoreUnavailable()
     token, _mode = credentials_from_request(request)
     source = await _call(store, 'get_result_page_source', account, library,
-                         selected_thread, selected_request, revision)
+                         selected_thread, selected_request, revision, **origin)
     summary = source['summary']
     context = assistant_engine._context(summary['context'], library)
     from .assistant_search import SearchRuntime
@@ -2121,7 +2252,7 @@ async def result_page(request: Request, thread_id: str, request_id: str):
         raise WorkspaceStoreConflict()
     total = context['total']
     page_count = (total + 19) // 20
-    if total <= 20 or page > page_count:
+    if (not origin and total <= 20) or page > page_count:
         raise WorkspaceStoreConflict()
     if await _principal(request, library) != account:
         raise AccessDenied()
@@ -2147,10 +2278,16 @@ async def result_page(request: Request, thread_id: str, request_id: str):
 
         request_check()
         with _result_read_scope(engine):
-            found = await run_in_threadpool(engine.call, 'search', token, library,
-                cancelled.is_set, {'binding': context['binding'], 'filters': context['filters'],
-                                   'fingerprint': context['fingerprint'], 'page': page,
-                                   'page_size': 20})
+            if origin and page == 1:
+                # This also understands an exact-ID search and verifies
+                # the first page against the stored order.
+                found = await run_in_threadpool(assistant_engine._context_result,
+                                               engine, token, library, context, cancelled.is_set)
+            else:
+                found = await run_in_threadpool(engine.call, 'search', token, library,
+                    cancelled.is_set, {'binding': context['binding'], 'filters': context['filters'],
+                                       'fingerprint': context['fingerprint'], 'page': page,
+                                       'page_size': 20})
             request_check()
             expected_items = min(20, max(0, total - (page - 1) * 20))
             if (type(found) is not dict or found.get('binding') != context['binding'] or
@@ -2167,14 +2304,14 @@ async def result_page(request: Request, thread_id: str, request_id: str):
             await run_in_threadpool(engine.call, 'facets', token, library, cancelled.is_set,
                 {'facet': 'people', 'page': 1, 'page_size': 1, 'binding': context['binding']})
         current = await _call(store, 'get_result_page_source', account, library,
-                              selected_thread, selected_request, revision)
+                              selected_thread, selected_request, revision, **origin)
         if current['source_identity'] != source['source_identity']:
             raise WorkspaceStoreConflict()
         if await _principal(request, library) != account:
             raise AccessDenied()
         request_check()
         response = JSONResponse({
-            'version': 1, 'library_id': library, 'thread_id': selected_thread,
+            'version': version, **origin, 'library_id': library, 'thread_id': selected_thread,
             'request_id': selected_request, 'revision': revision,
             'search_version': selected_version, 'binding': context['binding'],
             'fingerprint': context['fingerprint'], 'page': page, 'page_size': 20,
@@ -2290,6 +2427,110 @@ async def scene_page(request: Request, thread_id: str, request_id: str):
             await watcher
 
 
+STORY_ORDER_PROFILE = 'agent_story_order_v1'
+
+
+def _story_order_available(supervisor):
+    return (supervisor is not None and supervisor.healthy and not supervisor.closed
+            and getattr(supervisor.runtime, 'story_order_enabled', False) is True
+            and all(callable(getattr(supervisor.runtime, method, None))
+                    for method in ('bind_scope', 'suggest_order', 'cleanup')))
+
+
+async def _classify_story_order(operation, *, store, access, token):
+    """Single ephemeral inference with the same ownership limits as agent search."""
+    from .agent_decision import validate_story_order
+    identity = operation.identity
+    operation.start()
+    operation.bind(secrets.token_urlsafe(24))
+
+    def current_source():
+        operation.check()
+        if _authorize(access, token, identity.library_id) != identity.account_id:
+            raise AccessDenied()
+        return store.get_result_page_source(
+            identity.account_id, identity.library_id, identity.thread_id,
+            identity.source_request_id, identity.expected_revision)['source_identity']
+
+    original = await operation.call(current_source)
+    operation.check()
+    runtime = operation.owner.runtime
+    runtime.bind_scope(operation.scope)
+    operation.runtime_started = True
+    try:
+        result = await operation.wait(operation.spawn(
+            runtime.suggest_order(identity.text, operation.invalidation)))
+        choice = validate_story_order(result)
+    except Exception:
+        raise AgentUnavailable() from None
+    if original != await operation.call(current_source):
+        raise WorkspaceStoreConflict()
+    operation.check()
+    return choice
+
+
+async def _wait_for_preview(request, operation):
+    # Both preview handlers have already consumed the entire POST body.
+    # A zero-duration disconnect poll can miss every event on a transport
+    # that yields before returning a message. Wait on the actual receive,
+    # without cancelling the supervisor's work or a second order waiter.
+    if operation.result.done():
+        return operation.result.result()
+    connection = asyncio.create_task(request.receive())
+    try:
+        done, _ = await asyncio.wait((connection, operation.result), return_when=asyncio.FIRST_COMPLETED)
+        if connection in done:
+            if connection.result().get('type') != 'http.disconnect':
+                raise WorkspaceInvalid()
+            raise discovery_engine.DiscoveryCancelled()
+        return operation.result.result()
+    finally:
+        connection.cancel()
+        await asyncio.gather(connection, return_exceptions=True)
+
+
+@router.post('/assistant/workspace/v1/threads/{thread_id}/requests/{request_id}/story-order')
+async def suggest_story_order(request: Request, thread_id: str, request_id: str):
+    """Classify an instruction only. Picks, dates and the approval stay on the device."""
+    from .agent_decision import validate_story_order_text
+    body = await _body(request, {'library_id', 'expected_revision', 'plan_id', 'text'})
+    library = _library(body['library_id'])
+    selected, source = _thread_id(thread_id), _thread_id(request_id)
+    plan, revision = _thread_id(body['plan_id']), _revision(body['expected_revision'])
+    if plan == source:
+        raise WorkspaceInvalid()
+    try:
+        words = validate_story_order_text(_turn_text(body['text']))
+    except ValueError:
+        raise WorkspaceInvalid() from None
+    account = await _principal(request, library)
+    store = _workspace(request)
+    supervisor = getattr(request.app.state, 'assistant_agent_supervisor', None)
+    if not _story_order_available(supervisor):
+        raise AgentUnavailable()
+    access = _runtime(request)
+    token, _mode = credentials_from_request(request)
+    identity = AgentIdentity(account, library, selected, plan, revision, words,
+                             source_request_id=source)
+    operation = supervisor.submit(identity, lambda op: _classify_story_order(
+        op, store=store, access=access, token=token))
+    # Unlike a durable turn, this preview serves no purpose after the last
+    # waiter leaves. Signal the owned provider and let the supervisor drain it.
+    operation.order_waiters += 1
+    try:
+        order = await _wait_for_preview(request, operation)
+    finally:
+        operation.order_waiters -= 1
+        if not operation.order_waiters and not operation.result.done():
+            operation.invalidation.set()
+    # An identical concurrent request may have arrived under another session.
+    if await _principal(request, library) != account:
+        raise AccessDenied()
+    return JSONResponse({'profile': STORY_ORDER_PROFILE, 'plan_id': plan, 'revision': revision,
+                         'thread_id': selected, 'request_id': source, 'order': order},
+                        headers=PRIVACY_HEADERS)
+
+
 @router.get('/assistant/workspace/v1/agent-capabilities')
 async def agent_capabilities(request: Request):
     query = _query(request, {'library_id'}, {'library_id'})
@@ -2303,8 +2544,11 @@ async def agent_capabilities(request: Request):
                      and engine is not None and engine.search_version == 2)
     if await _principal(request, library) != account:
         raise AccessDenied()
+    headers = dict(PRIVACY_HEADERS)
+    if _story_order_available(supervisor):
+        headers['X-PhotoHouse-Story-Order'] = STORY_ORDER_PROFILE
     return JSONResponse({'version': 1, 'available': available,
-                         'profile': 'agent_media_search_v1'}, headers=PRIVACY_HEADERS)
+                         'profile': 'agent_media_search_v1'}, headers=headers)
 
 
 @router.get('/assistant/workspace/v1/capabilities')
@@ -2349,9 +2593,17 @@ async def capabilities(request: Request):
             raise AccessDenied()
     if _single(request, 'x-photohouse-pending-turn-version') == '1':
         value['discard_pending'] = bool(healthy)
+    headers = dict(PRIVACY_HEADERS)
     if _single(request, 'x-photohouse-thread-search-version') == '1':
         value['thread_search'] = bool(healthy)
-    return JSONResponse(value, headers=PRIVACY_HEADERS)
+        if _single(request, THREAD_MATCH_HEADER) == THREAD_QUESTIONS_MATCH and healthy:
+            headers[THREAD_MATCH_HEADER] = THREAD_QUESTIONS_MATCH
+            supervisor = _recall_supervisor(request)
+            if _single(request, THREAD_RECALL_HEADER) == RECALL_PROFILE and supervisor is not None:
+                headers[THREAD_RECALL_HEADER] = RECALL_PROFILE
+                if _question_vectors(request, supervisor):
+                    headers[QUESTION_VECTOR_HEADER] = QUESTION_VECTOR_PROFILE
+    return JSONResponse(value, headers=headers)
 
 
 def _thread_list_position(value):
@@ -2398,9 +2650,112 @@ async def list_threads(request: Request):
     return JSONResponse(result, headers=PRIVACY_HEADERS)
 
 
+def _recall_supervisor(request):
+    supervisor = getattr(request.app.state, 'assistant_agent_supervisor', None)
+    if (supervisor is not None and supervisor.healthy and not supervisor.closed
+            and getattr(supervisor.runtime, 'thread_recall_enabled', False) is True
+            and all(callable(getattr(supervisor.runtime, method, None))
+                    for method in ('bind_scope', 'expand_recall', 'cleanup'))):
+        return supervisor
+    return None
+
+
+def _question_vectors(request, supervisor):
+    return (supervisor is not None and
+            getattr(supervisor.runtime, 'question_memory', None) is not None and
+            _single(request, QUESTION_VECTOR_HEADER) == QUESTION_VECTOR_PROFILE)
+
+
+async def _expand_recall(operation, questions=None, *, allow_pair=False):
+    """Only the current topic reaches the generative model, at most once."""
+    operation.start()
+    operation.bind(secrets.token_urlsafe(24))
+    runtime = operation.owner.runtime
+    try:
+        operation.check()
+        ranking = None
+        if questions is not None:
+            scope = operation.scope
+            ranking = await operation.call(runtime.question_memory.rank,
+                scope.account_id, scope.library_id, operation.identity.text, questions, operation.cancelled)
+            operation.check()
+            if allow_pair:
+                # Only a fresh local ranking can offer or resolve a comparison.
+                # Never run a second lookup or ask a generator to pick a winner.
+                return ranking
+            if not ranking.needs_terms or not runtime.question_memory.expand_ambiguous:
+                return ranking.select(operation.identity.text)
+        runtime.bind_scope(operation.scope)
+        operation.runtime_started = True
+        result = await operation.wait(operation.spawn(
+            runtime.expand_recall(operation.identity.text, operation.invalidation)))
+        operation.check()
+        expansion = validate_recall_decision(result)
+        return expansion if ranking is None else ranking.select(operation.identity.text, expansion)
+    except Exception:
+        raise AgentUnavailable() from None
+
+
+async def _related_threads(request, store, account, library, query, *, vectors=False, pair_mode=None):
+    supervisor = _recall_supervisor(request)
+    if supervisor is None or supervisor.active is not None:
+        return [], 'unavailable'
+    questions = None
+    if vectors:
+        questions = await _call(store, 'recent_questions', account, library)
+    elif not await _call(store, 'has_questions', account, library):
+        return [], 'none'
+    if await _principal(request, library) != account:
+        raise AccessDenied()
+    # A private preview has no persisted thread, turn, replay key or shared waiter.
+    identity = AgentIdentity(account, library, 'thread-recall', str(uuid.uuid4()), 0, query)
+    try:
+        operation = supervisor.submit(identity, lambda op: _expand_recall(op, questions,
+                                                                          allow_pair=bool(pair_mode)))
+        try:
+            expansion = await _wait_for_preview(request, operation)
+        finally:
+            if not operation.result.done():
+                operation.invalidation.set()
+    except AgentUnavailable:
+        return [], 'unavailable'
+    if await _principal(request, library) != account:
+        raise AccessDenied()
+    if vectors:
+        if pair_mode:
+            if not isinstance(expansion, Ranking):
+                return [], 'unavailable'
+            if pair_mode == 'compare' or not expansion.confident:
+                pair = expansion.comparison(query)
+                if not pair:
+                    return [], 'none'
+                rows = await _call(store, 'resolve_questions', account, library, pair)
+                # Never promote a survivor or offer two indistinguishable previews.
+                if len(rows) != 2 or len({unicodedata.normalize('NFKC', row['label']).casefold()
+                                          for row in rows if row.get('label')}) != 2:
+                    return [], 'none'
+                if pair_mode == 'offer':
+                    return [], 'offer'
+                # Same newest-first order as history, including ties. Dates are ISO strings.
+                rows.sort(key=lambda row: row['thread_id'])
+                rows.sort(key=lambda row: row['updated_at'], reverse=True)
+                return rows, 'comparison'
+            expansion = expansion.select(query)
+        rows = await _call(store, 'resolve_questions', account, library, expansion)
+        return rows, 'related' if rows else 'none'
+    if not expansion['concepts']:
+        return [], 'none'
+    # Resolve hits against live questions *after* generation. Never retain model
+    # terms or page a suggestion set by launching another model invocation.
+    rows = await _call(store, 'list_threads', account, library, limit=3,
+                       include_labels=True, question_query=query, recall=expansion)
+    return rows, 'related' if rows else 'none'
+
+
 @router.post('/assistant/workspace/v1/thread-search')
 async def search_threads(request: Request):
-    body = await _body(request, {'library_id', 'query', 'before'}, required={'library_id', 'query'})
+    body = await _body(request, {'library_id', 'query', 'before', 'compare', 'same_day'},
+                       required={'library_id', 'query'})
     library = _library(body['library_id'])
     account = await _principal(request, library)
     try:
@@ -2408,12 +2763,62 @@ async def search_threads(request: Request):
     except ValueError:
         raise WorkspaceInvalid() from None
     before = _thread_list_position(body['before']) if 'before' in body else None
-    items = await _call(_workspace(request), 'list_threads', account, library, limit=51,
-                        include_labels=True, before=before, label_query=query)
+    match_questions = _single(request, THREAD_MATCH_HEADER) == THREAD_QUESTIONS_MATCH
+    recall = (match_questions and before is None and
+              _single(request, THREAD_RECALL_HEADER) == RECALL_PROFILE)
+    comparing = 'compare' in body
+    supervisor = _recall_supervisor(request) if recall else None
+    vectors = recall and _question_vectors(request, supervisor)
+    can_compare = (vectors and _single(request, THREAD_COMPARE_HEADER) == THREAD_COMPARE_PROFILE
+                   and getattr(supervisor.runtime.question_memory, 'expand_ambiguous', True) is False)
+    if comparing and (body['compare'] is not True or not can_compare):
+        raise WorkspaceInvalid()
+    day = (question_day(query) if vectors and
+           _single(request, THREAD_DAY_HEADER) == THREAD_DAY_PROFILE else None)
+    if 'same_day' in body:
+        if body['same_day'] is not True or day is None or comparing:
+            raise WorkspaceInvalid()
+        # An explicit request to browse a date is separate from topic retrieval.
+        # Re-read the scoped window and validate exact exchanges before display.
+        store = _workspace(request)
+        questions = await _call(store, 'recent_questions', account, library)
+        chosen, terms = questions_on_day(day, questions)
+        rows = await _call(store, 'resolve_questions', account, library, chosen, excerpt_terms=terms)
+        if await _principal(request, library) != account:
+            raise AccessDenied()
+        headers = {**PRIVACY_HEADERS, THREAD_MATCH_HEADER: THREAD_QUESTIONS_MATCH,
+                   THREAD_RECALL_HEADER: RECALL_PROFILE, QUESTION_VECTOR_HEADER: QUESTION_VECTOR_PROFILE,
+                   THREAD_DAY_HEADER: THREAD_DAY_PROFILE}
+        return JSONResponse({'version': 1, 'threads': [_safe_thread(row) for row in rows],
+                             'has_more': False, 'recall': 'day' if rows else 'none'}, headers=headers)
+    search = {'question_query' if match_questions else 'label_query': query}
+    store = _workspace(request)
+    items = await _call(store, 'list_threads', account, library, limit=51,
+                        include_labels=True, before=before, **search)
+    headers = dict(PRIVACY_HEADERS)
+    result = {'version': 1}
+    if recall and (not items or comparing):
+        if items:
+            # An exact hit appeared since the first request. Search again to see it.
+            items, outcome = [], 'none'
+        else:
+            mode = ('compare' if comparing else 'offer') if can_compare else None
+            items, outcome = await _related_threads(request, store, account, library, query,
+                                                    vectors=vectors, pair_mode=mode)
+        if comparing or outcome == 'offer':
+            headers[THREAD_COMPARE_HEADER] = THREAD_COMPARE_PROFILE
+        if day is not None:
+            headers[THREAD_DAY_HEADER] = THREAD_DAY_PROFILE
+        result['recall'] = 'none' if outcome == 'offer' else outcome
+        headers[THREAD_RECALL_HEADER] = RECALL_PROFILE
+        if vectors:
+            headers[QUESTION_VECTOR_HEADER] = QUESTION_VECTOR_PROFILE
     if await _principal(request, library) != account:
         raise AccessDenied()
-    return JSONResponse({'version': 1, 'threads': [_safe_thread(row) for row in items[:50]],
-                         'has_more': len(items) > 50}, headers=PRIVACY_HEADERS)
+    if match_questions:
+        headers[THREAD_MATCH_HEADER] = THREAD_QUESTIONS_MATCH
+    result.update(threads=[_safe_thread(row) for row in items[:50]], has_more=len(items) > 50)
+    return JSONResponse(result, headers=headers)
 
 
 @router.post('/assistant/workspace/v1/threads')

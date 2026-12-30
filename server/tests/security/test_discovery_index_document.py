@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'backend'))
-from app.access import discovery as d
+from app.access import discovery as d, discovery_index as di
 from app.access.discovery_index import accepted, DiscoveryIndexRefused, shared_budget
 from app.access.discovery_provider import (ReviewedIndex, ProjectedIndex,
     RefreshingPlaceIndex, RefreshingPeopleIndex, ReviewedPerson, ReviewedFace,
@@ -97,6 +97,34 @@ class DiscoveryIndexDocumentTests(unittest.TestCase):
         for values in ((NonCanonical('9'), '10'), ('9', '11'), ('10', '9')):
             with self.subTest(values=values), self.assertRaises(d.DiscoveryInvalid):
                 d.validate(replace(example, indexed_ids=values), 'family-a', 2)
+
+    def test_loader_shares_only_full_identical_catalogues_across_repeated_reads(self):
+        for original in self.indexes():
+            with self.subTest(kind=type(original).__name__):
+                payload = d.packed(asdict(original))
+                loaded = accepted(di.index(payload, 2), d.ReadBudget(rows=2))
+                self.assertEqual(loaded, original)
+                self.assertIs(loaded.indexed_ids, loaded.scope_ids)
+                self.assertEqual(d.packed(d._index_document(loaded)), payload)
+                # Every read validates the scope. A full catalogue needs only one pass.
+                with patch.object(d, 'ids', wraps=d.ids) as checked:
+                    for _ in range(2):
+                        d.validate(loaded, 'family-a', 2)
+                self.assertEqual(sum(c.kwargs.get('ordered', False) for c in checked.call_args_list), 2)
+
+    def test_loaded_partial_catalogues_do_not_expand_or_mask_invalid_rows(self):
+        original = ReviewedIndex('family-a', '1', ('9', '10'), ('10',), 'a' * 64)
+        loaded = accepted(di.index(d.packed(asdict(original)), 2), d.ReadBudget(rows=2))
+        self.assertEqual(loaded.indexed_ids, ('10',))
+        self.assertIsNot(loaded.indexed_ids, loaded.scope_ids)
+        for scope, selected in (
+                (['9', '10'], ['9', '11']), (['9', '10'], ['10', '9']),
+                (['9', '10'], ['9', '9']), (['9', '10'], ['9', 10]),
+                (['9', '10'], ['9', '10', '11']), (['9', '9'], ['9', '9']),
+                (['10', '9'], ['10', '9']), (['9', '010'], ['9', '010'])):
+            with self.subTest(scope=scope, selected=selected), self.assertRaises(DiscoveryIndexRefused):
+                payload = d.packed(dict(asdict(original), scope_ids=scope, indexed_ids=selected))
+                accepted(di.index(payload, 2), d.ReadBudget(rows=2))
 
     def test_large_index_admission_keeps_exact_byte_threshold_and_validation(self):
         index = next(self.indexes())

@@ -45,6 +45,9 @@ also need the matching destination flag. Older unbound transfers are excluded.
 The labels use no persistent storage. Discard them on panel close, a new
 selection, account or library change, or access loss. A completed batch hides
 the keep-open reminder. A recovery hint for a different upload stays visible.
+It describes what this browser remembers. Only the server can confirm whether
+there are unfinished transfers. An old local pointer can outlive a successful
+transfer when a reply is lost or another tab finishes it.
 
 Owners can step through a snapshot of up to ten inbox items. Each item needs
 its own review plan and explicit approval. Skipping makes no write. If an
@@ -158,6 +161,33 @@ asks the test computer to stay awake. Run that test with `--large --webkit`
 to check the larger generated video in a locally installed Playwright WebKit.
 Check real screen sleep and the Files picker separately on an iPhone.
 
+After a lost create reply, Stop checks for the exact existing session without
+sending file bytes. The browser sends `POST /upload-sessions` with only a
+`find_existing_for_stop` field containing the original create metadata. The
+server checks the signed-in account, current membership in the exact review
+library, and every metadata field before returning an outstanding or cancelled
+session. The browser then uses the existing cancellation request. Older servers
+reject the lookup envelope. A missing match leaves the upload paused and its
+recovery information available because the original request could still arrive.
+
+The gallery requests `GET /uploads?updates_for=…&page=1&version=2` for
+video status. A server rejecting that version with 400 gets one read using
+the previous query. The original version returns only `approved` or `ready`.
+Version 2 can also return `playback_stopped` for the signed-in uploader's
+approved video when its signed terminal record still matches the current
+source, receipt and library. A verified playable copy takes precedence.
+Checking again reads the status. It neither enqueues a worker nor resets
+the failure count. The browser records stopped and ready as separate events.
+
+The separate owner view uses the ordinary approval inbox response header
+`X-PhotoHouse-Playback-Review: stopped-v1` and requires `can_review`.
+Opening the section requests `GET /admin/uploads?library=…&playback=stopped&page=1`.
+Reviewers see the video number and upload time. A failed read leaves the
+approval queue usable and displays a retry message. Run
+`server/tests/security/test_video_upload_review_browser.cjs --owner-playback`
+with Node and the browser fixtures for English and Chinese, a missing capability,
+an empty final page, transient busy responses and unexpected fields.
+
 The photo-stack journey uses generated media and an authorized temporary
 library. It checks collapsed/expanded cards, current-view cover/separation,
 complete viewer navigation, unsupported/malformed extension fallback, scope
@@ -169,8 +199,14 @@ Provide an existing Node.js executable, an already provisioned Playwright
 module and a Chromium executable with H.264 support. Set `PH_BROWSER_EXECUTABLE`
 if the bundled headless browser cannot decode H.264. The shared-story test uses
 an isolated prepared copy of the generated half-second MP4. It checks an
-unavailable clip, playback after the index is ready and returning to the same
-reader frame. This exercises playback independently of the Windows video worker.
+unavailable clip, playback after the index is ready and an explicit
+[return to a bookmarked frame after reload](STORY_READER_NAVIGATION.md).
+It also exercises blocked storage, an expired marker, an alternate story
+revision and a separate signed-in reader. System notifications are mocked.
+Set both PHOTOHOUSE_TEST_FFMPEG and PHOTOHOUSE_TEST_FFPROBE to the absolute,
+resolved paths of existing executables to exercise local playback creation
+and registration. The fixture uses a prepared copy when both are absent.
+These checks run independently of the Windows video worker.
 The check wrapper does not run a
 package manager, install dependencies, download a browser, invoke a provider,
 or contact a production origin. It starts each CJS suite in its own Node
@@ -252,6 +288,31 @@ and Chromium selections, artifact locations and `NODE_PATH`. It excludes live
 provider/database settings and Python/Node preload variables. This does not
 alter the caller's shell environment.
 
+
+## Editing the story and memoir panel
+
+Edit [the readable source](../server/web-src/memory-community.js). The
+[served script](../server/backend/app/ui/access/memory-community.js) is
+generated. Keeping this single script compact leaves room in the static
+overlay for the other ten assets. Use Bun 1.3.11 only when rebuilding or
+comparing this file. From the repository root, run the following locally.
+
+```sh
+python tools/build_memory_community.py --write
+python tools/build_memory_community.py --check
+node server/tests/security/test_memory_community_ui.cjs
+node server/tests/security/test_memory_narrative_recovery_browser.cjs --late-edit
+```
+
+Review both files together. The helper uses a temporary directory, disables
+automatic dependency installation, and checks the exact bytes. It leaves
+edits to the generated script intact on refusal. The application serves the
+checked-in script directly. No compiler is needed on the server.
+
+The browser test uses the synthetic browser setup above. It changes the draft
+while a suggestion request is in flight. A retry must send the original words
+with the original request ID. The newer edit remains available after a failed
+job. Only an explicit new attempt submits it with a fresh ID.
 
 ## Upload preparation journey
 

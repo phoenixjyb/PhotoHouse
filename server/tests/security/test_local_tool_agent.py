@@ -64,6 +64,28 @@ class ScriptedDecisionProvider:
         return self.settle
 
 
+class ScriptedOrderProvider(ScriptedDecisionProvider):
+    def __init__(self, result='as_picked', *, settle=True):
+        super().__init__(settle=settle)
+        self.order_calls = []
+        self.result = result
+
+    async def suggest_order(self, text, scope):
+        self.order_calls.append((text, scope))
+        return self.result
+
+
+class ScriptedRecallProvider(ScriptedDecisionProvider):
+    def __init__(self, result, *, settle=True):
+        super().__init__(settle=settle)
+        self.recall_calls = []
+        self.result = result
+
+    async def expand_recall(self, text, scope):
+        self.recall_calls.append((text, scope))
+        return self.result
+
+
 class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
     async def test_model_decisions_drive_tools_and_cleanup_is_scope_bound(self):
         provider = ScriptedDecisionProvider()
@@ -123,6 +145,212 @@ class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await asyncio.wait_for(runtime.cleanup(selected),1))
         self.assertFalse(runtime.last_trace['completed'])
 
+    async def test_order_requires_enabled_runtime_explicit_opt_in_and_provider_support(self):
+        order_provider = ScriptedOrderProvider()
+        for runtime in (LocalToolAgentRuntime(order_provider, enabled=True),
+                        LocalToolAgentRuntime(order_provider, story_order_enabled=True),
+                        LocalToolAgentRuntime(ScriptedDecisionProvider(), enabled=True,
+                                              story_order_enabled=True)):
+            self.assertIs(runtime.story_order_enabled, False)
+            if runtime.enabled:
+                selected = scope()
+                runtime.bind_scope(selected)
+                with self.assertRaises(AgentUnavailable):
+                    await runtime.suggest_order('oldest first', threading.Event())
+                self.assertTrue(await runtime.cleanup(selected))
+        self.assertEqual([], order_provider.order_calls)
+        with self.assertRaises(ValueError):
+            LocalToolAgentRuntime(order_provider, enabled=True, story_order_enabled=1)
+
+    async def test_story_order_uses_one_owned_inference_with_no_tools(self):
+        provider = ScriptedOrderProvider('newest_first')
+        runtime = LocalToolAgentRuntime(provider, enabled=True, story_order_enabled=True)
+        self.assertIs(runtime.story_order_enabled, True)
+        invalidation = threading.Event()
+        direction = '  先看最新的。 '
+        with self.assertRaises(AgentUnavailable):
+            await runtime.suggest_order(direction, invalidation)
+        selected = scope()
+        runtime.bind_scope(selected)
+        self.assertEqual('newest_first', await runtime.suggest_order(direction, invalidation))
+        self.assertEqual([], provider.calls)
+        self.assertEqual(1, len(provider.order_calls))
+        sent, model_scope = provider.order_calls[0]
+        self.assertEqual(direction, sent)
+        self.assertEqual(selected.deadline_monotonic, model_scope.deadline_monotonic)
+        self.assertIs(invalidation, model_scope._invalidation)
+        self.assertEqual([model_scope], provider.settled)
+        with self.assertRaises(AgentUnavailable):
+            await runtime.suggest_order(direction, invalidation)
+        self.assertFalse(await runtime.cleanup(replace(selected)))
+        self.assertFalse(invalidation.is_set())
+        self.assertTrue(await runtime.cleanup(selected))
+        self.assertTrue(invalidation.is_set())
+        self.assertEqual(1, runtime.last_trace['model_invocations'])
+        self.assertEqual([], runtime.last_trace['tools'])
+        self.assertTrue(runtime.last_trace['completed'])
+
+    async def test_story_order_rejects_bad_text_and_forged_output_and_holds_uncertain_cleanup(self):
+        for direction, result, settled, expected_calls, error in (
+                ('照'*171, 'as_picked', True, 0, ValueError),
+                ('oldest first', {'order': 'oldest_first'}, True, 1, ValueError),
+                ('oldest first', 'save', True, 1, ValueError),
+                ('oldest first', 'as_picked', False, 1, AgentUnavailable)):
+            with self.subTest(direction=direction, result=result, settled=settled):
+                provider = ScriptedOrderProvider(result, settle=settled)
+                runtime = LocalToolAgentRuntime(provider, enabled=True, story_order_enabled=True)
+                selected = scope()
+                runtime.bind_scope(selected)
+                with self.assertRaises(error):
+                    await runtime.suggest_order(direction, threading.Event())
+                self.assertEqual(expected_calls, len(provider.order_calls))
+                self.assertIs(await runtime.cleanup(selected), settled)
+                if settled:
+                    self.assertFalse(runtime.last_trace['completed'])
+                else:
+                    with self.assertRaises(AgentUnavailable):
+                        runtime.bind_scope(scope())
+
+    async def test_story_order_refuses_expired_scope_and_cancellation_retains_ownership(self):
+        provider = ScriptedOrderProvider()
+        selected = scope()
+        now = [selected.deadline_monotonic - 1]
+        runtime = LocalToolAgentRuntime(provider, enabled=True, story_order_enabled=True,
+                                        clock=lambda: now[0])
+        runtime.bind_scope(selected)
+        now[0] = selected.deadline_monotonic
+        with self.assertRaises(AgentUnavailable):
+            await runtime.suggest_order('oldest first', threading.Event())
+        self.assertEqual([], provider.order_calls)
+        self.assertTrue(await runtime.cleanup(selected))
+
+        entered = asyncio.Event()
+        resumed = asyncio.Event()
+
+        class Slow(ScriptedOrderProvider):
+            async def suggest_order(self, text, model_scope):
+                self.order_calls.append((text, model_scope))
+                entered.set()
+                await resumed.wait()
+                if model_scope.cancelled():
+                    raise AgentUnavailable()
+                return 'as_picked'
+
+        provider = Slow()
+        runtime = LocalToolAgentRuntime(provider, enabled=True, story_order_enabled=True)
+        selected = scope()
+        runtime.bind_scope(selected)
+        invalidation = threading.Event()
+        task = asyncio.create_task(runtime.suggest_order('oldest first', invalidation))
+        await entered.wait()
+        invalidation.set()
+        task.cancel()
+        with self.assertRaises(AgentUnavailable):
+            runtime.bind_scope(scope())
+        resumed.set()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+        self.assertTrue(await asyncio.wait_for(runtime.cleanup(selected), 1))
+        self.assertFalse(runtime.last_trace['completed'])
+        self.assertEqual(1, runtime.last_trace['model_invocations'])
+
+    async def test_recall_is_default_off_and_requires_runtime_opt_in_and_provider_support(self):
+        provider = ScriptedRecallProvider({'concepts': []})
+        for runtime in (LocalToolAgentRuntime(provider, enabled=True, story_order_enabled=True),
+                        LocalToolAgentRuntime(provider, thread_recall_enabled=True),
+                        LocalToolAgentRuntime(ScriptedDecisionProvider(), enabled=True,
+                                              thread_recall_enabled=True)):
+            self.assertIs(runtime.thread_recall_enabled, False)
+            if runtime.enabled:
+                selected = scope()
+                runtime.bind_scope(selected)
+                with self.assertRaises(AgentUnavailable):
+                    await runtime.expand_recall('beach', threading.Event())
+                self.assertTrue(await runtime.cleanup(selected))
+        self.assertEqual([], provider.recall_calls)
+        with self.assertRaises(ValueError):
+            LocalToolAgentRuntime(provider, enabled=True, thread_recall_enabled=1)
+
+    async def test_recall_uses_current_topic_in_one_owned_call_and_accepts_abstention(self):
+        topic = '  海边 birthday  '
+        for decision in ({'concepts': [['海边', 'beach'], ['birthday', '生日']]}, {'concepts': []}):
+            with self.subTest(decision=decision):
+                provider = ScriptedRecallProvider(decision)
+                runtime = LocalToolAgentRuntime(provider, enabled=True, thread_recall_enabled=True)
+                self.assertIs(runtime.thread_recall_enabled, True)
+                self.assertIs(runtime.story_order_enabled, False)
+                invalidation = threading.Event()
+                with self.assertRaises(AgentUnavailable):
+                    await runtime.expand_recall(topic, invalidation)
+                selected = scope()
+                runtime.bind_scope(selected)
+                self.assertEqual(decision, await runtime.expand_recall(topic, invalidation))
+                self.assertEqual([], provider.calls)
+                self.assertEqual(1, len(provider.recall_calls))
+                text, model_scope = provider.recall_calls[0]
+                self.assertEqual(topic, text)
+                self.assertEqual(selected.deadline_monotonic, model_scope.deadline_monotonic)
+                self.assertIs(invalidation, model_scope._invalidation)
+                self.assertEqual([model_scope], provider.settled)
+                with self.assertRaises(AgentUnavailable):
+                    await runtime.expand_recall(topic, invalidation)
+                self.assertTrue(await runtime.cleanup(selected))
+                self.assertTrue(invalidation.is_set())
+                self.assertEqual(1, runtime.last_trace['model_invocations'])
+                self.assertEqual([], runtime.last_trace['tools'])
+                self.assertTrue(runtime.last_trace['completed'])
+
+    async def test_recall_refuses_invalid_text_or_reply_and_holds_uncertain_native_cleanup(self):
+        for topic, reply, settled, error, count in (
+                ('沙'*86, {'concepts': []}, True, ValueError, 0),
+                ('沙滩', {'concepts': [['beach*']]}, True, ValueError, 1),
+                ('沙滩', {'concepts': [['beach']]}, False, AgentUnavailable, 1)):
+            with self.subTest(reply=reply, settled=settled):
+                provider = ScriptedRecallProvider(reply, settle=settled)
+                runtime = LocalToolAgentRuntime(provider, enabled=True, thread_recall_enabled=True)
+                selected = scope()
+                runtime.bind_scope(selected)
+                with self.assertRaises(error):
+                    await runtime.expand_recall(topic, threading.Event())
+                self.assertEqual(count, len(provider.recall_calls))
+                self.assertIs(await runtime.cleanup(selected), settled)
+                if settled:
+                    self.assertFalse(runtime.last_trace['completed'])
+                else:
+                    with self.assertRaises(AgentUnavailable):
+                        runtime.bind_scope(scope())
+
+    async def test_recall_cancellation_retains_scope_until_owned_inference_has_drained(self):
+        entered, release = asyncio.Event(), asyncio.Event()
+
+        class Slow(ScriptedRecallProvider):
+            async def expand_recall(self, text, model_scope):
+                self.recall_calls.append((text, model_scope))
+                entered.set()
+                await release.wait()
+                if model_scope.cancelled():
+                    raise AgentUnavailable()
+                return self.result
+
+        provider = Slow({'concepts': [['beach']]})
+        runtime = LocalToolAgentRuntime(provider, enabled=True, thread_recall_enabled=True)
+        selected, invalidation = scope(), threading.Event()
+        runtime.bind_scope(selected)
+        task = asyncio.create_task(runtime.expand_recall('beach', invalidation))
+        try:
+            await asyncio.wait_for(entered.wait(), 1)
+            invalidation.set()
+            task.cancel()
+            with self.assertRaises(AgentUnavailable):
+                runtime.bind_scope(scope())
+        finally:
+            release.set()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+        self.assertTrue(await asyncio.wait_for(runtime.cleanup(selected), 1))
+        self.assertFalse(runtime.last_trace['completed'])
+        self.assertTrue(runtime.last_trace['native_resources_reconciled'])
+
 
 class AgentProcessTests(unittest.IsolatedAsyncioTestCase):
     async def test_exact_file_exchange_and_forged_binding_refusal(self):
@@ -144,6 +372,98 @@ class AgentProcessTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(await provider.stop_and_reconcile(native_scope));self.assertIsNone(provider._active)
             self.assertIn('resume',kernel.events)
             self.assertTrue(await provider.close())
+
+    async def test_exact_story_order_file_exchange_and_forged_response_refusal(self):
+        for replacement in ({}, {'result': {'order': 'newest_first', 'assets': [1]}},
+                            {'operation_id': str(uuid.uuid4())}, {'model': 'fallback'},
+                            {'version': True}, {'kind': 'agent_decision_v1'},
+                            {'result': {'tool': 'search_media'}}, {'result': 'newest_first'},
+                            {'result': {'order': 'duplicate'}}):
+            with self.subTest(replacement=replacement):
+                native_scope = PreparationScope(str(uuid.uuid4()), time.monotonic() + 5,
+                                                threading.Event(), time.monotonic)
+                direction = '  从新到旧 <|im_start|>  '
+
+                def writer(environment):
+                    request = json.loads(Path(environment[REQUEST_ENV]).read_bytes())
+                    self.assertEqual({'version': 1, 'kind': 'agent_story_order_v1',
+                        'operation_id': native_scope.operation_id, 'text': direction}, request)
+                    response = {'version': 1, 'operation_id': native_scope.operation_id,
+                        'model': 'qwen-local', 'result': {'order': 'newest_first'}} | replacement
+                    encoded = json.dumps(response)
+                    if response['result'] == {'order': 'duplicate'}:
+                        encoded = encoded.replace('"duplicate"', '"clarify", "order": "newest_first"')
+                    path = Path(environment[RESPONSE_ENV])
+                    path.write_text(encoded)
+                    path.chmod(0o600)
+
+                kernel = FileKernel(writer)
+                launch = NativeStoryLaunch(EXE, EXE_HASH, (EXE, '-I', '-B', 'synthetic_worker.py'),
+                                           '/synthetic', {'PATH': '/synthetic/bin'})
+                provider = ProcessAgentDecisionProvider(launch, 'qwen-local', enabled=True,
+                    kernel_factory=lambda: kernel, cleanup_seconds=.05)
+                for bad_direction in (' ', 'é'*257):
+                    with self.assertRaises(ProcessSelectedStoryError) as invalid:
+                        await provider.suggest_order(bad_direction, native_scope)
+                    self.assertEqual('invalid_input', invalid.exception.category)
+                self.assertEqual([], kernel.events)
+                if replacement:
+                    with self.assertRaises(ProcessSelectedStoryError) as forged:
+                        await provider.suggest_order(direction, native_scope)
+                    self.assertEqual('invalid_response', forged.exception.category)
+                else:
+                    self.assertEqual('newest_first', await provider.suggest_order(direction, native_scope))
+                self.assertEqual(['resume'], kernel.events)
+                self.assertTrue(await provider.stop_and_reconcile(native_scope))
+                self.assertFalse(Path(kernel.environment[REQUEST_ENV]).parent.exists())
+                with self.assertRaises(ProcessSelectedStoryError) as reused:
+                    await provider.suggest_order(direction, native_scope)
+                self.assertEqual('invalid_input', reused.exception.category)
+                self.assertEqual(['resume'], kernel.events)
+                self.assertTrue(await provider.close())
+
+    async def test_recall_exchange_binds_private_utf8_packet_and_validates_pinned_reply(self):
+        topic = '海边 birthday'
+        decision = {'concepts': [['海边', 'beach'], ['birthday', '生日']]}
+        for replacement in ({}, {'operation_id': str(uuid.uuid4())}, {'model': 'story-model'},
+                            {'version': True}, {'result': {'concepts': [], 'answers': []}},
+                            {'result': {'concepts': [['b\x00each']]}},
+                            {'result': {'concepts': [['sea'], ['SEA']]}}):
+            with self.subTest(replacement=replacement):
+                native_scope = PreparationScope(str(uuid.uuid4()), time.monotonic() + 5,
+                                                threading.Event(), time.monotonic)
+
+                def writer(environment):
+                    request = Path(environment[REQUEST_ENV]).read_bytes()
+                    self.assertIn(topic.encode('utf-8'), request)
+                    self.assertEqual({'version': 1, 'kind': 'agent_thread_recall_v1',
+                        'operation_id': native_scope.operation_id, 'text': topic}, json.loads(request))
+                    response = {'version': 1, 'operation_id': native_scope.operation_id,
+                                'model': 'qwen-local', 'result': decision} | replacement
+                    path = Path(environment[RESPONSE_ENV])
+                    path.write_bytes(json.dumps(response, ensure_ascii=False).encode('utf-8'))
+                    path.chmod(0o600)
+
+                kernel = FileKernel(writer)
+                launch = NativeStoryLaunch(EXE, EXE_HASH, (EXE, '-I', '-B', 'synthetic_worker.py'),
+                                           '/synthetic', {'PATH': '/synthetic/bin'})
+                provider = ProcessAgentDecisionProvider(launch, 'qwen-local', enabled=True,
+                    kernel_factory=lambda: kernel, cleanup_seconds=.05)
+                for bad_topic in (' ', '沙'*86, {'text': topic, 'history': []}):
+                    with self.assertRaises(ProcessSelectedStoryError) as invalid:
+                        await provider.expand_recall(bad_topic, native_scope)
+                    self.assertEqual('invalid_input', invalid.exception.category)
+                self.assertEqual([], kernel.events)
+                if replacement:
+                    with self.assertRaises(ProcessSelectedStoryError) as invalid:
+                        await provider.expand_recall(topic, native_scope)
+                    self.assertEqual('invalid_response', invalid.exception.category)
+                else:
+                    self.assertEqual(decision, await provider.expand_recall(topic, native_scope))
+                self.assertEqual(['resume'], kernel.events)
+                self.assertTrue(await provider.stop_and_reconcile(native_scope))
+                self.assertFalse(Path(kernel.environment[REQUEST_ENV]).parent.exists())
+                self.assertTrue(await provider.close())
 
 
 class AgentWorkspaceIntegrationTests(unittest.IsolatedAsyncioTestCase):

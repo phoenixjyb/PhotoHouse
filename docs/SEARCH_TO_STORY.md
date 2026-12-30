@@ -1,8 +1,43 @@
 # Select search results for a story
 
-This is a local Web/API source increment dated November 14, 2026. It does not
-deploy Windows services, activate a model, change household stories, or publish
-an Android build. GitHub Actions remain paused.
+The December 28 changes are available for local Web/API review. Windows,
+household data and model settings remain unchanged. GitHub Actions remain paused.
+
+## Preview a themed story / 预览主题故事
+
+In the local review build, type or say “Find our Taiyuan trip, choose the best
+moments, and prepare a birthday story” in ordinary private Search. The named
+place must match a reviewed location on the media. After an ordinary search,
+you can also use **Suggest moments for…**. Pick a birthday, trip, growing up
+or everyday story. The menu fills in a question for you to edit and send.
+For a spoken follow-up, try “Choose the best moments and prepare a birthday
+story”. If you have manual picks, first turn on **Keep picks across searches**
+for voice. Listening ends when the suggestions appear.
+
+Review up to six suggested shots, spread across recorded days with photo and
+video variety when possible. Existing eligible kept picks come first. Suggestions
+are chronological, with undated items last. The preview considers at most 60
+results from the first, middle and last pages. It does not score visual quality
+or need a model. Deselect any suggestions you do not want, then choose
+**Prepare draft** or **Cancel**. Only after you choose **Prepare draft** does
+the app recheck the sources and prepare an editable themed chapter outline. It
+does not automatically write or generate prose, save or share a story, or
+change media.
+
+在本地审阅版的普通私密搜索中，输入或说“找一下我们太原旅行的照片和视频，挑几个精彩瞬间，准备一个生日故事”。
+地点须与已确认的拍摄地点匹配。也可以在搜索后点 **让小贾建议故事画面…**，选择生日、旅行、成长或日常主题。
+小贾只会把问题填入输入框，等你修改、发送。如果已经手动勾选画面，语音追问前请先开启 **跨搜索保留选择**。
+试着说“从这些结果里挑几个精彩瞬间，做成生日故事”。出现建议后，语音会话会结束，方便你核对画面。
+
+预览最多建议六个画面，尽可能覆盖不同的拍摄日期，并兼顾照片和视频。符合条件的
+已保留画面排在前面；建议按时间排列，日期未知的放在最后。预览只考虑首页、中间页
+和末页的结果，最多 60 项。筛选依据是日期和媒体类型，无需调用模型或评估画质。可以取消勾选不想要
+的建议，再点 **准备草稿** 或 **取消**。只有明确点击 **准备草稿** 后，应用才会
+重新核对来源，准备可编辑的主题章节大纲。小贾不会自动撰写正文、保存或分享故事，
+也不会修改媒体。
+
+Local checks use synthetic fixtures and simulated speech. Windows deployment
+and family-device acceptance are pending.
 
 ## Family flow
 
@@ -10,17 +45,33 @@ an Android build. GitHub Actions remain paused.
    In **Search conditions**, choose an exact date range or clear an active type
    or text filter. Review the proposed change in the composer and send it
    to apply it to the current search.
-2. Select individual photos and videos. The count shows the 24-frame limit.
-   Selections initially keep click order across pages of the same result set;
-   duplicate IDs never add a frame.
+2. Select individual photos and videos. You can pick up to 24 frames at a time.
+   To combine photos from one search with videos from another, turn on
+   **Keep picks across searches** after the first pick. The order follows
+   your clicks, and a frame can only appear once.
 3. Open **Review selection order** to move a frame earlier or later, or remove
    it, including choices from earlier result pages. These buttons work with
-   keyboard Enter/Space and have English/Chinese accessible labels. Reordering
-   keeps all selected frames and creates no search or model request. Use
-   **Clear selection** to start over. Unselected controls are disabled at 24.
-4. Choose **Shape a story with selected frames**. A fresh current-result
-   read must confirm the source and access before the editor opens with exactly
-   those frames. Existing unsaved-work guards still apply.
+   keyboard Enter/Space and have English/Chinese accessible labels. Use
+   **Clear selection** to start over. At 24, remove a pick before adding another.
+
+   With two or more picks, try “Sort my picks oldest first” before opening the
+   editor. Speech ends for review. The date buttons give the same on-device
+   preview. Check the thumbnails, then choose **Apply this order** or **Cancel**.
+   Same-day picks keep their relative order. A missing or invalid date leaves
+   the item in its original slot. Applying changes only your selection.
+
+   在 **查看选择顺序** 中可以手动调整或移除画面。选好至少两项后，打开编辑器前
+   可以说“把我选的从早到晚排一下”。通话会结束，方便你核对缩略图。也可以直接点
+   **从早到晚** 或 **从晚到早**。同一天的画面保持原顺序，日期未知的留在原位。
+   点 **确认应用此顺序** 只会调整选择，不会保存故事。
+
+   See [Jude's guide](JUDE_ASSISTANT.md) for the optional local suggestion
+   control and its privacy limits.
+
+4. Ask Jude to “Make a story from my picks” for a final review or go straight
+   to **Shape a story with selected frames**. The editor checks access to the
+   current result and any earlier source pages. Existing unsaved-work guards
+   still apply. You choose whether to use your wording as writing guidance.
 5. Build, edit, review, and save using the existing story editor. Selecting or
    opening frames does not build, generate, save, publish, or play a story.
 
@@ -33,8 +84,12 @@ results and filters available for selection. When the reply confirms the same
 authorized result, the question prepared by **Why this match?** also keeps
 your selections in order, including picks from other pages.
 
-A new or refined search clears the selection, including one that needs
-clarification. Switching conversations or accounts, changing libraries, losing
+By default, a new or refined search clears the selection. With the option on,
+ordinary results in the same private chat can keep picks even when the new
+search returns zero matches. If Jude asks for clarification with the original
+search context intact, only the count remains visible. Answer in this open
+chat to resume the picks. A reload at that point discards the pending choice.
+Switching conversations or accounts, changing libraries, losing
 access, and signing out also clear it. After a refresh in the same browser tab,
 reopen the same Jude conversation to resume your ordered picks for a new story
 from an ordinary search. PhotoHouse keeps the result identifiers and page numbers
@@ -48,13 +103,14 @@ existing GET-only recovery flow.
 ## Ordinary result pages
 
 The existing scene page contract remains separate. Ordinary v1/v2/v3 searches
-use an optional `GET /assistant/workspace/v1/result-page-capabilities?library_id=…`
-with the closed response `{version:1, available:boolean, page_size:20}`. Older
-servers retain their first-page behavior when this capability is unavailable.
+use an optional `GET /assistant/workspace/v1/result-page-capabilities?library_id=…`.
+The base response is `{version:1, available:boolean, page_size:20}`. Only
+clients sending `X-PhotoHouse-Pick-Version: 1` can receive the additional
+`earlier_picks` flag. Without an affirmative flag the option stays hidden.
 
 `POST /assistant/workspace/v1/threads/{thread}/requests/{request}/result-pages`
-is a read-only continuation. Its body is exactly `version`, `library_id`,
-`expected_revision`, and `page`; it accepts no client-supplied filters or query.
+is a read-only continuation. Its v1 body is exactly `version`, `library_id`,
+`expected_revision`, and `page`. It accepts no client-supplied filters or query.
 The original search version is negotiated in `X-PhotoHouse-Search-Version` for
 v2/v3, with no header for v1. It returns the bound library, thread, request,
 revision, search version, binding, fingerprint, page, page size, total,
@@ -67,6 +123,21 @@ policy, rechecks authorization/source and the unchanged stored request, and
 returns no cards on a conflict. Paging invokes no language planner or encoder
 and creates no conversation turn. Ordinary page requests use the existing
 5,000-page request bound and 20-item page size.
+
+For an earlier pick, the same URL still names the latest completed search.
+The v2 body adds just `pick_source`, an earlier completed request ID. Both
+records must be unexpired and match the same account, library, thread,
+search version and source binding before and after the read. The server
+rechecks the earlier result page and returns its fingerprint and cards,
+echoing `pick_source` and version 2. Each distinct earlier page is checked
+once per handoff. A temporary refusal blocks opening and allows a retry.
+Stale or unauthorized results cannot open the editor.
+
+Use `PH_CROSS_SEARCH=1` alongside either generated journey below.
+`PH_JOIN_SELECTED_STORY=1` covers ordering across searches, reload, explicit
+writing guidance, chapter edits and reopening a reviewed story.
+`PH_JOIN_VOICE_SEARCH=1` covers bilingual history, date clarification and
+voice-to-review with simulated speech.
 
 Pages are a temporary view of the original result. Returning to the first
 results rechecks the current saved request and conversation before enabling
@@ -196,3 +267,22 @@ timings remain open. Run this path with the installed Web tools:
 ```sh
 PH_JOIN_SELECTED_STORY=1 node server/tests/security/test_assistant_story_selection_browser.cjs
 ```
+
+### WebKit and voice follow-ups
+
+With Playwright WebKit already available, run either of these local journeys.
+Omit `--webkit` to use the configured Chromium browser.
+
+```sh
+PH_JOIN_SELECTED_STORY=1 node server/tests/security/test_assistant_story_selection_browser.cjs --webkit
+PH_JOIN_VOICE_SEARCH=1 node server/tests/security/test_assistant_story_selection_browser.cjs --webkit
+```
+
+The voice journey uses generated microphone frames and simulated speech
+recognition and playback. It checks Chinese and English follow-ups, which
+thumbnails appear under each reply, and whether Pause protects existing
+picks. Both journeys use an isolated login and synthetic media. The WebKit
+test bridge keeps the fixture session in memory and forwards the generated
+WAV as bytes because intercepted requests can omit cookies and Blob bodies.
+Real cookie handling, microphone permission, audio playback and touch
+behavior still need a physical device.

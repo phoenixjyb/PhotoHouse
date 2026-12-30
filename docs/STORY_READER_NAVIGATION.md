@@ -20,6 +20,39 @@ Late preview errors and detached video controls likewise recheck the current
 reader and DOM attachment before changing the stage or opening media.
 Signing out clears the controls and live position notice.
 
+Selecting a chapter or using Previous or Next reveals the new opening frame
+inside the reader when it would otherwise be out of view. Focus stays on
+the chapter control when it remains visible and enabled. On a short screen
+it can move to the selected thumbnail. This behavior does not run during
+playback, image retries or language changes.
+
+### Return after a reload · 刷新后继续阅读
+
+In a saved story with at least two frames, select a photo or video and
+choose **Save my place in this tab for 30 min**. The tab holds one bookmark.
+Saving a new one replaces the previous one. After a reload, open the story
+again and select **Return to chapter …, frame …**. Video playback requires
+another tap. The bookmark records which frame you chose. Video playback
+starts from the beginning.
+
+在至少有两个画面的已保存故事里，选中照片或视频，点 **在此标签页记住这里 30 分钟**。
+每个标签页只保留一个书签，新书签会覆盖旧书签。刷新后重新打开
+同一则故事，点 **回到第 … 章第 … 个画面**。视频需要另外点开播放。书签
+只记录选中的画面。视频从头播放。可以随时移动或移除书签。
+
+Opening or playing a story alone writes no bookmark. Ordinary reading
+positions stay in memory. The optional tab entry contains an expiry, two
+zero-based positions and a SHA-256 digest that binds them to the account,
+library, story revision, chapter and asset. It contains no raw identifiers,
+titles, prose, media, URLs or credentials. The digest is a consistency
+check. Access still requires a fresh authorized story detail read after a
+reload. The entry cannot request a story, change rights or save an edit.
+
+The tab ignores expired bookmarks and discards malformed entries on read.
+Signing out or switching libraries clears the marker. Browsers may copy
+session storage when duplicating a tab. The same scope and time checks
+still apply. Removing the bookmark leaves the story untouched.
+
 ## Phone reader
 
 The selected frame is bound to current account, library, access generation,

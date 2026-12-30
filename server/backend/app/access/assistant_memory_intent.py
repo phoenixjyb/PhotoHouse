@@ -35,6 +35,19 @@ _QUOTES = {
 }
 _TERMINAL_SPOKEN_PUNCTUATION = frozenset('。！？!?.,，；;：:、…')
 
+# Keep the subject explicit. “Photos of the picnic” and “write a story
+# about the picnic” must never query saved writing. Only the topic varies.
+_ZH_TOPIC = re.compile(
+    r'(?:小贾[，, ]+)?(?:(?:请|能不能|能否|可以)?(?:帮我|给我)?'
+    r'(?:找一下|找找|找|查找|搜索)|有没有|有(?=.+吗$))'
+    r' *(?:关于|有关)(?P<topic>.+?)的 *(?:已保存的)?(?:家庭)?'
+    r'(?P<kind>故事|回忆录|回忆册|回忆)(?:吗|呢)?')
+_EN_TOPIC = re.compile(
+    r'(?:jude[, ]+)?(?:(?:(?:can|could|would) you (?:please )?|please )?'
+    r'(?:find|show me|look for)|(?:do (?:we|i) have|are there)) '
+    r'(?:(?:a|my|our|any|the) )?saved (?P<kind>story|stories|memoirs?|memories) '
+    r'about (?P<topic>.+)', re.ASCII | re.IGNORECASE)
+
 
 @dataclass(frozen=True, slots=True)
 class SavedMemoryIntent:
@@ -104,5 +117,20 @@ def parse_saved_memory_command(text):
         remainder = _english_remainder(command, prefix)
         if remainder is not None:
             return SavedMemoryIntent(kind, _normalize_phrase(remainder))
+
+    # Try conversational forms after the established literal prefixes, so
+    # “find saved story About Time” keeps the complete title.
+    if '\n' not in command:
+        spoken = command.rstrip(''.join(_TERMINAL_SPOKEN_PUNCTUATION)).rstrip()
+        match = _ZH_TOPIC.fullmatch(spoken) or _EN_TOPIC.fullmatch(spoken)
+        if match:
+            noun = match['kind'].casefold()
+            if noun in ('故事', 'story', 'stories'):
+                kind = 'story'
+            elif noun in ('回忆录', '回忆册', 'memoir', 'memoirs'):
+                kind = 'memoir'
+            else:
+                kind = None
+            return SavedMemoryIntent(kind, _normalize_phrase(match['topic']))
 
     return None

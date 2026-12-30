@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 import json
 import re
 from pathlib import Path
+from threading import BoundedSemaphore
 import time
 import uuid
 from urllib.parse import urlencode
@@ -18,6 +19,7 @@ from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 
 from .library import LibraryRoute, _integer, _query
+from .media import MediaRuntime, verified_prepared_video_provider
 from .promotion import (PROMOTE_OPERATION, PromotionPlanner, PromotionReview,
                         _operator, promote_and_assign)
 from .provisioning import PlanRejected
@@ -27,12 +29,47 @@ from .runtime import ExistingDatabase
 from .service import AccessDenied, AccessService
 from .transport import TransportError, _body, _runtime, credentials_from_request
 from .upload import UploadRuntime
+from .upload_playback import APPROVED, UploadPlayback
 from .upload_preparation import automatic_photo_progress
 from .upload_video_preview import render_video_preview
 from ..home_feed import Refused
 from ..photo_delivery import PhotoCache, source_pin
 
 router = APIRouter(route_class=LibraryRoute)
+_PLAYBACK_REVIEWS = BoundedSemaphore(1)
+
+
+def _playback_enabled(media, library):
+    return (isinstance(media, MediaRuntime) and isinstance(media.upload_playback, UploadPlayback)
+            and media.upload_playback.library == library)
+
+
+def _stopped_receipts(media, db):
+    """Read the signed index once. Never open originals or prepare media here."""
+    registry = media.upload_playback
+    base = media.prepared_videos
+    if base is not None:
+        base = verified_prepared_video_provider(media)
+        base.current()
+    registry.check(*media.original_roots, media.derived_root, getattr(media.photo_cache, 'root', None),
+                   getattr(base, 'index', None), getattr(base, 'root', None))
+    stopped = []
+    for key, row in registry.load(db).items():
+        if not isinstance(row, dict) or row.get('state') not in ('running', 'retry', 'ready', 'failed'):
+            raise ValueError('Invalid playback state')
+        if row['state'] != 'failed':
+            continue
+        receipt, source = row.get('receipt'), row.get('source')
+        if (not re.fullmatch('[1-9][0-9]{0,18}', key) or int(key) >= 2**63
+                or type(receipt) is not int or not 0 < receipt < 2**63
+                or not isinstance(source, str) or not re.fullmatch('[0-9a-f]{64}', source)):
+            raise ValueError('Invalid playback registration')
+        # An existing prepared entry always takes precedence in the viewer.
+        if base is None or int(key) not in base.entries:
+            stopped.append((int(key), receipt, source))
+    return stopped
+
+
 SOURCE = ''' FROM access_uploads u JOIN assets a ON a.id=u.asset_id
     JOIN access_accounts p ON p.id=u.account_id
     JOIN access_memberships m ON m.account_id=p.id AND m.library_id=?
@@ -256,6 +293,45 @@ class UploadReviewRuntime:
                     preview_url=f'/admin/uploads/{r[0]}/preview?' + urlencode({'library': library})) for r in rows]
                 return result
 
+    def stopped_videos(self, token, library, page, media):
+        """Current owner and operator only. Keep the approval inbox independent."""
+        with self._database(read_only=True)() as db:
+            access = self._service(db)
+            with access._transaction():
+                actor = self._owner(access, token, library)
+            if not _playback_enabled(media, library):
+                raise TransportError(503, 'Playback review unavailable')
+            if not _PLAYBACK_REVIEWS.acquire(blocking=False):
+                raise TransportError(429, 'Playback review busy')
+            try:
+                try:
+                    failures = json.dumps(_stopped_receipts(media, db))
+                except (ValueError, Refused, OSError):
+                    raise TransportError(503, 'Playback review unavailable') from None
+                # Verify the audience again after reading the registry. Match
+                # all three fields before paging so stale rows cannot obscure
+                # a current failure or expose another contributor's uploads.
+                deadline = time.monotonic() + 3
+                db.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
+                with access._transaction():
+                    if self._owner(access, token, library) != actor:
+                        raise AccessDenied('Access denied')
+                    rows = db.execute('SELECT a.id,u.created_at' + APPROVED + '''
+                        AND (a.id,u.id,u.sha256) IN (
+                            SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]'),
+                                   json_extract(value,'$[2]') FROM json_each(:stopped))
+                        AND EXISTS (SELECT 1 FROM access_memberships m
+                            JOIN access_accounts p ON p.id=m.account_id AND p.state='active'
+                            WHERE m.account_id=u.account_id AND m.library_id=:library
+                            AND m.status='approved' AND (m.expires_at IS NULL OR m.expires_at>:now))
+                        AND typeof(u.created_at)='integer' AND u.created_at BETWEEN 0 AND :now
+                        ORDER BY u.id DESC LIMIT 11 OFFSET :offset''',
+                        dict(library=library, now=access._now(), stopped=failures, offset=(page-1)*10)).fetchall()
+                return dict(library_id=library, page=page, has_more=len(rows) > 10,
+                            items=[dict(asset_id=str(aid), created_at=created) for aid, created in rows[:10]])
+            finally:
+                _PLAYBACK_REVIEWS.release()
+
     def automatic_photo_progress(self, token, library):
         with self._database(read_only=True)() as db:
             deadline = time.monotonic() + 3
@@ -384,10 +460,19 @@ async def set_upload_auto_policy(member_id: str, request: Request):
 @router.get('/admin/uploads')
 async def upload_inbox(request: Request):
     token, _ = credentials_from_request(request, allow_query=True)
-    query = _query(request, {'library', 'page'})
-    result = await run_in_threadpool(_call, _review_runtime(request), 'list', token,
-        query['library'], _integer(query.get('page', '1'), 100000))
-    return JSONResponse(result)
+    query = _query(request, {'library', 'page', 'playback'})
+    library, page = query['library'], _integer(query.get('page', '1'), 100000)
+    runtime = _review_runtime(request)
+    media = getattr(request.app.state, 'media_runtime', None)
+    if 'playback' in query:
+        if query['playback'] != 'stopped':
+            raise TransportError(400, 'Invalid request')
+        return JSONResponse(await run_in_threadpool(runtime.stopped_videos, token, library, page, media))
+    result = await run_in_threadpool(_call, runtime, 'list', token, library, page)
+    headers = {}
+    if result['can_review'] and _playback_enabled(media, library):
+        headers['X-PhotoHouse-Playback-Review'] = 'stopped-v1'
+    return JSONResponse(result, headers=headers)
 
 
 @router.get('/admin/automatic-photo-progress')

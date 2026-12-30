@@ -23,7 +23,7 @@ from app.access.assistant_search import SearchRuntime, name_hits
 from app.access.assistant_speech import LocalAssistantAsr
 from app.access.discovery_transport import DiscoveryRuntime
 from app.access.transport import AccessRuntime
-from app.access.service import AccessService
+from app.access.service import AccessDenied, AccessService
 from app.main import create_app
 from phone_discovery_fixture import create, reviewed, TOKEN, SECOND, OTHER, NOW
 
@@ -166,7 +166,7 @@ class AssistantJointSearchTests(unittest.TestCase):
             refined = self.turn('只看视频', context=initial['context']).json()
             self.assertEqual(refined['kind'], 'results', refined)
             self.assertEqual(refined['filters'], {**initial['filters'], 'media': ['video']})
-            self.assertEqual(calls, ['search', 'entities', 'search'])
+            self.assertEqual(calls, ['search_and_entities', 'search'])
 
             calls.clear()
             followup = self.turn('only the videos where we were celebrating indoors',
@@ -178,7 +178,42 @@ class AssistantJointSearchTests(unittest.TestCase):
             self.assertIn('No new result search was run', followup['reply'])
             # One search replays the saved scope for authorization/source
             # revalidation; no second search is run for the ambiguous wording.
-            self.assertEqual(calls, ['search', 'entities'])
+            self.assertEqual(calls, ['search_and_entities'])
+
+    def test_combined_read_matches_separate_page_and_aliases_and_keeps_both_limits(self):
+        first = self.turn('find photos containing "海边"').json()
+        context = first['context']
+        runtime = SearchRuntime(self.discovery_runtime)
+        page = dict(filters=context['filters'], binding=context['binding'], page=1, page_size=20,
+                    fingerprint=context['fingerprint'])
+        def read(action, **kwargs):
+            return runtime.call(action, TOKEN, 'family-a', lambda: False, kwargs)
+
+        for words in ('只看示例儿童', 'only Sample Adult', 'only videos'):
+            with self.subTest(words=words):
+                combined = read('search_and_entities', **page, words=words)
+                matches = combined.pop('_turn_entities')
+                self.assertEqual(combined, read('search', **page))
+                self.assertEqual(matches, read('entities', words=words, binding=context['binding']))
+                counted = dict(page, date_scope='image', day_words=words, peak=True)
+                dated = read('counted_search', **counted, entity_words=words)
+                self.assertEqual(dated.pop('_turn_entities'), matches)
+                self.assertEqual(dated, read('counted_search', **counted))
+                self.assertEqual('_day_ties' in dated, words == 'only videos')
+        with self.assertRaises(d.DiscoveryChanged):
+            read('search_and_entities', **dict(page, fingerprint='0'*64), words='only videos')
+        with self.assertRaises(d.DiscoveryCancelled):
+            runtime.call('search_and_entities', TOKEN, 'family-a', lambda: True,
+                         dict(page, words='only videos'))
+        with self.assertRaises(d.DiscoveryCancelled):
+            runtime.call('counted_search', TOKEN, 'family-a', lambda: True,
+                         dict(counted, entity_words='only videos'))
+        with self.assertRaises(d.DiscoveryUnavailable):
+            with patch.object(self.discovery_runtime.budget, 'response_bytes', 1):
+                read('search_and_entities', **page, words='only videos')
+        with self.assertRaises(d.DiscoveryUnavailable):
+            with patch.object(self.discovery_runtime.budget, 'response_bytes', len(d.packed(combined))-1):
+                read('search_and_entities', **page, words='only videos')
 
     def test_mixed_refinement_preserves_people_and_date(self):
         initial = self.turn('find示例儿童2032年9月的photos').json()
@@ -581,6 +616,65 @@ class AssistantJointSearchTests(unittest.TestCase):
         self.assertEqual(body['kind'], 'results', body)
         self.assertEqual(body['filters'], {'media': ['image'], 'text': 'Family beach'})
         self.assertEqual([item['id'] for item in body['items']], ['101'])
+
+    def test_lexical_provenance_follows_hard_filters_but_binding_includes_all_scoped_captions(self):
+        self.install(self.date_media_index())
+        caption_digests = []
+        digest = d.digest
+
+        def record_digest(value):
+            if type(value) is tuple and len(value) == 7:
+                caption_digests.append(value[0])
+            return digest(value)
+
+        with patch.object(d, 'digest', side_effect=record_digest):
+            response = self.turn('find photos from 2032-09-02 containing "海边"')
+        self.assertEqual(response.status_code, 200, response.text)
+        result = response.json()
+        self.assertEqual([item['id'] for item in result['items']], ['103'])
+        self.assertEqual(set(caption_digests), {2})
+        reasons = result['items'][0]['match_reasons']
+        self.assertIn({'source': 'generated_caption', 'source_id': '2',
+                       'revision': digest((2, 103, '海边 at sunset', 16, 16, 0, 0))}, reasons)
+
+        followup = self.turn('只看视频', context=result['context'])
+        self.assertEqual(followup.status_code, 200, followup.text)
+        self.assertEqual(followup.json()['filters'], {**result['filters'], 'media': ['video']})
+        self.assertEqual(followup.json()['items'], [])
+
+        # This caption failed the date predicate, but its edit still makes the
+        # prior result stale because the reviewed scope includes the asset.
+        self.mutate("UPDATE captions SET text='edited after result' WHERE id=1")
+        stale = self.turn('只看视频', context=result['context'])
+        self.assertEqual(stale.status_code, 409, stale.text)
+        self.assertNotIn('edited after result', stale.text)
+
+    def test_interrupted_caption_provenance_does_not_publish_or_bypass_reauthorization(self):
+        engine = SearchRuntime(self.discovery_runtime)
+        cancelled = False
+        digest = d.digest
+
+        def interrupt_at_caption(value):
+            nonlocal cancelled
+            if type(value) is tuple and len(value) == 7:
+                cancelled = True
+            return digest(value)
+
+        with engine.turn_scope():
+            scope = engine.call('entities', TOKEN, 'family-a', lambda: False, {'words': 'photos'})
+            values = {'binding': scope['binding'], 'filters': {'text': '海边', 'media': ['image']}}
+            with patch.object(d, 'digest', side_effect=interrupt_at_caption):
+                with self.assertRaises(d.DiscoveryCancelled):
+                    engine.call('search', TOKEN, 'family-a', lambda: cancelled, values)
+
+            result = engine.call('search', TOKEN, 'family-a', lambda: False, values)
+            self.assertEqual([item['id'] for item in result['items']], ['103', '101'])
+            for item in result['items']:
+                self.assertEqual(len(item['match_reasons']), 2)
+
+            self.mutate("UPDATE access_memberships SET status='revoked' WHERE account_id='one'")
+            with self.assertRaises(AccessDenied):
+                engine.call('search', TOKEN, 'family-a', lambda: False, values)
 
     def test_projected_search_refines_at_row_limit_and_explains_unavailable_text(self):
         self.mutate("UPDATE assets SET taken_at='2032-09-03' WHERE id=102")

@@ -8,8 +8,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'backend'))
 
 from app.access.search_explanation import (
+    capture_day_request,
     describe_empty_query, describe_filter_query, explain_filters, no_results_guidance,
-    people_scope_notice, describe_count_query, explain_count, search_history_action, asks_for_both,
+    people_scope_notice, describe_count_query, explain_count, search_history_action, asks_for_both, result_date_scope,
 )
 
 
@@ -19,23 +20,92 @@ def test_history_requires_a_whole_utterance_and_never_swallows_filters_or_effect
         assert search_history_action(words) == 'previous'
     for words in ('请回到上次有结果的搜索！', 'Go back to the last search with matches.'):
         assert search_history_action(words) == 'matches'
-    for words in ('撤销刚才的筛选吧', 'Can we undo the last filter?'):
+    for words in ('撤销刚才的筛选吧', 'Can we undo the last filter?', '刚刚那个筛选撤掉吧', 'Undo that filter'):
         assert search_history_action(words) == 'filter'
+    for words in ('Undo that.', 'Actually, undo that', 'Could you undo that change?',
+                  '撤销上一步', '撤销刚才的操作', '把刚才那一步撤销吧'):
+        assert search_history_action(words) == 'step'
     for words in ('给我看刚才找到的那些', 'Show me what you just found.'):
         assert search_history_action(words) == 'recent'
+    for words in ('Go back two searches.', 'Could we go back ２ searches?', '回到上上次搜索',
+                  '能返回上上一次搜索吗？', '回到上上次的搜索'):
+        assert search_history_action(words) == 'two_back'
+    for words in ('Go back to the first search.', 'Take me back to the original search, please.',
+                  '回到最初的搜索', '请返回第一次搜索吧。'):
+        assert search_history_action(words) == 'first'
     for words in ('那两种都看吧', 'Could we see both?', 'Show us both, please.'):
         assert asks_for_both(words)
         assert search_history_action(words) is None
     for words in ('go back', 'previous page', '上个月', '上一张', '“上一组结果”', '撤销删除',
+                  'undo', 'undo that album', 'don’t undo that', '撤销上一步然后分享', '“撤销上一步”',
                   'do not undo the last filter', 'undo the last filter and open one', '撤销上一次筛选并分享',
                   'show me both people', '两种都看然后删除', 'find photos containing "show me both"',
                   '回到上一次搜索并打开第一张', 'show the previous results without Jane',
-                  'find photos containing "go back one search"', 'do not go back one search', None):
+                  'find photos containing "go back one search"', 'do not go back one search',
+                  'go back two months', 'go back two searches and open the first', '回到最初的搜索并且只看照片',
+                  'go back to the first result', '"go back two searches"', '找包含“回到上上次搜索”的照片',
+                  'do not go back to the first search', None):
         assert search_history_action(words) is None
         assert not asks_for_both(words)
 
 
+def test_capture_span_questions_do_not_override_ordinals_filters_or_actions():
+    for expected, words in (
+            ('all', '请问，最早和最晚 是哪天拍的？'), ('all', 'What dates do these results cover?'),
+            ('all', 'How far back do these go, please?'), ('all', '这些结果从哪天到哪天？'),
+            ('image', 'Please, when were these pictures taken?'), ('image', '这些照片都是哪天拍的？'),
+            ('video', 'When were these videos recorded?'), ('video', '请 这些视频 是什么时候录的？')):
+        assert result_date_scope(words) == expected
+        assert not describe_count_query(words)
+    for words in ('When were these taken in May?', 'When was the first photo taken?', 'What dates did I select?',
+                  'these dates only', 'How far back do these go? Open the oldest', '"When were these photos taken?"',
+                  '这些视频是哪天拍的，同时删除', '第二页最早和最晚是哪天拍的', '这段视频是什么时候拍的', None):
+        assert result_date_scope(words) is None
+
+
+def test_capture_day_requires_a_complete_request_for_a_day_in_these_results():
+    for words, expected in (
+            ('Show just the earliest day', ('first', None)),
+            ('And the earliest day?', ('first', None)),
+            ('And how about the latest date?', ('last', None)),
+            ('Could you show me the most recent day, please?', ('last', None)),
+            ('What about videos from the latest day?', ('last', 'video')),
+            ('Only photos on the earliest recorded date', ('first', 'image')),
+            ('Only show the ones from the earliest day', ('first', None)),
+            ('Can we just see the videos from the latest day?', ('last', 'video')),
+            ('Show the day with the most photos', ('peak', 'image')),
+            ('Could you show me the day with the most videos, please?', ('peak', 'video')),
+            ('What about the busiest day?', ('peak', None)),
+            ('只看照片最多的那一天', ('peak', 'image')),
+            ('请给我看看拍的视频最多的那天吧', ('peak', 'video')),
+            ('请帮我看看最早那天的照片。', ('first', 'image')),
+            ('只看最晚 那天', ('last', None)),
+            ('那最早的一天呢？', ('first', None)),
+            ('看看最晚一天拍的照片', ('last', 'image')),
+            ('那就看最近那一天录的视频吧', ('last', 'video'))):
+        assert capture_day_request(words) == expected
+        assert result_date_scope(words) is None
+    for words in ('Open the oldest one', 'Show me the latest video', 'Show the first day of August',
+                  'And the earliest day of January', 'And the latest day, open the first one',
+                  'Which day had the most photos?', 'Show the day with the most photos of Jane',
+                  'Show the busiest day in August', '只看照片最多的那一天并分享', '“只看视频最多的那天”',
+                  'Show me the latest day and delete them', 'Show videos from the latest day with Jane',
+                  'Find photos containing "the earliest day"', 'Not the most recent day',
+                  '最早是哪天', '只看最早那天在北京的', '只看最晚那天的照片，然后打开它',
+                  '不要最晚那天的', '看第一天的照片', '第二页最早那天', '“只看最早那天”', '最近一天', '最近的一天', None):
+        assert capture_day_request(words) is None
+
+
 def test_count_phrases_do_not_absorb_new_filters_or_other_commands():
+    for words in ('这些里面有没有视频？', '其中有视频吗', '这里面有没有照片', '刚才的结果里有照片吗',
+                  'Do these include any photos?', 'Are there any videos in these results?',
+                  'Are any of those videos?', 'Do those results contain videos?'):
+        assert describe_count_query(words)
+    for words in ('Any videos?', 'Do we have any videos?', '有没有照片', '只看视频',
+                  '这些里面有没有视频，帮我打开', '这些里面有哪些视频要分享', '有视频吗',
+                  'Are there videos in these results about Jane?', 'Are any of those videos? Send them.',
+                  'Find photos containing "Are any of those videos?"'):
+        assert not describe_count_query(words)
     for words in ('How many?', ' HOW   MANY RESULTS？ ', '有几张照片？', '照片和视频各有多少',
                   'How many photos is that?', 'How many did you find in total?',
                   'How many are there altogether?', '一共找到了多少张照片？', '那一共找到了几张？'):
@@ -47,6 +117,10 @@ def test_count_phrases_do_not_absorb_new_filters_or_other_commands():
     assert explain_count(6, counts, {}, 'en') == (
         'This search has 6 results, including 3 photos, 1 video and 2 other items.')
     assert explain_count(6, counts, {}, 'zh') == '当前查找共 6 项，3 张照片、1 段视频和 2 项其他素材。'
+    assert explain_count(3, {'image': 3}, {'media': ['image']}, 'zh', question='这些里面有没有视频？') == (
+        '现在只查照片，找到 3 张。说“只看视频”就能切换，其他条件不变。')
+    assert explain_count(1, {'video': 1}, {'media': ['video']}, 'en', question='Are any of these photos?') == (
+        'The current filter excludes photos. Say “Only photos” to switch and keep your other filters.')
 
 
 def test_filter_query_recognition_is_closed_and_normalized():

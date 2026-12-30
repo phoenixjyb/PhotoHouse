@@ -9,8 +9,8 @@ from datetime import date
 import re
 
 from . import discovery as d
-from .assistant_query_plan import (_CONTENT_INTRO, _MEDIA, _QUOTE, _REFINE_OPEN,
-                                   _SEARCH_OPEN, _extract_dates,
+from .assistant_query_plan import (_CONTENT_INTRO, _MEDIA, _QUOTE, _command_end,
+                                   _extract_dates, _media_quantifier,
                                    _remove_occurrences)
 
 
@@ -86,6 +86,9 @@ def scene_view(words: str, today: date, labels) -> str:
         if date_error is not None or len(date_residue) != len(folded):
             raise ValueError
         masked = _remove_occurrences(date_residue, labels)
+        if span := _media_quantifier(folded):
+            start, end = span
+            masked = masked[:start] + ' ' * (end - start) + masked[end:]
         for _kind, pattern in _MEDIA:
             masked = pattern.sub(lambda match: ' ' * len(match.group(0)), masked)
 
@@ -93,11 +96,9 @@ def scene_view(words: str, today: date, labels) -> str:
         # unquoted query. Do not reinterpret a later scene word as a command
         # just because earlier hard conditions have already been hidden.
         command_start = len(folded) - len(folded.lstrip())
-        command_words = folded[command_start:]
-        command = _SEARCH_OPEN.match(command_words) or _REFINE_OPEN.match(command_words)
-        if command is not None:
-            start, end = command_start + command.start(), command_start + command.end()
-            masked = masked[:start] + ' ' * (end - start) + masked[end:]
+        length = _command_end(folded[command_start:], labels)
+        if length:
+            masked = masked[:command_start] + ' ' * length + masked[command_start + length:]
 
         # Content-introducer words are syntax only when they directly lead
         # into an already paired literal. Leave unquoted content wording in

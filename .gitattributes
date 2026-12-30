@@ -1,3 +1,6 @@
 # Python source receipts and query-policy bindings use exact Git blob bytes.
 # Keep checkout bytes identical on Windows without normalizing runtime hashes.
 *.py text eol=lf
+# The editable source and its shipped script are checked byte for byte.
+server/web-src/memory-community.js text eol=lf
+server/backend/app/ui/access/memory-community.js text eol=lf

@@ -1,5 +1,6 @@
 """Bounded, server-owned followups over the latest displayed memory cards."""
 from dataclasses import dataclass
+from datetime import datetime
 import re
 import sqlite3
 import uuid
@@ -22,12 +23,18 @@ _EN_NUMBER = {
     'eleventh': 11, 'twelfth': 12,
 }
 _TERMINAL = '。！？!?.,，；;：:、…'
+_ZH_POSITION = r'第 *(?P<number>[0-9]+|' + '|'.join(_ZH_NUMBER) + r') *(?:个|篇|段|本)'
+_ZH_KIND = r'(?P<noun>回忆录|回忆|故事)'
+_EN_POSITION = r'(?P<number>[0-9]+(?:st|nd|rd|th)|' + '|'.join(_EN_NUMBER) + r')'
+_EN_ACTION_POSITION = r'(?P<number>[0-9]+(?:st|nd|rd|th)?|' + '|'.join(_EN_NUMBER) + r')'
+_EN_KIND = r'(?P<noun>saved memory|story|memoir)'
 
 
 @dataclass(frozen=True, slots=True)
 class SavedMemoryFollowup:
     mode: str
     ordinal: int | None = None
+    kind: str | None = None
 
 
 def _trim(text):
@@ -37,7 +44,12 @@ def _trim(text):
 def _ordinal(raw):
     ordinal_match = re.fullmatch(r'([0-9]+)(?:st|nd|rd|th)', raw)
     if ordinal_match is not None:
-        raw = ordinal_match.group(1)
+        digits = ordinal_match.group(1)
+        end = int(digits[-2:])
+        suffix = 'th' if 11 <= end <= 13 else {1: 'st', 2: 'nd', 3: 'rd'}.get(end % 10, 'th')
+        if not raw.endswith(suffix):
+            return None
+        raw = digits
     if raw.isascii() and raw.isdecimal():
         try:
             return int(raw)
@@ -46,28 +58,65 @@ def _ordinal(raw):
     return _ZH_NUMBER.get(raw, _EN_NUMBER.get(raw, 13))
 
 
+def _kind(noun):
+    noun = noun.removeprefix('saved ')
+    if noun in ('故事', 'story', 'stories'):
+        return 'story'
+    if noun in ('回忆录', 'memoir', 'memoirs'):
+        return 'memoir'
+    return None
+
+
+def _numbered(value, patterns):
+    for pattern, mode in patterns:
+        match = re.fullmatch(pattern, value)
+        if match:
+            ordinal = _ordinal(match['number'])
+            if ordinal is not None:
+                return SavedMemoryFollowup(mode, ordinal, _kind(match['noun']))
+            return None
+    return None
+
+
 def parse_saved_memory_followup(text):
     """Recognize only the documented read-only followup utterances."""
     if type(text) is not str:
         return None
     value = _trim(text.casefold())
-    if value in {'介绍这些回忆', '介绍这些故事', '介绍这些回忆录',
-                 'introduce these memories', 'tell me about these saved memories'}:
-        return SavedMemoryFollowup('overview')
-
-    patterns = (
-        (r'^第([0-9]+|一|二|两|三|四|五|六|七|八|九|十|十一|十二)(?:段回忆|个故事|本回忆录)讲了什么$', 'preview'),
-        (r'^第([0-9]+|一|二|两|三|四|五|六|七|八|九|十|十一|十二)(?:段回忆|本回忆录)有哪些章节$', 'outline'),
-        (r'^what is the ([0-9]+(?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth) saved memory about$', 'preview'),
-        (r'^what chapters does the ([0-9]+(?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth) saved memory have$', 'outline'),
-    )
-    for pattern, mode in patterns:
-        match = re.fullmatch(pattern, value)
-        if match:
-            return SavedMemoryFollowup(mode, _ordinal(match.group(1)))
-
+    overview = (re.fullmatch(rf'(?:请|能不能|可以)?介绍(?:一下)?这些{_ZH_KIND}(?:吗)?', value)
+                or re.fullmatch(r'(?:introduce|tell me about) these (?:saved )?(?P<noun>memories|stories|memoirs)', value))
+    if overview:
+        return SavedMemoryFollowup('overview', kind=_kind(overview['noun']))
     if value in {'有哪些章节', 'what chapters does it have'}:
         return SavedMemoryFollowup('outline')
+    zh_item = _ZH_POSITION + _ZH_KIND
+    en_item = rf'the {_EN_POSITION} (?P<noun>saved memory|(?:saved )?(?:story|memoir))'
+    return _numbered(value, (
+        (rf'{zh_item}(?:讲|说)了什么', 'preview'),
+        (rf'{zh_item}有哪些章节', 'outline'),
+        (rf"what(?: is|['’]s) {en_item} about", 'preview'),
+        (rf'what chapters does {en_item} have', 'outline'),
+        (rf'what chapters are in {en_item}', 'outline'),
+    ))
+
+
+def parse_memory_continuation(text):
+    """Only for a request carrying the current saved-card parent."""
+    if type(text) is not str:
+        return None
+    value = _trim(text.casefold())
+    if (re.fullmatch(r'(?:那|那么)?它(?:讲|说)了什么', value)
+            or re.fullmatch(r"(?:and )?what(?: is|['’]s) it about", value)):
+        return SavedMemoryFollowup('preview')
+    if value in {'它有哪些章节', '那它有哪些章节', '那有哪些章节', 'what chapters are in it',
+                 'and what chapters does it have'}:
+        return SavedMemoryFollowup('outline')
+    position = (re.fullmatch(rf'(?:那|那么)?{_ZH_POSITION}呢', value)
+                or re.fullmatch(rf'(?:what about|how about|and) the {_EN_POSITION} one', value))
+    if position:
+        ordinal = _ordinal(position['number'])
+        if ordinal is not None:
+            return SavedMemoryFollowup('same_question', ordinal)
     return None
 
 
@@ -76,24 +125,24 @@ def parse_saved_memory_action(text):
     if type(text) is not str:
         return None
     value = _trim(text.casefold())
-    zh_number = r'([0-9]+|一|二|两|三|四|五|六|七|八|九|十|十一|十二)'
-    en_number = r'([0-9]+(?:st|nd|rd|th)?|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth)'
-    patterns = (
-        (rf'(?:请|帮我)?(?:打开|查看)第{zh_number}(?:个|篇|段|本)(?:回忆录|回忆|故事)', 'open'),
-        (rf'(?:请|帮我)?(?:读|朗读|读一下|读一读)第{zh_number}(?:个|篇|段|本)(?:回忆录|回忆|故事)(?:的开篇|开篇)?', 'read_opening'),
-        (rf'(?:please )?open (?:the )?{en_number} (?:saved memory|story|memoir)', 'open'),
-        (rf'(?:please )?read (?:the )?{en_number} (?:saved memory|story|memoir)(?: opening)?', 'read_opening'),
-    )
-    for pattern, mode in patterns:
-        match = re.fullmatch(pattern, value)
-        if match:
-            return SavedMemoryFollowup(mode, _ordinal(match.group(1)))
-    for mode, phrases in (
-            ('open', {'打开这个故事', '打开这篇回忆', '打开这本回忆录', 'open this story', 'open this saved memory', 'open this memoir'}),
-            ('read_opening', {'读这个故事', '读这篇回忆', '读这本回忆录', '朗读开篇', 'read this story', 'read this saved memory', 'read this memoir'})):
-        if value in phrases:
-            return SavedMemoryFollowup(mode)
-    return None
+    if value == '朗读开篇':
+        return SavedMemoryFollowup('read_opening')
+    single = re.fullmatch(r'(打开|读)这(个故事|篇回忆|本回忆录)', value)
+    if single:
+        mode = 'open' if single[1] == '打开' else 'read_opening'
+        return SavedMemoryFollowup(mode, kind=_kind(single[2][1:]))
+    single = re.fullmatch(rf'(open|read) this {_EN_KIND}', value)
+    if single:
+        mode = 'open' if single[1] == 'open' else 'read_opening'
+        return SavedMemoryFollowup(mode, kind=_kind(single['noun']))
+    zh_item = _ZH_POSITION + _ZH_KIND
+    en_item = rf'(?:the )?{_EN_ACTION_POSITION} {_EN_KIND}'
+    return _numbered(value, (
+        (rf'(?:请|帮我)?(?:打开|查看){zh_item}', 'open'),
+        (rf'(?:请|帮我)?(?:读|朗读|读一下|读一读){zh_item}(?:的开篇|开篇)?', 'read_opening'),
+        (rf'(?:please )?open {en_item}', 'open'),
+        (rf'(?:please )?read {en_item}(?: opening)?', 'read_opening'),
+    ))
 
 
 def _reply(mode, count, ordinal, locale):
@@ -116,6 +165,40 @@ def _reply(mode, count, ordinal, locale):
     return f'Chapter outline for item {ordinal} in the currently displayed saved memory list.'
 
 
+def resolve_memory_question(question, exchange, summary, now):
+    """Carry only a successful excerpt/outline between adjacent fresh questions."""
+    from .search_pending import PENDING_TTL_SECONDS
+
+    if question.mode != 'same_question' and (
+            question.mode not in ('preview', 'outline') or question.ordinal is not None):
+        return question
+    cards = exchange['cards']
+    if (not cards or summary.get('kind') != 'results' or
+            summary.get('reply') != exchange.get('reply') or summary.get('effect') is not None):
+        return question
+    stamp = datetime.fromisoformat(exchange['created_at']).timestamp()
+    if not 0 <= now - stamp <= PENDING_TTL_SECONDS:
+        return question
+    prior = (parse_saved_memory_followup(exchange['input_text'])
+             or parse_memory_continuation(exchange['input_text']))
+    if not prior or prior.mode not in ('preview', 'outline', 'same_question'):
+        return question
+    # v1 retains a generic server reply and opaque refs, never a new focus
+    # field. Match the complete known reply, never numbers in free text.
+    # Corrections, refusals and action proposals cannot supply a focus.
+    for pos, card in enumerate(cards, 1):
+        if prior.ordinal not in (None, pos) or prior.kind not in (None, card['type']):
+            continue
+        for mode in ('preview', 'outline'):
+            if prior.mode not in (mode, 'same_question'):
+                continue
+            if any(summary['reply'] == _reply(mode, len(cards), pos, lang) for lang in ('zh', 'en')):
+                if question.mode == 'same_question':
+                    return SavedMemoryFollowup(mode, question.ordinal)
+                return SavedMemoryFollowup(question.mode, pos, card['type'])
+    return question
+
+
 def _clarification(library, locale, reply):
     return AssistantSavedMemoryOutcome(library_id=library, locale=locale,
         clarification=True, reply=reply, references=(), total=0,
@@ -132,11 +215,12 @@ def _clip_source(value, limit=240):
 class AssistantMemoryFollowupTool:
     """Hydrate and project one exact, currently authorized card cohort."""
 
-    def run(self, access, token, library, locale, mode, references, ordinal=None):
+    def run(self, access, token, library, locale, mode, references, ordinal=None, *, expected_kind=None):
         from .assistant_memory_discovery import AssistantMemoryDiscovery, MemoryReference
         from .service import AccessService
 
-        if type(mode) is not str or mode not in {'overview', 'preview', 'outline', 'open', 'read_opening'}:
+        if (type(mode) is not str or mode not in {'overview', 'preview', 'outline', 'open', 'read_opening', 'same_question'}
+                or expected_kind not in (None, 'story', 'memoir')):
             raise TransportError(400, 'Invalid saved-memory followup')
         if type(references) is not list or len(references) > MAX_RESULTS:
             return _clarification(library, locale, '请先搜索并显示要查看的已保存回忆。'
@@ -178,9 +262,9 @@ class AssistantMemoryFollowupTool:
                     'Search again and display one saved memory before asking for its chapters.')
             selected = 0 if len(payloads) == 1 else None
             if action and selected is None:
-                choice_reply = (f'你想选择哪一条？当前有 {len(payloads)} 条回忆，可以说“读第二个故事”或“打开第一个故事”。'
+                choice_reply = (f'你想选择哪一条？当前有 {len(payloads)} 条回忆，可以说“读第二段回忆”或“打开第一段回忆”。'
                     if locale == 'zh' else
-                    f'Which one? There are {len(payloads)} memories. Say “read the second story” or “open the first story”.')
+                    f'Which one? There are {len(payloads)} memories. Say “read the second saved memory” or “open the first saved memory”.')
         else:
             if type(ordinal) is not int or not 1 <= ordinal <= 12 or ordinal > len(payloads):
                 if not action:
@@ -252,10 +336,28 @@ class AssistantMemoryFollowupTool:
             raise TransportError(503, 'Saved memory unavailable') from None
 
         count = len(projected)
-        if mode == 'preview':
-            if selected_detail is None:
-                return _clarification(library, locale, '请先搜索并显示要查看的已保存回忆。'
-                    if locale == 'zh' else 'Search for saved memories first and show the results.')
+        # Positions always refer to the complete visible order. Never filter
+        # and renumber a mixed list to satisfy a mismatched noun. Revalidate
+        # the whole cohort even when asking for a correction.
+        if mode == 'same_question':
+            choice_reply = (f'想看原文还是目录？可以说“第{ordinal}段回忆讲了什么”或“第{ordinal}段回忆有哪些章节”。'
+                if locale == 'zh' else
+                f'Would you like an excerpt or a chapter list for item {ordinal}? Please include the number.')
+        elif expected_kind and mode == 'overview' and any(ref.kind != expected_kind for ref in projected):
+            choice_reply = ('列表里还有其他类型的回忆。请按显示的编号选择，或说“介绍这些回忆”。'
+                if locale == 'zh' else
+                'The list includes another kind of memory. Choose a number or say “introduce these memories”.')
+        elif expected_kind and selected is not None and projected[selected].kind != expected_kind:
+            actual = projected[selected].kind
+            label = '故事' if actual == 'story' else '回忆录'
+            choice_reply = (f'第 {selected + 1} 项是{label}。请核对编号和类型后再试。'
+                if locale == 'zh' else
+                f'Item {selected + 1} is a {actual}. Check the number and type, then try again.')
+            selected = None
+        elif mode == 'preview' and selected_detail is None:
+            choice_reply = ('你指的是哪一条？可以说“第二段回忆讲了什么”。' if locale == 'zh' else
+                'Which item do you mean? Try “What is the second saved memory about?”')
+        elif mode == 'preview':
             source = (selected_detail['introduction'] if projected[selected].kind == 'memoir'
                       else selected_detail['chapters'][0]['narration'])
             excerpt = _clip_source(source or projected[selected].title)

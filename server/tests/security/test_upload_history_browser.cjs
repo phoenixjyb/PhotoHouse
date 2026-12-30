@@ -30,6 +30,7 @@ function rpc(m){return new Promise((resolve,reject)=>{
 let historyUnavailable=false,holdHistory=false,releaseHistory,historyHeld,holdNoteTextSave=false,releaseNoteTextSave,noteTextSaveHeld,nextNoteTextFailure=false,holdNoteAudioSave=false,releaseNoteAudioSave,noteAudioSaveHeld,nextNoteAudioFailure=false,malformedNoteLimit=false;const errors=[],outside=[],requests=[],noteTextMutations=[],noteAudioMutations=[];
 let browser,guardPage=null,releaseBootstrapCatalogue,releaseFirstGallery;
 let selectionFailure=null,releaseSelection,selectionHeld;
+let updatesUnavailable=false;
 let bundledSession=false,legacySession=false;
 const bootstrapCatalogueRelease=new Promise(resolve=>releaseBootstrapCatalogue=resolve);
 const firstGalleryRelease=new Promise(resolve=>releaseFirstGallery=resolve);
@@ -82,7 +83,9 @@ function waitForRead(page,path){
     requests.push([request.method(),url.pathname,result.status]);
     if(request.method()==='POST'&&url.pathname==='/upload-annotations/text'&&holdNoteTextSave){holdNoteTextSave=false;await new Promise(resolve=>{releaseNoteTextSave=resolve;noteTextSaveHeld?.();});}
     if(request.method()==='POST'&&url.pathname==='/upload-annotations/audio'&&holdNoteAudioSave){holdNoteAudioSave=false;await new Promise(resolve=>{releaseNoteAudioSave=resolve;noteAudioSaveHeld?.();});}
-    if(url.pathname==='/uploads'&&request.method()==='GET'&&!url.searchParams.has('centre_for')){
+    if(url.pathname==='/uploads'&&url.searchParams.has('updates_for')&&updatesUnavailable)
+      return route.fulfill({status:503,contentType:'application/json',body:'{}'});
+    if(url.pathname==='/uploads'&&request.method()==='GET'&&!url.searchParams.has('centre_for')&&!url.searchParams.has('updates_for')){
       if(historyUnavailable)return route.fulfill({status:503,contentType:'application/json',body:'{}'});
       if(holdHistory){holdHistory=false;await new Promise(resolve=>{releaseHistory=resolve;historyHeld?.();});}
     }
@@ -361,6 +364,83 @@ function waitForRead(page,path){
   const {order}=await rpc({command:'five-approved-pages'});
   assert.equal(new Set(order).size,50);
   await page.locator('#my-uploads-refresh').click();
+  // A large approval batch pages independently of receipts and story picks.
+  const inbox=page.locator('#upload-updates');
+  const notices=inbox.locator('li');
+  const shown=()=>notices.evaluateAll(nodes=>nodes.map(node=>node.dataset.asset));
+  await inbox.locator('li[data-asset="'+order[0]+'"]').waitFor({state:'attached'});
+  await inbox.locator('#upload-updates-toggle').click();
+  assert.deepEqual(await shown(),order.slice(0,8));
+  await inbox.locator('#upload-updates-read').click();
+  assert.equal(await inbox.locator('li.unread').count(),0);
+  await inbox.locator('#upload-updates-next').click();
+  await inbox.locator('li[data-asset="'+order[8]+'"]').waitFor();
+  assert.deepEqual(await shown(),order.slice(8,16));
+  assert.equal(await inbox.locator('li.unread').count(),8);
+  assert.equal(await notices.locator('button').count(),0,'approval alone cannot open a photo');
+  await rpc({command:'prepare-photos'});
+  await inbox.locator('#upload-updates-refresh').click();
+  const openPhoto=notices.locator('button');
+  await openPhoto.nth(2).waitFor();
+  assert.equal(await openPhoto.count(),3);
+  await openPhoto.nth(1).press('Enter');
+  async function checkPhoto(index){
+    const id=order[[8,10,13][index]];
+    await page.waitForFunction(id=>{
+      const img=document.querySelector('#viewer-media .viewer-surface img');
+      return img?.naturalWidth===120&&new URL(img.src).pathname==='/assets/'+id+'/thumbnail';
+    },id);
+    assert.equal(await page.locator('#view-position').textContent(),`上传动态 · ${index+1} / 3`);
+    assert.equal(await page.locator('#view-previous').isDisabled(),index===0);
+    assert.equal(await page.locator('#view-next').isDisabled(),index===2);
+  }
+  await checkPhoto(1);
+  const strip=page.locator('#viewer-filmstrip img');
+  await strip.evaluateAll(images=>Promise.all(images.map(image=>image.decode())));
+  assert.deepEqual(await strip.evaluateAll(images=>images.map(image=>new URL(image.src).pathname)),
+    [8,10,13].map(i=>'/assets/'+order[i]+'/thumbnail'),'no pending or other-page photos in the strip');
+  await page.screenshot({path:path.join(artifacts,'ready-photos-phone-zh.png')});
+  const previousSize=await page.evaluate(()=>{
+    const root=document.documentElement,old=root.style.fontSize;
+    root.style.fontSize=1.5*parseFloat(getComputedStyle(root).fontSize)+'px';
+    return old;
+  });
+  assert.ok(await page.locator('#viewer-sequence').evaluate(node=>node.scrollWidth<=node.clientWidth+1));
+  await page.locator('#view-next').click();
+  await checkPhoto(2);
+  await page.evaluate(size=>{document.documentElement.style.fontSize=size;},previousSize);
+  await page.setViewportSize({width:1200,height:900});
+  await page.locator('#view-previous').click();
+  await checkPhoto(1);
+  await page.screenshot({path:path.join(artifacts,'ready-photos-desktop-zh.png')});
+  await page.locator('#viewer-filmstrip button').first().click();
+  await checkPhoto(0);
+  await page.locator('#close-viewer').click();
+  assert.ok(await openPhoto.nth(1).evaluate(button=>document.activeElement===button));
+  await page.setViewportSize({width:390,height:844});
+  assert.deepEqual(await shown(),order.slice(8,16));
+  assert.equal(await inbox.locator('li.unread').count(),8,'browsing does not mark the whole page read');
+  console.log('PASS ready photo strip, keyboard return and page-scoped navigation in upload order');
+  updatesUnavailable=true;
+  await inbox.locator('#upload-updates-refresh').click();
+  await inbox.locator('#upload-updates-summary').filter({hasText:'暂时无法刷新'}).waitFor();
+  assert.equal(await notices.count(),0,'a failed check removes stale open links');
+  assert.equal(await page.locator('#my-uploads-list .receipt-card').count(),10);
+  updatesUnavailable=false;
+  await inbox.locator('#upload-updates-refresh').click();
+  await inbox.locator('li[data-asset="'+order[0]+'"]').waitFor();
+  await inbox.locator('#upload-updates-next').click();
+  await inbox.locator('li[data-asset="'+order[8]+'"]').waitFor();
+  assert.equal(await inbox.locator('li.unread').count(),8,'an outage does not reset read state');
+  await inbox.locator('#upload-updates-prev').click();
+  await inbox.locator('li[data-asset="'+order[0]+'"]').waitFor();
+  assert.equal(await inbox.locator('li.unread').count(),1,'only newly ready photo gets a fresh dot');
+  assert.equal(await inbox.locator('li.unread').getAttribute('data-asset'),order[0]);
+  await inbox.locator('#upload-updates-read').click();
+  assert.equal(await inbox.locator('li.unread').count(),0);
+  await inbox.locator('#upload-updates-toggle').click();
+  assert.deepEqual(await picked(),[]);
+  console.log('PASS approval notices page independently and mark only displayed updates');
   for(let offset=0;offset<40;offset+=10){
     await uploadPick(order[offset]).waitFor();
     await pagePick.click();
@@ -398,6 +478,8 @@ function waitForRead(page,path){
   assert.deepEqual(await picked(),[]);
   await page.locator('#auth').waitFor({state:'visible'});
   assert.equal(await page.locator('.receipt-card').count(),0);
+  assert.ok(await inbox.isHidden());
+  assert.equal(await notices.count(),0);
   assert.equal(await page.locator('#my-uploads-open').isVisible(),false,'revocation clears upload-history access with the old account scope');
   assert.equal(await page.locator('#my-uploads-panel').evaluate(panel=>panel.hidden),true,'revocation keeps the history panel unavailable');
   assert.deepEqual(errors,[]);assert.deepEqual(outside,[]);

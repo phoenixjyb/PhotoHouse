@@ -14,9 +14,9 @@
     <script data-module="memory-groups" src="/ui/memory-groups.js"></script>
     <script data-module="oral-history" src="/ui/oral-history.js"></script>
     <script data-module="assistant-private-workspace" src="/ui/assistant-private-workspace.js"></script>
+    <script data-module="voice-controls" src="/ui/voice-session-control.js"></script>
+    <script data-module="voice-timing" src="/ui/voice-turn-timing.js"></script>
   </template>
-  <script src="/ui/voice-session-control.js" defer></script>
-  <script src="/ui/voice-turn-timing.js" defer></script>
   <script src="/ui/app.js" defer></script>
 </head>
 <body>
@@ -79,6 +79,32 @@
         </div>
       </section>
       <div class="toolbar"><label for="library-select" data-i18n="libraryLabel">Library</label><select id="library-select"></select><button id="refresh" class="quiet" type="button" data-i18n="refresh">Refresh</button><button id="my-uploads-open" class="quiet" type="button" hidden data-i18n="myUploads">My uploads</button><button id="uploads-open" class="quiet" type="button" hidden data-i18n="uploadReview">Upload review</button><a href="#library-tools" class="quiet" data-i18n="libraryTools">Explore this library</a><span id="account-label" class="muted"></span></div>
+      <section id="upload-updates" aria-labelledby="upload-updates-title" hidden>
+        <button type="button" id="upload-updates-toggle" aria-expanded="false" aria-controls="upload-updates-panel">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 10a7 7 0 0 1 14 0c0 5 2 5.5 2 7H3c0-1.5 2-2 2-7ZM10 20a2.5 2.5 0 0 0 4 0M12 2v1"/>
+          </svg>
+          <span><strong id="upload-updates-title" data-i18n="updatesTitle">Upload updates</strong>
+            <span id="upload-updates-summary"></span></span>
+        </button>
+        <div id="upload-updates-panel" hidden>
+          <div class="updates-tools">
+            <p class="fine" id="upload-updates-scope"></p>
+            <button type="button" class="quiet" id="upload-updates-refresh" data-i18n="refresh">Refresh</button>
+          </div>
+          <ul id="upload-updates-list" aria-labelledby="upload-updates-title"></ul>
+          <div class="updates-tools">
+            <button type="button" class="quiet" id="upload-updates-read" data-i18n="updatesRead">Mark page as read</button>
+            <div id="upload-updates-pages" hidden>
+              <button type="button" class="quiet" id="upload-updates-prev" data-i18n="previous">Previous</button>
+              <span id="upload-updates-page"></span>
+              <button type="button" class="quiet" id="upload-updates-next" data-i18n="next">Next</button>
+            </div>
+          </div>
+          <p class="fine" data-i18n="updatesPrivacy">A dot marks an unread update. Read marks stay in this browser.</p>
+        </div>
+      </section>
+      <span id="upload-updates-status" class="preview-status-sr-only" role="status" aria-live="polite" aria-atomic="true"></span>
       <nav id="memory-navigation" class="memory-navigation" aria-label="回忆导航">
         <a href="#library-home-heading" data-i18n="memoryNavHome">首页</a><a href="#grid" data-i18n="memoryNavPhotos">照片</a><a href="#library-tools" data-i18n="memoryNavFamily">家庭</a><a href="#saved-memory-panel" data-i18n="memoryNavStories">故事</a><a href="#memory-books" id="memory-books-link" data-i18n="memoryNavMemoirs" hidden>回忆集</a><a href="#albums-panel" id="memory-albums-link" data-story-word="navAlbums">相册</a><a href="#assistant-panel" id="memory-assistant-link" data-i18n="memoryNavJude">小贾</a>
       </nav>
@@ -121,15 +147,29 @@
       <span id="assistant-panel-placeholder" hidden></span>
       <dialog id="assistant-workspace-dialog" class="assistant-workspace-dialog" aria-labelledby="assistant-workspace-title">
         <header class="assistant-workspace-header">
-          <div><p class="assistant-workspace-kicker" data-i18n="assistantWorkspaceKicker">PRIVATE FAMILY SEARCH</p><h1 id="assistant-workspace-title" data-i18n="assistantTitle">拾光助手</h1><div class="assistant-library-chip"><span data-i18n="assistantPrivateLibrary">当前私密相册库</span><strong id="assistant-workspace-library"></strong></div></div>
+          <div>
+            <p class="assistant-workspace-kicker" data-i18n="assistantWorkspaceKicker">PRIVATE FAMILY SEARCH</p>
+            <h1 id="assistant-workspace-title"><span data-i18n="assistantTrailAssistant">小贾</span><span> · <span data-i18n="assistantTitleDetail">拾光助手</span></span></h1>
+            <div class="assistant-library-chip"><span data-i18n="assistantPrivateLibrary">当前私密相册库</span><strong id="assistant-workspace-library"></strong></div>
+          </div>
           <div class="assistant-workspace-header-actions"><button id="assistant-workspace-lock" class="quiet" type="button" data-i18n="signOut">退出登录</button><button id="assistant-workspace-close" class="quiet" type="button" data-i18n="assistantWorkspaceClose">返回</button></div>
         </header>
         <div id="assistant-workspace-voice" class="assistant-workspace-voice" role="group" aria-labelledby="assistant-voice-session-status"></div>
         <div id="assistant-workspace-content" class="assistant-workspace-content" role="region" aria-labelledby="assistant-workspace-title" tabindex="0"></div>
         <footer id="assistant-workspace-footer" class="assistant-workspace-footer"></footer>
       </dialog>
+      <dialog id="assistant-personal" aria-labelledby="assistant-personal-title" aria-describedby="assistant-personal-note">
+        <h2 id="assistant-personal-title" autofocus tabindex="-1"></h2>
+        <p id="assistant-personal-note" class="fine" role="status"></p>
+        <dl id="assistant-personal-values"></dl>
+        <div class="actions">
+          <button id="assistant-personal-cancel" class="quiet" type="button"></button>
+          <button id="assistant-personal-uploads" class="primary" type="button" hidden></button>
+          <button id="assistant-personal-save" class="primary" type="button" hidden></button>
+        </div>
+      </dialog>
       <details id="assistant-panel" class="access-panel assistant-panel">
-        <summary data-i18n="assistantTitle">用一句话找回忆</summary>
+        <summary><span data-i18n="assistantTrailAssistant">小贾</span> · <span data-i18n="assistantTitleDetail">拾光助手</span></summary>
         <details class="assistant-privacy-details"><summary data-i18n="assistantPrivacyDetails">隐私与使用说明</summary><p class="fine" data-i18n="assistantHelp">仅在当前相册库中查找。你可以继续补充条件；打开照片前会显示匹配结果。</p></details>
         <section id="assistant-private" class="assistant-private" hidden aria-labelledby="assistant-private-current-label">
           <div class="assistant-private-current">
@@ -142,11 +182,16 @@
                 <form id="assistant-private-thread-search" class="assistant-private-thread-search" role="search" aria-labelledby="assistant-private-thread-query-label" hidden>
                   <label id="assistant-private-thread-query-label" for="assistant-private-thread-query" data-i18n="assistantPrivateThreadQuery">按对话首问查找</label>
                   <div class="assistant-private-thread-search-actions">
-                    <input id="assistant-private-thread-query" type="search" maxlength="64" enterkeyhint="search" autocomplete="off" required aria-controls="assistant-private-select">
-                    <button id="assistant-private-thread-submit" type="submit" data-i18n="search">查找</button>
+                    <input id="assistant-private-thread-query" type="search" enterkeyhint="search" autocomplete="off" required aria-controls="assistant-private-select assistant-private-matches">
+                    <button id="assistant-private-thread-submit" class="primary" type="submit" data-i18n="search">搜索</button>
                     <button id="assistant-private-thread-clear" class="quiet" type="button" data-i18n="assistantPrivateAllThreads" hidden>全部对话</button>
                   </div>
-                  <p id="assistant-private-thread-search-status" class="fine" role="status" hidden></p>
+                  <p id="assistant-private-thread-search-status" class="fine" role="status" tabindex="-1" hidden></p>
+                  <button id="assistant-private-thread-compare" class="quiet" type="button" aria-describedby="assistant-private-thread-search-status" aria-controls="assistant-private-matches" data-i18n="recallCompare" hidden>对比两条相近的提问</button>
+                  <div id="assistant-private-matches"></div>
+                  <button id="assistant-private-thread-neither" class="quiet" type="button" data-i18n="recallNeither" hidden>都不是，换个说法</button>
+                  <button id="assistant-private-thread-day" class="quiet" type="button" aria-describedby="assistant-private-thread-search-status" aria-controls="assistant-private-matches" data-i18n="recallBrowseDay" hidden>提到这一天的对话</button>
+                  <button id="assistant-private-thread-back" class="quiet" type="button" data-i18n="recallBack" hidden>返回当前对话</button>
                 </form>
                 <div class="assistant-private-toolbar"><label for="assistant-private-select" data-i18n="assistantPrivateChoose">继续之前的对话</label><select id="assistant-private-select"><option value="">选择对话</option></select><button id="assistant-private-refresh" class="quiet" type="button" data-i18n="refresh">刷新</button></div>
                 <div id="assistant-private-thread-pages" class="assistant-private-thread-pages" hidden>
@@ -158,6 +203,7 @@
                   <strong data-i18n="assistantPrivateSubmitted">已提交的请求</strong>
                   <p id="assistant-private-submitted-text" dir="auto"></p>
                 </div>
+                <p id="assistant-private-creation-help" class="fine" hidden data-i18n="assistantFirstQuestionStopped">问题未发送。请先确认新对话是否已创建，草稿会保留。</p>
                 <div class="assistant-private-actions">
                   <button id="assistant-private-recover" class="quiet" type="button" hidden data-i18n="assistantPrivateRecover">恢复已发送的请求</button>
                   <button id="assistant-private-discard-reply" class="quiet" type="button" hidden data-i18n="assistantPrivateDiscardReply">丢弃待处理回复</button>
@@ -192,7 +238,7 @@
                 </details>
                 <p id="assistant-private-older" class="fine" hidden data-i18n="assistantPrivateOlder">显示最近的完整消息。</p>
                 <button id="assistant-private-load-older" class="quiet" type="button" hidden data-i18n="assistantPrivateLoadOlder">查看更早消息</button>
-                <button id="assistant-private-reload-history" class="quiet" type="button" hidden data-i18n="assistantPrivateReloadHistory">对话已有更新，重新加载记录</button>
+                <button id="assistant-private-reload-history" class="quiet" type="button" hidden data-i18n="assistantPrivateReloadHistory">重新加载当前对话记录</button>
               </div>
             </details>
           </div>
@@ -216,6 +262,9 @@
         <span id="assistant-form-placeholder" hidden></span>
         <p id="assistant-scene-new-search" class="fine" hidden data-i18n="assistantSceneNewSearch">要更改人物、日期或其他条件，请在主输入框输入完整的新查找。</p>
         <form id="assistant-form" class="assistant-form">
+          <label for="assistant-text" data-i18n="assistantPrompt">你想找什么？</label>
+          <p id="assistant-send-shortcut" class="fine" data-i18n="assistantSendShortcut">Ctrl/⌘ + Enter 发送；Enter 换行。</p>
+          <textarea id="assistant-text" maxlength="1024" rows="2" autocomplete="off" aria-describedby="assistant-send-shortcut" aria-keyshortcuts="Control+Enter Meta+Enter"></textarea>
           <div id="assistant-voice" class="assistant-voice" hidden>
             <span id="assistant-voice-session-placeholder" hidden></span>
             <div id="assistant-voice-session" class="assistant-voice-session" hidden>
@@ -224,11 +273,14 @@
                 <div class="assistant-voice-presence-copy">
                   <strong id="assistant-voice-title"></strong>
                   <span id="assistant-voice-mic-state" class="assistant-voice-mic-state"></span>
-                  <p id="assistant-voice-session-status" role="status" aria-live="polite" aria-atomic="true"></p>
+                  <p id="assistant-voice-session-status" role="status" aria-live="polite" aria-atomic="true"><span></span></p>
                   <span id="assistant-voice-draft" hidden data-i18n="assistantVoiceDraft">有未发送的文字，结束语音后可编辑。</span>
                 </div>
               </div>
-              <button id="assistant-voice-start" class="primary" type="button" data-i18n="assistantVoiceStart">开始语音查找</button>
+              <button id="assistant-voice-start" class="primary" type="button">
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 9v2m4-6v10m4-13v16m4-12v8m4-6v4"/></svg>
+                <span data-i18n="assistantVoiceStart">开始语音</span>
+              </button>
               <button id="assistant-voice-pause" class="quiet" type="button" hidden data-i18n="assistantVoicePause">暂停</button>
               <button id="assistant-voice-resume" class="quiet" type="button" hidden data-i18n="assistantVoiceResume">继续</button>
               <button id="assistant-voice-end" class="quiet" type="button" hidden data-i18n="assistantVoiceEnd">结束语音查找</button>
@@ -239,7 +291,10 @@
                 <p class="fine" data-i18n="assistantVoiceTimingNote">客户端观测，包含网络等待和本地启动，不代表服务提供方耗时。</p>
               </details>
             </div>
-            <button id="assistant-mic" class="quiet" type="button" aria-pressed="false" data-i18n="assistantMic">按住说话</button>
+            <button id="assistant-mic" class="quiet" type="button" aria-pressed="false">
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg>
+              <span data-i18n="assistantMic">按住说一句</span>
+            </button>
             <button id="assistant-stop" class="quiet" type="button" hidden data-i18n="assistantStop">结束录音</button>
             <button id="assistant-recording-cancel" class="quiet" type="button" hidden data-i18n="assistantRecordingCancel">取消录音</button>
           </div>
@@ -249,9 +304,6 @@
             <p id="assistant-transcript-language" class="fine"></p>
             <div class="assistant-actions"><button id="assistant-use-transcript" class="quiet" type="button" data-i18n="assistantUseTranscript">放入搜索框</button><button id="assistant-discard-transcript" class="quiet" type="button" data-i18n="assistantDiscardTranscript">丢弃</button></div>
           </section>
-          <label for="assistant-text" data-i18n="assistantPrompt">你想找什么？</label>
-          <p id="assistant-send-shortcut" class="fine" data-i18n="assistantSendShortcut">Ctrl/⌘ + Enter 发送；Enter 换行。</p>
-          <textarea id="assistant-text" maxlength="1024" rows="2" autocomplete="off" aria-describedby="assistant-send-shortcut" aria-keyshortcuts="Control+Enter Meta+Enter"></textarea>
           <div class="assistant-actions">
             <button id="assistant-send" class="primary" type="submit" data-i18n="assistantSend">查找</button>
             <button id="assistant-edit-saved" class="primary" type="button" hidden data-i18n="assistantEditSaved" aria-describedby="assistant-send-shortcut">在新对话中编辑</button>
@@ -265,6 +317,7 @@
           <span class="fine" data-i18n="assistantPromptHint">点选填入，确认后再发送。</span>
           <button class="quiet" type="button" data-assistant-prompt="photos" data-i18n="assistantFindPhotos">找照片</button>
           <button class="quiet" type="button" data-assistant-prompt="videos" data-i18n="assistantFindVideos">找视频</button>
+          <button class="quiet" type="button" data-assistant-prompt="uploads" data-i18n="myUploads" hidden>我的上传</button>
           <button class="quiet" type="button" data-assistant-prompt="open" data-i18n="assistantOpenFirst" hidden>打开第一个</button>
         </div>
         <p id="assistant-status" role="status" aria-live="polite"></p>
@@ -336,40 +389,92 @@
         <div id="assistant-result-block" class="assistant-result-block">
         <nav id="assistant-result-pages" class="assistant-scene-pages" hidden aria-label="Search result pages">
           <button id="assistant-result-page-previous" class="quiet" type="button" aria-controls="assistant-results"><span data-i18n="assistantResultPrevious">上一页</span></button>
-          <span id="assistant-result-page-position" class="fine" aria-live="polite" aria-atomic="true">
-            <span id="assistant-result-page-description"></span>
+          <button id="assistant-result-page-position" class="quiet fine" type="button" aria-expanded="false" aria-controls="assistant-result-jump">
+            <span id="assistant-result-page-description" aria-live="polite" aria-atomic="true"></span>
             <span id="assistant-result-page-range" aria-hidden="true"></span>
-          </span>
+          </button>
           <button id="assistant-result-page-next" class="quiet" type="button" aria-controls="assistant-results"><span data-i18n="assistantResultNext">下一页</span></button>
+          <form id="assistant-result-jump" hidden autocomplete="off">
+            <label for="assistant-jump-number" id="assistant-jump-label"></label>
+            <input id="assistant-jump-number" type="text" inputmode="numeric" enterkeyhint="go" autocapitalize="off" spellcheck="false">
+            <button id="assistant-jump-go" class="primary" type="submit" aria-controls="assistant-results" data-i18n="assistantPagingSubmit" disabled>跳转</button>
+          </form>
         </nav>
         <button id="assistant-result-page-return" class="quiet" type="button" data-i18n="assistantResultReturn" hidden>返回首批结果并继续提问</button>
+        <section id="assistant-plan" class="assistant-story-selection" hidden aria-labelledby="assistant-plan-title">
+          <h3 id="assistant-plan-title" tabindex="-1"></h3>
+          <div id="assistant-plan-note" role="status" class="fine"></div>
+          <div id="assistant-moments"></div>
+          <div class="assistant-actions">
+            <button type="button" class="primary" id="assistant-plan-use" data-i18n="planUse">准备草稿</button>
+            <button type="button" class="quiet" id="assistant-plan-cancel" data-i18n="cancel">取消</button>
+          </div>
+        </section>
         <section id="assistant-story-selection" class="assistant-story-selection" hidden aria-labelledby="assistant-story-selection-title">
           <div class="assistant-story-selection-heading">
             <h3 id="assistant-story-selection-title" data-i18n="assistantStoryTitle">挑选照片和视频</h3>
-            <span id="assistant-story-selection-count" role="status" aria-live="polite" aria-atomic="true"></span>
+            <span id="assistant-story-selection-count" tabindex="-1" role="status" aria-live="polite" aria-atomic="true"></span>
           </div>
-          <p class="fine" data-i18n="assistantStoryHelp">按你选择的顺序编排，最多 24 张照片或视频。翻页保留选择；重新查找会清空。</p>
-          <div class="assistant-actions">
-            <button id="assistant-shape-story" type="button" data-i18n="assistantStoryOpen" disabled>用所选画面编排故事</button>
-            <button id="assistant-shape-album" type="button" class="quiet" data-i18n="assistantAlbumOpen" hidden disabled>用所选画面创建相册</button>
-            <button id="assistant-add-keep-searching" type="button" class="quiet" data-i18n="assistantStoryAddKeepSearching" hidden disabled>添加并继续查找</button>
-            <button id="assistant-story-selection-clear" type="button" class="quiet" data-i18n="assistantStoryClear" disabled>清空选择</button>
-          </div>
+          <p class="fine" data-i18n="assistantStoryHelp">按选择顺序编排，最多 24 项。翻页会保留选择。</p>
+          <select id="assistant-plan-prompt" aria-labelledby="assistant-plan-label" hidden>
+            <option id="assistant-plan-label" value="" data-i18n="planPrompt">让小贾建议故事画面…</option>
+          </select>
+          <label class="assistant-story-choice" hidden>
+            <input id="assistant-keep-picks" type="checkbox">
+            <span data-i18n="assistantKeepPicks">跨搜索保留选择</span>
+          </label>
           <label id="assistant-story-filter" class="assistant-story-choice" hidden>
             <input id="assistant-story-hide-existing" type="checkbox" aria-controls="assistant-results">
             <span data-i18n="assistantStoryHideExisting">隐藏已在故事中的画面</span>
           </label>
           <details id="assistant-story-selected" hidden>
-            <summary data-i18n="assistantStoryReview">查看选择顺序</summary>
+            <summary aria-describedby="assistant-picks-breakdown assistant-picks-dates" data-i18n="assistantStoryReview">查看选择顺序</summary>
+            <div class="assistant-picks-overview">
+              <div class="assistant-picks-facts fine">
+                <span id="assistant-picks-breakdown"></span>
+                <span id="assistant-picks-dates"></span>
+              </div>
+              <button id="assistant-picks-return" class="quiet" type="button" aria-controls="assistant-results" data-i18n="assistantFilterReturn" hidden>返回结果</button>
+            </div>
+            <div id="assistant-order" hidden>
+              <div id="assistant-order-controls">
+                <div class="assistant-actions">
+                  <span class="fine" data-i18n="orderPreview">预览顺序</span>
+                  <button id="assistant-order-old" type="button" class="quiet" data-i18n="orderOld">从早到晚</button>
+                  <button id="assistant-order-new" type="button" class="quiet" data-i18n="orderNew">从晚到早</button>
+                </div>
+                <form id="assistant-order-form" autocomplete="off" hidden>
+                  <label for="assistant-order-text" class="fine" data-i18n="orderHint">也可以告诉小贾想从哪儿讲起</label>
+                  <div class="assistant-actions">
+                    <input id="assistant-order-text" type="text" spellcheck="false" maxlength="512" required>
+                    <button type="submit" class="quiet" data-i18n="orderAsk">建议顺序</button>
+                  </div>
+                </form>
+              </div>
+              <div id="assistant-order-note" class="fine" role="status" tabindex="-1"></div>
+              <ol id="assistant-order-preview" tabindex="0" aria-labelledby="assistant-order-note" hidden></ol>
+              <div class="assistant-actions" id="assistant-order-confirm" hidden>
+                <button id="assistant-order-apply" type="button" class="primary" data-i18n="orderApply">确认应用此顺序</button>
+                <button id="assistant-order-cancel" type="button" class="quiet" data-i18n="cancel">取消</button>
+              </div>
+            </div>
             <ol id="assistant-story-selected-list"></ol>
           </details>
           <p id="assistant-story-selection-status" class="fine" role="status" aria-live="polite"></p>
+          <div class="assistant-actions">
+            <button id="assistant-retry-picks" class="quiet" type="button" hidden data-i18n="retryPicks">重试恢复选择</button>
+            <button id="assistant-shape-story" class="primary" type="button" data-i18n="assistantStoryOpen" disabled>用所选画面编排故事</button>
+            <button id="assistant-shape-album" type="button" class="quiet" data-i18n="assistantAlbumOpen" hidden disabled>用所选画面创建相册</button>
+            <button id="assistant-add-keep-searching" type="button" class="quiet" data-i18n="assistantStoryAddKeepSearching" hidden disabled>添加并继续查找</button>
+            <button id="assistant-story-selection-clear" type="button" class="quiet" data-i18n="assistantStoryClear" disabled>清空选择</button>
+          </div>
         </section>
         <p id="assistant-story-page-empty" class="fine" role="status" aria-live="polite"></p>
         <div id="assistant-results" class="assistant-results"></div>
         <div id="assistant-strip-tools" class="assistant-strip-tools">
           <button id="assistant-filter-jump" class="quiet" type="button" aria-controls="assistant-search-summary" hidden></button>
           <button id="assistant-date-followup" class="quiet" type="button" aria-controls="assistant-text" hidden></button>
+          <button id="assistant-picks-jump" class="quiet" type="button" aria-controls="assistant-story-selected" hidden></button>
           <div id="assistant-strip-controls" class="assistant-strip-controls" hidden>
             <button id="assistant-strip-back" class="quiet" type="button" aria-controls="assistant-results" aria-label="向前浏览缩略图">←</button>
             <button id="assistant-strip-forward" class="quiet" type="button" aria-controls="assistant-results" aria-label="向后浏览缩略图">→</button>
@@ -505,6 +610,7 @@
             <button id="my-uploads-refresh" class="quiet" type="button" data-i18n="refresh">Refresh</button>
           </div>
           <p id="upload-centre-message" class="fine" role="status"></p>
+          <button type="button" id="upload-updates-jump" aria-controls="upload-updates-panel" hidden></button>
           <dl id="upload-centre-counts" hidden>
             <div><dt data-i18n="uploadUnfinished">Unfinished</dt><dd id="upload-unfinished"></dd></div>
             <div><dt data-i18n="uploadAwaiting">In review</dt><dd id="upload-awaiting"></dd></div>
@@ -574,8 +680,10 @@
             </label>
             <small id="web-upload-screen-help" role="status"></small>
           </div>
+          <p class="fine" id="web-upload-rejoin-guide" hidden data-i18n="webUploadRejoinGuide"></p>
           <div class="upload-actions">
             <button id="web-upload-send" class="primary" type="submit" disabled data-i18n="webUploadSend">Send for review</button>
+            <button id="web-upload-rejoin" class="quiet" type="button" hidden aria-describedby="web-upload-rejoin-guide" data-i18n="webUploadRejoin">Resume earlier batch</button>
             <button id="web-upload-pause" class="quiet" type="button" hidden data-i18n="webUploadPause">Pause upload</button>
             <button id="web-upload-skip" class="quiet" type="button" hidden disabled aria-describedby="web-upload-status">Skip this file and continue</button>
             <button id="web-upload-cancel" class="quiet" type="button" hidden data-i18n="webUploadCancel">Stop batch</button>
@@ -676,6 +784,18 @@
           <p id="automatic-photo-status" role="status" aria-live="polite"></p>
           <div id="automatic-photo-list" class="receipt-list"></div>
           <button id="automatic-photo-refresh" class="quiet" type="button" data-i18n="refresh">Refresh</button>
+        </details>
+        <details id="stopped-videos" hidden>
+          <summary data-i18n="stoppedVideos">Videos that couldn't be prepared for playback</summary>
+          <p id="stopped-videos-status" role="status" aria-live="polite"></p>
+          <p id="stopped-videos-help" class="fine" data-i18n="stoppedVideoHelp" hidden>The originals are saved. Give the video number to your PhotoHouse administrator. No need to upload again.</p>
+          <ul id="stopped-videos-list"></ul>
+          <nav id="stopped-videos-pages" class="pagination" hidden>
+            <button id="stopped-videos-previous" class="quiet" type="button" data-i18n="previous">Previous</button>
+            <span id="stopped-videos-page"></span>
+            <button id="stopped-videos-next" class="quiet" type="button" data-i18n="next">Next</button>
+          </nav>
+          <button id="stopped-videos-refresh" class="quiet" type="button" data-i18n="updatesCheckPlayback">Check playback again</button>
         </details>
       </details>
       <details id="tag-review-panel" class="access-panel owner-upload-review-panel" hidden><summary data-i18n="tagReviewTitle">Review suggested tags</summary><p class="fine" data-i18n="tagReviewHelp">Review suggestions for uploads already added to this library. The original and polished words stay visible; accepted tags can be found in memory search.</p><p id="tag-review-status" role="status" aria-live="polite"></p><div id="tag-review-list" class="tag-review-list"></div><nav id="tag-review-pages" class="pagination" hidden><button id="tag-review-previous" class="quiet" type="button" data-i18n="previous">Previous</button><span id="tag-review-page-label"></span><button id="tag-review-next" class="quiet" type="button" data-i18n="next">Next</button></nav><button id="tag-review-refresh" class="quiet" type="button" data-i18n="refresh">Refresh</button></details>

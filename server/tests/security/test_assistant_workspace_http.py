@@ -25,6 +25,8 @@ from app.access import assistant_workspace_transport as workspace_transport
 
 ORIGIN = 'https://photohouse.example.test'
 BASE = '/assistant/workspace/v1'
+THREAD_MATCH = 'X-PhotoHouse-Thread-Match'
+THREAD_SEARCH_VERSION = 'X-PhotoHouse-Thread-Search-Version'
 
 
 class AssistantWorkspaceHttpTests(unittest.TestCase):
@@ -173,6 +175,93 @@ class AssistantWorkspaceHttpTests(unittest.TestCase):
         self.assertNotIn('thread_search', self.request('GET', capabilities).json())
         supported = self.request('GET', capabilities, headers=self.auth|{'X-PhotoHouse-Thread-Search-Version': '1'})
         self.assertIs(supported.json()['thread_search'], True)
+
+    def test_thread_question_search_keeps_newest_thread_paging_and_negotiates_explicitly(self):
+        matches = []
+        for _ in range(52):
+            ident = self.store.create_thread('one', 'family-a')['thread_id']
+            self.store.append_exchange('one', 'family-a', ident, str(uuid.uuid4()), 0,
+                                       'First topic', 'Synthetic reply', [], [])
+            self.store.append_exchange('one', 'family-a', ident, str(uuid.uuid4()), 1,
+                                       'A Later   Trip', 'Synthetic reply', [], [])
+            matches.append(ident)
+        self.now[0] += 1
+        newest = self.store.create_thread('one', 'family-a')['thread_id']
+        self.store.append_exchange('one', 'family-a', newest, str(uuid.uuid4()), 0,
+                                   'Later Trip from yesterday', 'Synthetic reply', [], [])
+        self.store.append_exchange('one', 'family-a', newest, str(uuid.uuid4()), 1,
+                                   'More recent unrelated text', 'Synthetic reply', [], [])
+
+        query = {'library_id': 'family-a', 'query': 'LATER TRIP'}
+        path = '/thread-search'
+        headers = self.auth | {THREAD_MATCH: 'questions-v1'}
+        expected = [newest, *sorted(matches)]
+        first = self.request('POST', path, body=query, headers=headers)
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertEqual(first.headers[THREAD_MATCH], 'questions-v1')
+        self.assertEqual(first.headers['cache-control'], 'no-store')
+        self.assertEqual(set(first.json()), {'version', 'threads', 'has_more'})
+        rows = first.json()['threads']
+        self.assertEqual([row['thread_id'] for row in rows], expected[:50])
+        self.assertEqual(rows[0]['label'], 'Later Trip from yesterday')
+        self.assertTrue(all(row['label'] == 'A Later Trip' for row in rows[1:]))
+        self.assertIs(first.json()['has_more'], True)
+        anchor = rows[-1]
+        before = f"{int(datetime.fromisoformat(anchor['updated_at']).timestamp())},{anchor['thread_id']}"
+        tail = self.request('POST', path, body={**query, 'before': before}, headers=headers)
+        self.assertEqual([row['thread_id'] for row in tail.json()['threads']], expected[50:])
+        self.assertIs(tail.json()['has_more'], False)
+        self.assertEqual(tail.headers[THREAD_MATCH], 'questions-v1')
+
+        for legacy_headers in (self.auth, self.auth | {THREAD_MATCH: 'unsupported'}):
+            legacy = self.request('POST', path, body=query, headers=legacy_headers)
+            self.assertEqual(legacy.status_code, 200, legacy.text)
+            self.assertEqual(legacy.json(), {'version': 1, 'threads': rows[:1], 'has_more': False})
+            self.assertNotIn(THREAD_MATCH, legacy.headers)
+
+        capability_path = '/capabilities?library_id=family-a'
+        version_headers = self.auth | {THREAD_SEARCH_VERSION: '1'}
+        version_only = self.request('GET', capability_path, headers=version_headers)
+        match_only = self.request('GET', capability_path, headers=headers)
+        supported = self.request('GET', capability_path, headers=headers | version_headers)
+        self.assertNotIn(THREAD_MATCH, version_only.headers)
+        self.assertNotIn(THREAD_MATCH, match_only.headers)
+        self.assertNotIn('thread_search', match_only.json())
+        self.assertEqual(supported.headers[THREAD_MATCH], 'questions-v1')
+        self.assertEqual(supported.json(), version_only.json())
+        self.store.path = self.root / 'absent.sqlite'
+        unavailable = self.request('GET', capability_path, headers=headers | version_headers)
+        self.assertIs(unavailable.json()['thread_search'], False)
+        self.assertNotIn(THREAD_MATCH, unavailable.headers)
+
+    def test_thread_question_search_requires_csrf_and_revalidates_membership_after_read(self):
+        ident = self.store.create_thread('one', 'family-a')['thread_id']
+        self.store.append_exchange('one', 'family-a', ident, str(uuid.uuid4()), 0,
+                                   'Private question', 'Synthetic reply', [], [])
+        body = {'library_id': 'family-a', 'query': 'private question'}
+        cookie = {'Cookie': COOKIE + '=' + TOKEN, 'Origin': ORIGIN, THREAD_MATCH: 'questions-v1'}
+        refused = self.request('POST', '/thread-search', body=body, headers=cookie)
+        self.assertEqual(refused.status_code, 403)
+        self.assertNotIn(THREAD_MATCH, refused.headers)
+        other = self.request('POST', '/thread-search', body=body, headers={
+            'Authorization': 'Bearer ' + SECOND, THREAD_MATCH: 'questions-v1'})
+        self.assertEqual(other.status_code, 200, other.text)
+        self.assertEqual(other.json()['threads'], [])
+
+        list_threads = self.store.list_threads
+
+        def revoke_during_read(*args, **kwargs):
+            rows = list_threads(*args, **kwargs)
+            self.assertEqual([row['thread_id'] for row in rows], [ident])
+            self.update("UPDATE access_memberships SET status='requested' WHERE account_id='one' AND library_id='family-a'")
+            return rows
+
+        with patch.object(self.store, 'list_threads', side_effect=revoke_during_read):
+            refused = self.request('POST', '/thread-search', body=body,
+                                   headers=cookie | {'X-CSRF-Token': csrf_token(TOKEN)})
+        self.assertEqual(refused.status_code, 401, refused.text)
+        self.assertNotIn(THREAD_MATCH, refused.headers)
+        self.assertNotIn('Private question', refused.text)
 
     def test_owned_threads_are_account_and_library_scoped_and_redact_bindings(self):
         self.update("INSERT INTO access_memberships VALUES('one','family-b','approved','viewer',1,NULL,0,'one')")

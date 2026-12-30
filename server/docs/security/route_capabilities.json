@@ -4968,8 +4968,22 @@
    "capabilities": [
     "library.read"
    ],
-   "current_control": "Exact closed-boundary handler, strict query, current account/library recheck, healthy server-owned supervisor and Search v2; returns closed availability/profile only. No model or tool invoked.",
+   "current_control": "Strict query and current account/library recheck. Search v2 availability remains in the original body. Only a healthy, explicitly opted-in local planner adds the story-order capability header. No model or tool invoked.",
    "gap": "Optional local source. Actual Windows model/tool execution, current deployment and device acceptance remain separate evidence."
+  },
+  {
+   "source": "backend/app/access/assistant_workspace_transport.py",
+   "owner": "router",
+   "method": "POST",
+   "path": "/assistant/workspace/v1/threads/{thread_id}/requests/{request_id}/story-order",
+   "handler": "suggest_story_order",
+   "surface": "photohouse",
+   "scope": "One private ordering suggestion for the current account and latest authorized ordinary search. No selection, story or conversation writes.",
+   "capabilities": [
+    "library.read"
+   ],
+   "current_control": "Private POST with cookie CSRF, current result and revision checks before and after inference. A default-off shared agent receives only a bounded direction and returns one of four order choices. No media, tool execution or automatic apply.",
+   "gap": "Synthetic local coverage only. Native model quality and device acceptance remain unverified."
   },
   {
    "source": "backend/app/access/memory_stories.py",

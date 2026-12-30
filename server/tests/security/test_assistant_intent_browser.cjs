@@ -16,7 +16,7 @@ createInterface({input:bridge.stdout}).on('line',line=>{const value=JSON.parse(l
 bridge.on('exit',code=>{if(code){readyReject(new Error(`Intent browser fixture exited (${code})`));for(const call of pendingRpc.values())call.reject(new Error('Intent browser fixture exited'));}});
 const rpc=message=>new Promise((resolve,reject)=>{const id=++serial;pendingRpc.set(id,{resolve,reject});bridge.stdin.write(JSON.stringify({...message,id})+'\n');});
 const browserRequests=[],pageErrors=[],blockedOrigins=[];
-let loseNextTurn=false;
+let loseNextTurn=false,holdHistoryRead=null;
 function responseBody(response){return JSON.parse(Buffer.from(response.body,'base64').toString());}
 function plannerCalls(){return rpc({command:'planner-stats'}).then(value=>value.calls);}
 let browser,context,page;
@@ -29,6 +29,9 @@ async function installSyntheticTransport(targetContext){
     entry.serverReached=true;
     const response=await rpc({method:entry.method,path:entry.path,headers,body:(request.postDataBuffer()||Buffer.alloc(0)).toString('base64')});
     entry.status=response.status;try{entry.response=responseBody(response);}catch{}
+    if(entry.method==='GET'&&url.pathname===holdHistoryRead?.path){
+      const held=holdHistoryRead;holdHistoryRead=null;held.arrive();await held.released;
+    }
     if(entry.method==='POST'&&/^\/assistant\/workspace\/v1\/threads\/[0-9a-f-]+\/turns$/.test(url.pathname)&&loseNextTurn){loseNextTurn=false;await route.abort('failed');return;}
     const outputHeaders={...response.headers};delete outputHeaders['content-length'];delete outputHeaders['content-encoding'];
     try{await route.fulfill({status:response.status,headers:outputHeaders,body:Buffer.from(response.body,'base64')});}
@@ -67,14 +70,22 @@ async function seedLegacyHistoryWithBrowserCredentials(auth){
   if(responseBody(turn).result?.version!==2)throw new Error('Legacy seed did not produce a v2 result');
   return {thread_id:thread.thread_id,request_id:requestId};
 }
+async function startPrivateConversation(){
+  const select=page.locator('#assistant-private-select'),previous=await select.inputValue();
+  await page.locator('#assistant-private-new').click();
+  await page.waitForFunction(previous=>{
+    const id=document.querySelector('#assistant-private-select')?.value;
+    return id&&id!==previous&&!document.querySelector('#assistant-private-new').disabled;
+  },previous);
+  return select.inputValue();
+}
 async function openPrivateWorkspace(){
   await page.goto('https://photohouse.test/ui');
   await page.locator('#phone').fill('+12025550102');await page.locator('#password').fill('Synthetic family passphrase!');await page.locator('#auth-submit').click();
   await page.locator('#grid .asset').first().waitFor();
   if(!await page.locator('#assistant-panel').evaluate(element=>element.open))await page.locator('#assistant-panel > summary').click();
   await page.locator('#assistant-search-perspective').waitFor({state:'visible'});
-  await page.locator('#assistant-private-new').click();
-  await page.waitForFunction(()=>document.querySelector('#assistant-private-select')?.value&&!document.querySelector('#assistant-private-new').disabled);
+  const origin=await startPrivateConversation();
   const browserCreate=browserRequests.find(entry=>entry.method==='POST'&&entry.path==='/assistant/workspace/v1/threads'&&entry.status===201);
   assert.ok(browserCreate?.headers?.cookie&&browserCreate.headers['x-csrf-token'],'the live browser workspace create supplies session-bound credentials');
   const legacy=await seedLegacyHistoryWithBrowserCredentials({cookie:browserCreate.headers.cookie,
@@ -83,17 +94,54 @@ async function openPrivateWorkspace(){
   await page.locator('#assistant-private-management-toggle').click();
   await page.locator('#assistant-private-refresh').click();
   await page.locator(`#assistant-private-select option[value="${legacy.thread_id}"]`).waitFor({state:'attached'});
-  const detail=page.waitForResponse(response=>response.request().method()==='GET'&&response.url().includes(`/assistant/workspace/v1/threads/${legacy.thread_id}?`));
-  await page.locator('#assistant-private-select').selectOption(legacy.thread_id);await detail;
-  await page.waitForFunction(()=>document.querySelectorAll('#assistant-results .assistant-result').length===2);
-  const legacyRead=browserRequests.filter(entry=>entry.method==='GET'&&entry.path.includes(`/requests/${legacy.request_id}`));
-  assert.ok(legacyRead.some(entry=>entry.headers['x-photohouse-search-version']==='3'),
-    'a v3 client hydrates saved v2 request results with the negotiated v3 readback header');
-  assert.ok(legacyRead.some(entry=>entry.status===200&&entry.response?.result?.version===2),
-    'saved v2 results retain their actual result version during same-session history hydration');
+  const select=page.locator('#assistant-private-select'),newThread=page.locator('#assistant-private-new');
+  const disclosure=page.locator('#assistant-panel > summary'),dialog=page.locator('#assistant-workspace-dialog');
+  const cards=page.locator('#assistant-results .assistant-result');
+  const path=`/assistant/workspace/v1/threads/${legacy.thread_id}/requests/${legacy.request_id}`;
+  const legacyResponse=()=>page.waitForResponse(response=>response.request().method()==='GET'&&new URL(response.url()).pathname===path);
+  async function readLegacyCards(){
+    const before=browserRequests.length;
+    const response=legacyResponse();
+    await select.selectOption(legacy.thread_id);await response;
+    await cards.first().waitFor();
+    await newThread.waitFor();
+    await page.waitForFunction(()=>!document.querySelector('#assistant-private-new').disabled);
+    assert.equal(await select.inputValue(),legacy.thread_id);
+    assert.deepEqual(await cards.evaluateAll(entries=>entries.map(card=>card.dataset.assetId)),['101','103']);
+    const read=browserRequests.slice(before).find(entry=>entry.method==='GET'&&entry.path.startsWith(path+'?'));
+    assert.equal(read?.headers['x-photohouse-search-version'],'3',
+      'a v3 client hydrates saved v2 request results with the negotiated v3 readback header');
+    assert.equal(read.status,200);
+    assert.equal(read.response?.result?.version,2,
+      'saved v2 results retain their actual result version during same-session history hydration');
+  }
+
+  let arrive,release;
+  const arrived=new Promise(resolve=>{arrive=resolve;});
+  const released=new Promise(resolve=>{release=resolve;});
+  holdHistoryRead={path,arrive,released};
+  const late=legacyResponse();
+  try{
+    await select.selectOption(legacy.thread_id);
+    await Promise.race([arrived,late]);
+    await disclosure.click();
+    await newThread.waitFor({state:'hidden'});
+    await disclosure.click();
+  }finally{release();}
+  await late;
+  await page.waitForFunction(()=>!document.querySelector('#assistant-private-new').disabled);
+  assert.equal(await select.inputValue(),origin,'a legacy read started before closing the inline panel cannot switch the reopened panel');
+  assert.equal(await cards.count(),0,'the cancelled read never renders the saved cards');
+
+  await readLegacyCards();
+  await startPrivateConversation();
+  await page.locator('#memory-assistant-link').click();
+  await dialog.waitFor({state:'visible'});
   await page.locator('#assistant-private-management-toggle').click();
-  await page.locator('#assistant-private-new').click();
-  await page.waitForFunction(()=>document.querySelector('#assistant-private-select')?.value&&!document.querySelector('#assistant-private-new').disabled);
+  await readLegacyCards();
+  await page.locator('#assistant-workspace-close').click();
+  await dialog.waitFor({state:'hidden'});
+  await startPrivateConversation();
 }
 (async()=>{
   await ready;
@@ -450,7 +498,7 @@ async function openPrivateWorkspace(){
     '390px at 150% font and keyboard submission complete without horizontal overflow',
     'lost v3 turn recovers with a versioned GET and no second planning call',
     'lost paired correction recovers the corrected blue-coat plan without resubmission or replanning',
-    'v3 client hydrates an older saved v2 result with a version-bound history read',
+    'v3 client hydrates an older saved v2 result in both inline and modal Jude with a version-bound history read and discards a late switch after inline close',
     'short date answer resolves a saved clarification, retains every original filter, and keeps both inputs separately in private history',
     'v3 description clarification accepts a quoted clue after a vague refine, retains person/date/media/scene filters, rejects unquoted input, and recovers from GET without replanning; English and Chinese replies fit at 390px/150%',
     'explicit single-clue removal repairs empty results while retaining every hard condition; lost response recovers without another turn or model call',

@@ -11,7 +11,8 @@ from bounded_windows_job import WindowsAPI
 
 
 def bind_household_providers(raw, *, expected_model, expected_launch_sha256,
-                             expected_profile_sha256, enabled=False):
+                             expected_profile_sha256, enabled=False, story_order_enabled=False,
+                             thread_recall_enabled=False):
     """Build only. Operator initializes the shared claim blocked, then activates.
 
     Both adapters use the exact SAME native launch, private exchange parent,
@@ -20,6 +21,10 @@ def bind_household_providers(raw, *, expected_model, expected_launch_sha256,
     packet kind. V1 keeps the story model for both roles.
     """
     parsed = strict_recipe(raw)
+    if type(story_order_enabled) is not bool or (story_order_enabled and parsed['schema'] != SCHEMA_V2):
+        raise ValueError('Story ordering requires an explicit agent model')
+    if type(thread_recall_enabled) is not bool or (thread_recall_enabled and parsed['schema'] != SCHEMA_V2):
+        raise ValueError('Thread recall requires an explicit agent model')
     story = bind_windows_provider(raw, expected_model=expected_model,
         expected_launch_sha256=expected_launch_sha256,
         expected_profile_sha256=expected_profile_sha256, enabled=enabled)
@@ -34,4 +39,6 @@ def bind_household_providers(raw, *, expected_model, expected_launch_sha256,
         kernel_factory=WindowsAPI, enabled=enabled, timeout=story.timeout,
         cleanup_seconds=story.cleanup_seconds, host_admission=story.host_admission,
         exchange_root=story.exchange_root)
-    return story, LocalToolAgentRuntime(decision, enabled=enabled)
+    return story, LocalToolAgentRuntime(decision, enabled=enabled,
+                                        story_order_enabled=story_order_enabled,
+                                        thread_recall_enabled=thread_recall_enabled)

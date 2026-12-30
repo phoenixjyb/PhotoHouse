@@ -62,6 +62,9 @@ if scene_fixture:
                  for aid in page_assets])
             db.executemany('INSERT INTO access_asset_libraries VALUES(?,?)',
                            [(aid, 'family-a') for aid in page_assets])
+            if os.environ.get('PH_TRIP_STORY') == '1':
+                db.execute("""UPDATE assets SET taken_at=printf('2026-01-%02d',1+((id-2000)%11))
+                              WHERE id BETWEEN 2000 AND 2043""")
         if scene_coverage_fixture:
             db.executemany('''INSERT INTO assets
                 (id,path,hash_sha256,status,mime,width,height,taken_at)
@@ -113,6 +116,10 @@ if search_fixture:
                 (id,asset_id,person_id,bbox_x,bbox_y,bbox_w,bbox_h,label_source)
                 VALUES(?,?,?,0,0,1,1,'manual')''',
                 [(5000 + aid, aid, 301) for aid in range(2000, 2044)])
+        if os.environ.get('PH_PLACE_RETURN') == '1':
+            db.executemany("""INSERT INTO face_detections
+                (id,asset_id,person_id,bbox_x,bbox_y,bbox_w,bbox_h,label_source)
+                VALUES(?,?,301,0,0,1,1,'manual')""", [(8105, 3105), (8106, 3106)])
         db.execute("UPDATE captions SET text='海边 beach synthetic evidence',user_edited=0 WHERE id IN (101,102)")
         db.execute('''INSERT INTO access_stories
             (id,asset_id,library_id,author_id,revision,title,text,language,byline,created_at,updated_at,deleted)
@@ -128,13 +135,21 @@ with closing(producer.open_read_only(fixture.path.resolve(), time.monotonic())) 
         assignments = [(1,101,301), (2,101,302), (3,102,301), (4,102,302)]
         if scene_pages_fixture:
             assignments.extend((5000 + aid, aid, 301) for aid in range(2000, 2044))
+        previous_visit = ()
+        if os.environ.get('PH_PLACE_RETURN') == '1':
+            assignments.extend(((8105, 3105, 301), (8106, 3106, 301)))
+            previous_visit = (('3105', '601'), ('3106', '601'))
+        trip = os.environ.get('PH_TRIP_STORY') == '1'
         search_index = ReviewedIndex('family-a', '1', scope, scope, d.digest(source),
             people=(ReviewedPerson('family-a','301','Sample Child / 示例儿童',('示例儿童','Sample Child')),
                     ReviewedPerson('family-a','302','Sample Adult / 示例成人',('示例成人','Sample Adult'))),
             assignments=tuple(ReviewedFace(str(fid),str(aid),str(pid)) for fid,aid,pid in
                 assignments),
-            places=(ReviewedPlace('family-a', '601', 'Example region / 示例地区'),),
-            regions=(('101', '601'),))
+            places=(ReviewedPlace('family-a', '601', 'Taiyuan / 太原' if trip else 'Example region / 示例地区'),),
+            regions=(tuple((str(i), '601') for i in (101, 102, *range(2000, 2043))) if trip
+                     else (('101', '601'), ('102', '601'), ('2043', '601')) + previous_visit
+                     if scene_pages_fixture and os.environ.get('PH_JOIN_VOICE_SEARCH') == '1'
+                     else (('101', '601'),)))
 if scene_coverage_fixture:
     with closing(sqlite3.connect(fixture.path)) as db, db:
         db.execute("UPDATE access_memberships SET role='owner' WHERE account_id=? AND library_id='family-a'",
@@ -152,8 +167,8 @@ application = RuntimeConfiguration(fixture.path.resolve(), 'https://photohouse.t
 client = TestClient(application,
     base_url='https://photohouse.test', client=('192.0.2.25', 23462))
 fixture.addCleanup(client.close)
-if application.state.selected_story_ui_enabled:
-    # The opt-in story fixture needs its in-memory operation owner started.
+if application.state.selected_story_ui_enabled or application.state.assistant_agent_supervisor is not None:
+    # The opt-in story and agent fixtures need a single application event loop.
     with patch('app.access.memory_jobs.maintenance', lambda _runtime: None):
         client.__enter__()
     fixture.addCleanup(client.__exit__, None, None, None)

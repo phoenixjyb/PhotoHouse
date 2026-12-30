@@ -141,6 +141,12 @@ const pass=name=>{checks.push(name);console.log('PASS '+name);};
   async function login(phone='+12025550102'){
     await page.goto('https://photohouse.test/ui');
     await page.locator('#auth').waitFor({state:'visible'});
+    // The tab remembers English across sign-out and reload. Start the next
+    // account's Chinese shelf checks using the visible language switch.
+    if(await page.locator('html').getAttribute('lang')==='en'){
+      await page.locator('#language').click();
+      await page.waitForFunction(()=>document.documentElement.lang==='zh-CN');
+    }
     await page.locator('#phone').fill(phone);
     await page.locator('#password').fill('Synthetic family passphrase!');
     await page.locator('#auth-submit').click();

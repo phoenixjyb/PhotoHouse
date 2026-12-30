@@ -15,10 +15,27 @@ While those fresh results remain displayed, type or say one of these requests:
 | 介绍这些回忆 / introduce these memories | Original excerpts for the displayed cohort |
 | 第二段回忆讲了什么 / what is the second saved memory about | Original excerpt for the selected displayed item |
 | 第2段回忆有哪些章节 / what chapters does the second saved memory have | Current chapter titles for that item |
-| 有哪些章节 / what chapters does it have | Chapter outline when exactly one item is displayed |
+| 有哪些章节 / what chapters does it have | Outline for a single result or the item just discussed |
+| 那它讲了什么 / what’s it about | Excerpt for that item |
+| 那第一篇呢 / what about the first one | Repeat the last excerpt or outline question for another item |
+
+The local source also understands “第二篇故事讲了什么？” and “What chapters
+does the second story have?” You can switch languages between turns. A
+number always refers to the position among **all displayed cards**. If the
+second item is a memoir and you ask for the second story, Jude explains
+the mismatch and keeps the cards in place. Use “第二段回忆讲了什么？” to
+ask about the second card of either kind. To include both kinds in an
+overview, say “介绍这些回忆” or “Introduce these memories”.
+
+In the local version, ask “What is the second story about?”, then “那它有哪些章节？”
+to see the second card's chapters. “What about the first one?” moves the
+outline to the first card. The order stays the same. An ambiguous “Read this
+story” still asks you to choose. Only questions about excerpts and outlines
+carry over.
 
 Chinese spoken ordinals 一 through 十二 and numerical ordinals are accepted;
-English first through twelfth and numerical ordinal suffixes are accepted.
+English first through twelfth and matching numerical ordinal suffixes are
+accepted. A malformed number such as “2st” cannot start a reader action.
 Commands match the complete documented phrase after trailing spoken punctuation
 is removed. Extra mutation instructions do not match a read-only followup.
 Ambiguous requests and out-of-range numbers ask the user to refine or search again.
@@ -72,6 +89,13 @@ conflict (409), and unavailable or malformed current storage fails closed (503).
 A fresh unrelated search ignores a well-formed parent semantically. Existing
 owned request recovery occurs before new negotiation and never rehydrates cards;
 changing negotiation or a parent on replay cannot create fresh actions.
+
+For an implicit reference in a list, Jude checks the immediately preceding
+question and its exact generic server reply against the displayed references.
+It applies the existing 15-minute follow-up window between questions, rejects
+future timestamps and rechecks the resolved question alongside the references
+before completing the turn. An overview, correction prompt or reader proposal
+cannot supply this context. No extra history search or stored focus is needed.
 
 The response uses the existing `memory_cards_v1` grammar. All displayed IDs stay
 in their original order, including when only one item's excerpt changes to its

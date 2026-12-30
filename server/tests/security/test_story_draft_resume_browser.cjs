@@ -6,7 +6,10 @@ const {createInterface}=require('node:readline');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||process.env.PLAYWRIGHT_MODULE_PATH||'playwright-core');
 const root=path.resolve(__dirname,'../..');
-const expandedStoryCheck=process.env.PH_EXPANDED_STORY_CHECK==='1';
+const longRecovery=process.env.PH_LONG_STORY_RECOVERY==='1';
+const expandedStoryCheck=longRecovery||process.env.PH_EXPANDED_STORY_CHECK==='1';
+const interruption=process.env.PH_STORY_INTERRUPTION||'';
+assert(['','source','session','conflict'].includes(interruption)&&!(interruption&&expandedStoryCheck));
 const artifacts=process.env.PH_BROWSER_ARTIFACTS||fs.mkdtempSync(path.join(os.tmpdir(),'photohouse-story-draft-resume-'));
 fs.mkdirSync(artifacts,{recursive:true});console.log('ARTIFACTS_DIR '+artifacts);
 const bridge=spawn(process.env.PH_BROWSER_PYTHON||path.join(root,'.venv/bin/python'),[path.join(__dirname,'browser_bridge.py')],{cwd:root,stdio:['pipe','pipe','pipe']});
@@ -16,6 +19,14 @@ bridge.stderr.on('data',chunk=>process.stderr.write(chunk));
 createInterface({input:bridge.stdout}).on('line',line=>{const result=JSON.parse(line);if(result.ready){readyResolve();return;}const call=pending.get(result.id);if(call){pending.delete(result.id);call.resolve(result);}});
 bridge.on('exit',code=>{if(code){readyReject(new Error(`Browser bridge failed (${code})`));for(const call of pending.values())call.reject(new Error('Browser bridge failed'));}});
 const rpc=message=>new Promise((resolve,reject)=>{const id=++serial;pending.set(id,{resolve,reject});bridge.stdin.write(JSON.stringify({...message,id})+'\n');});
+const checkCounts=async(storyCount,revisionCount=storyCount)=>{
+  const {stories,revisions}=await rpc({command:'story-counts'});
+  assert.deepEqual([stories,revisions],[storyCount,revisionCount]);
+};
+const deviceDraft=()=>page.evaluate(async()=>{
+  const store=await window.PhotoHouseStoryDraftStore.create();
+  try{return (await store.load(window.__storyWorkspaceTestScope()))?.payload;}finally{store.close();}
+});
 const external=[],errors=[],requests=[];
 let browser,context,page,shelfMode=null,shelfHold=false,releaseShelf,arriveShelf,previewHold=false,releasePreview,arrivePreview;
 let firstSave=true,saveBodies=[],saveResponses=[],denyPreview=false,stripEvidence=false,saveFailures=[];
@@ -103,36 +114,103 @@ const testRun=(async()=>{
     await cards.nth(11).waitFor();
     assert.deepEqual(await readChapters(),expectedChapters);
     assert.match(await page.locator('#story-selection-count').textContent(),/48 \/ 48/);
+    const words=expectedChapters.map((_,i)=>'第'+(i+1)+'章 · “那一天” / "Our day"\n'+
+      (longRecovery?'照片里的故事。'.repeat(268):'')+'结尾 '+(i+1)+' 🌿');
+    const narrations=cards.locator('textarea[maxlength="6000"]');
+    const readWords=()=>narrations.evaluateAll(nodes=>nodes.map(node=>node.value));
+    for(const [index,word] of words.entries()){
+      assert(Buffer.byteLength(word)<=6000);
+      await narrations.nth(index).fill(word);
+    }
+    if(longRecovery)assert(Buffer.byteLength(words.join(''))>64*1024);
     await page.locator('#story-local-save').click();
     await page.waitForFunction(()=>/草稿已保存|draft saved/i.test(document.querySelector('#story-local-editor-status').textContent));
     await page.reload();
     await page.locator('#story-local-resume').click();
     await cards.nth(11).waitFor();
     assert.deepEqual(await readChapters(),expectedChapters);
+    assert.deepEqual(await readWords(),words);
     const preview = requests.filter(item=>item.method==='POST'&&item.path.startsWith('/story-workspace/preview')).at(-1);
     assert.deepEqual(JSON.parse(preview.body).asset_ids.split(','),expected);
     assert.equal(saveBodies.length,0);
     assert.deepEqual(external,[]);
     assert.deepEqual(errors,[]);
     pass('48 photos and videos keep their order across 12 chapters after reopening a private draft');
-    // Keep the ordinary response-loss test separate. Here the server actually
-    // accepts the save, returns authorized choices, and stores one reference.
-    firstSave=false;
+    firstSave=longRecovery;
     await page.locator('#story-local-reviewed').check({timeout:5000});
     await page.locator('#story-workspace-title').fill('十二章的合成故事');
     const save=page.locator('#story-save-memory');
     if(!await save.isVisible())await page.locator('#story-guide-next').click();
     await save.click({timeout:5000});
+    if(longRecovery){
+      await page.waitForFunction(()=>/尚未确认|未能完成|无法读写私密草稿/.test(document.querySelector('#story-workspace-status').textContent),null,{timeout:6000});
+      assert.equal(saveResponses.length,1,await page.locator('#story-workspace-status').innerText());
+      await checkCounts(1);
+      const journal=await deviceDraft();
+      const bytes=Buffer.byteLength(JSON.stringify(journal));
+      const previousBytes=Buffer.byteLength(JSON.stringify({...journal,version:1,chapters:JSON.parse(journal.pending.body.chapters)}));
+      assert(previousBytes>128*1024&&bytes<=128*1024);
+      assert.equal(journal.version,2);
+      assert.equal(journal.chapters,null);
+      assert.equal(JSON.stringify(journal.pending.body),saveBodies[0]);
+      console.log('Recovery checkpoint bytes',JSON.stringify({previousBytes,bytes}));
+      // An invalid compact record must never open or send. In this disposable
+      // browser only, restore the exact journal before testing a normal retry.
+      await page.evaluate(async()=>{
+        const store=await window.PhotoHouseStoryDraftStore.create(),scope=window.__storyWorkspaceTestScope();
+        try{
+          const {payload,revision}=await store.load(scope);
+          await store.put(scope,{...payload,chapters:[]},{expectedRevision:revision});
+        }finally{store.close();}
+      });
+      await page.reload();
+      await page.locator('#story-local-retry').waitFor({timeout:5000});
+      assert.equal(await page.locator('#story-local-resume').isVisible(),false);
+      assert.equal(await page.locator('#story-workspace').evaluate(node=>node.open),false);
+      assert.equal(saveBodies.length,1);
+      await page.evaluate(async journal=>{
+        const store=await window.PhotoHouseStoryDraftStore.create(),scope=window.__storyWorkspaceTestScope();
+        try{
+          const {revision}=await store.load(scope);
+          await store.put(scope,journal,{expectedRevision:revision});
+        }finally{store.close();}
+      },journal);
+      await page.reload();
+      await page.locator('#story-local-resume').click();
+      await cards.nth(11).waitFor();
+      assert.deepEqual(await readChapters(),expectedChapters);
+      assert.deepEqual(await readWords(),words);
+      assert(await narrations.last().isDisabled());
+      assert.equal(saveBodies.length,1,'resume did not resend a request');
+      await save.click({timeout:5000});
+    }
     await page.waitForFunction(()=>document.querySelector('#story-workspace-status').textContent.includes('已保存到'),null,{timeout:5000});
-    assert.equal(saveResponses.length,1);
+    assert.equal(saveResponses.length,longRecovery?2:1);
+    if(longRecovery){
+      assert.equal(saveBodies[0],saveBodies[1],'unchanged retry including exact chapter string and mutation ID');
+      assert.equal(saveResponses[0].id,saveResponses[1].id);
+      console.log('PASS Recovering '+Buffer.byteLength(words.join(''))+' UTF-8 bytes of chapter prose did not create another story');
+    }
+    await checkCounts(1);
     const storyId=saveResponses[0].id;
     const note=await rpc({command:'mutate',scenario:'add-final-chapter-note',story_id:storyId});
     assert.equal(note.ok,true);
-    const openSaved=async()=>{
+    const openSaved=async(reload=false)=>{
       await page.locator('#story-workspace-close').click();
+      if(reload)await page.reload();
       await page.locator('#saved-memory-list .saved-memory-cover').first().click({timeout:5000});
       await page.locator('#story-reader').waitFor({state:'visible',timeout:5000});
       assert.equal(await page.locator('#story-reader-chapters button').count(),12);
+      if(reload){
+        assert.equal(await page.locator('#story-reader-memory-title').textContent(),'十二章的合成故事');
+        assert.equal(await page.locator('#story-local-resume').isVisible(),false);
+        for(const [index,word] of words.entries()){
+          await page.locator('#story-reader-chapters button').nth(index).click();
+          assert.equal(await page.locator('#story-reader-text').textContent(),word);
+          assert.deepEqual(await page.locator('#story-reader-frames .story-reader-frame').evaluateAll(nodes=>nodes.map(n=>n.dataset.assetId)),expectedChapters[index]);
+        }
+        return;
+      }
       await page.locator('#story-reader-chapters button').last().click();
     };
     await openSaved();
@@ -172,7 +250,9 @@ const testRun=(async()=>{
       chapter_id:`chapter-${index+1}`,contribution_ids:index===11?[note.contribution_id]:[],
     })));
     assert.deepEqual(JSON.parse(body.chapters).map(chapter=>chapter.asset_ids),expectedChapters);
-    await openSaved();
+    assert.deepEqual(JSON.parse(body.chapters).map(chapter=>chapter.narration),words);
+    await checkCounts(1,2);
+    await openSaved(true);
     await page.locator('#story-reader .story-reader-sources summary').click({timeout:5000});
     const reference=page.locator(`#story-reader .story-reader-sources [data-contribution-id="${note.contribution_id}"]`);
     await reference.waitFor({timeout:5000});
@@ -184,6 +264,22 @@ const testRun=(async()=>{
     assert.equal(detailReads().length,1);
     assert.equal(detailReads()[0].status,200);
     assert(!body.chapters.includes('合成的最后一章原话'),'the source stays separate from authored prose');
+    await reference.scrollIntoViewIfNeeded();
+    const toggle=reference.locator('button');
+    await toggle.hover();
+    assert(await toggle.isEnabled());
+    const contrast=await toggle.evaluate(button=>{
+      function luminance(rgb){
+        const [r,g,b]=rgb.match(/\d+/g).slice(0,3).map(n=>Number(n)/255)
+          .map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4);
+        return .2126*r+.7152*g+.0722*b;
+      }
+      const style=getComputedStyle(button);
+      const a=luminance(style.color),b=luminance(style.backgroundColor);
+      return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+    });
+    assert(contrast>=4.5,'reader source toggle must remain legible on hover');
+    await page.screenshot({path:path.join(artifacts,'chapter-12-reloaded.png')});
     await page.locator('#story-reader-edit').click();
     await finalCard.waitFor({timeout:5000});
     assert.deepEqual(await readChapters(),expectedChapters);
@@ -198,6 +294,11 @@ const testRun=(async()=>{
   await page.locator('#memory-guide').click();
   await page.locator('#story-selection input[value="101"]').check();
   await page.locator('#story-selection input[value="102"]').check();
+  if(interruption){
+    // Pick order is visible and editable in the chooser. Put the older frame first.
+    await page.locator('#story-selection [data-order-id="101"][data-order-step="-1"]').click();
+    assert.deepEqual(await page.locator('#story-selection input:checked').evaluateAll(nodes=>nodes.map(n=>n.value)),['101','102']);
+  }
   await page.locator('#story-guide-next').click();
   await page.locator('#story-workspace[data-guide-step="words"]').waitFor();
   await page.locator('#story-workspace-title').fill('还记得那阵风');await body.fill(authored);
@@ -211,6 +312,122 @@ const testRun=(async()=>{
   await page.locator('#story-local-save').click();
   await page.waitForFunction(()=>/草稿已保存|draft saved/i.test(document.querySelector('#story-local-editor-status').textContent));
   assert.equal(saveBodies.length,0,'private draft save never publishes a story');
+  if(interruption){
+    firstSave=false; // Let the actual access check and the retry reach the UI.
+    const sourceLoss=interruption==='source';
+    const conflict=interruption==='conflict';
+    const change=async scenario=>assert.equal((await rpc({command:'mutate',scenario})).ok,true);
+    const updated=authored+'\n再补上回家路上的一段。';
+    const olderTab=authored+'\n这一句只留在原来的编辑窗口。';
+    if(conflict){
+      const second=await context.newPage();
+      second.on('pageerror',error=>errors.push(error.message));
+      await second.goto('https://photohouse.test/ui');
+      await second.locator('#story-local-resume').click();
+      const otherBody=second.locator('#story-chapter-editor textarea[maxlength="6000"]').first();
+      assert.equal(await otherBody.inputValue(),authored);
+      await otherBody.fill(updated);
+      await second.locator('#story-local-save').click();
+      await second.waitForFunction(()=>/草稿已保存/.test(document.querySelector('#story-local-editor-status').textContent));
+      await second.close();
+      await page.setViewportSize({width:390,height:844});
+      await page.evaluate(()=>{document.documentElement.style.fontSize='150%';});
+    }
+    await body.fill(conflict?olderTab:updated);
+    await page.locator('#story-guide-next').click();
+    await page.locator('#story-workspace[data-guide-step="review"]').waitFor();
+    if(conflict){
+      await page.locator('#story-save-memory').click();
+      const status=page.locator('#story-guide-status');
+      await page.locator('#story-guide-status[data-recovery]').waitFor({timeout:5000});
+      await checkCounts(0);
+      assert.equal(saveBodies.length,0);
+      assert.equal(await body.isEnabled(),true,'no dispatch means no pending request to freeze');
+      assert.equal(await body.inputValue(),olderTab);
+      assert.equal((await deviceDraft()).chapters[0].narration,updated);
+      assert.match(await status.innerText(),/草稿已变更/);
+      assert(await status.evaluate(node=>{
+        const box=node.getBoundingClientRect();
+        return box.top>=0&&box.bottom<=innerHeight&&node.scrollWidth<=node.clientWidth;
+      }));
+      await page.screenshot({path:path.join(artifacts,'conflict.png')});
+      await page.setViewportSize({width:1200,height:900});
+      await page.evaluate(()=>{document.documentElement.style.fontSize='100%';window.__setStoryWorkspaceTestLanguage('en');});
+      await page.locator('#story-save-memory').click();
+      await page.waitForFunction(()=>document.querySelector('#story-guide-status').textContent.includes('Check draft again'),null,{timeout:5000});
+      assert.equal(saveBodies.length,0);
+      await page.screenshot({path:path.join(artifacts,'conflict-en.png')});
+      await page.locator('#story-guide-back').click();
+      assert.equal(await body.inputValue(),olderTab);
+      await page.locator('#story-workspace-close').click();
+      await page.locator('#story-local-retry').click();
+      await page.locator('#story-local-retry').waitFor({state:'hidden'});
+      await page.locator('#story-local-resume').click();
+      await page.locator('#story-workspace[data-guide-step="words"]').waitFor();
+      assert.equal(await body.inputValue(),updated);
+      assert.equal(await page.locator('#story-local-reviewed').isChecked(),false);
+      assert.equal(await page.locator('#story-save-memory').isDisabled(),true);
+      await page.locator('#story-local-reviewed').check();
+      await page.locator('#story-guide-next').click();
+    }else{
+      await change(sourceLoss?'withdraw-story-frame':'expire-sessions');
+      await page.locator('#story-save-memory').click();
+      // These errors intentionally share the same public response. Do not
+      // disclose whether a missing photo is in another library.
+      const denied=await waitForRecorded(item=>item.method==='POST'&&item.path.startsWith('/memory-stories?')&&item.status,'story save');
+      assert.equal(denied.status,401);
+      await page.locator('#story-workspace').waitFor({state:'hidden'});
+      assert.equal(await body.count(),0,'clear editor prose even if only one frame is revoked');
+      assert.equal(await page.locator('#story-workspace-title').inputValue(),'');
+      await checkCounts(0);
+      if(sourceLoss){
+        await page.reload();
+        await page.locator('#story-local-resume').click();
+        const refusal=await waitForRecorded(item=>item.status===401&&item.path.startsWith('/story-workspace/preview'),'fresh whole-story refusal');
+        assert.equal(JSON.parse(refusal.body).asset_ids,'101,102');
+        await page.locator('#story-local-draft').waitFor({state:'hidden'});
+        assert.equal(await body.count(),0);
+        assert.equal(await page.locator('#story-workspace').evaluate(node=>node.open),false);
+        await checkCounts(0);
+        await change('restore-story-frame');
+        await page.reload();
+      }else{
+        await page.locator('#auth').waitFor();
+        await login();
+      }
+      await page.locator('#story-local-resume').click();
+      await page.locator('#story-workspace').waitFor();
+      const preview=requests.filter(item=>item.method==='POST'&&item.path.startsWith('/story-workspace/preview')).at(-1);
+      assert.equal(preview.status,200);
+      assert.equal(JSON.parse(preview.body).asset_ids,'101,102','both frames must be authorized together');
+      assert.equal(await body.inputValue(),updated);
+      assert.equal(await page.locator('#story-workspace-title').inputValue(),title);
+      assert.equal(saveBodies.length,1,'restoration never sends the pending save');
+      await checkCounts(0);
+      assert.equal(await body.isDisabled(),true,'keep the recovery request frozen across a session reset');
+    }
+    const expectedRequests=conflict?1:2;
+    await page.locator('#story-save-memory').click();
+    await page.waitForFunction(()=>/已保存到|saved in this library/i.test(document.querySelector('#story-workspace-status').textContent),null,{timeout:6000});
+    assert.equal(saveBodies.length,expectedRequests);
+    if(!conflict)assert.equal(saveBodies[1],saveBodies[0],'explicit save must keep its exact identity');
+    await checkCounts(1);
+    await page.locator('#story-workspace-close').click();
+    await page.reload();
+    await page.locator('.saved-memory-cover').click();
+    await page.locator('#story-reader').waitFor();
+    assert.equal(await page.locator('#story-reader-memory-title').textContent(),title);
+    assert.equal(await page.locator('#story-reader-text').textContent(),updated);
+    assert.deepEqual(await page.locator('.story-reader-frame').evaluateAll(nodes=>nodes.map(node=>node.dataset.assetId)),['101','102']);
+    assert.equal(await page.locator('#story-local-resume').isVisible(),false);
+    assert.equal(saveBodies.length,expectedRequests);
+    await checkCounts(1);
+    assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
+    await page.waitForFunction(()=>document.querySelector('#story-reader-stage img')?.naturalWidth>0,null,{timeout:5000});
+    await page.screenshot({path:path.join(artifacts,'recovered.png')});
+    pass('Interrupted by '+interruption+'. Explicit recovery preserved author edits and both frames in one reopened revision.');
+    return;
+  }
   await page.reload();await page.locator('#story-local-resume').waitFor({state:'visible'});
   assert.equal(await page.locator('#story-workspace').evaluate(node=>node.open),false,'no automatic restore');
   assert.equal((await page.locator('#story-local-draft').textContent()).includes(authored),false,'shelf never previews private prose');
@@ -291,10 +508,7 @@ const testRun=(async()=>{
   await page.locator('#story-save-memory').click();
   await page.waitForFunction(()=>!document.querySelector('#story-local-save').disabled&&
     !document.querySelector('#story-local-review').hidden&&!document.querySelector('#story-local-reviewed').checked);
-  const rejected=await page.evaluate(async()=>{
-    const store=await window.PhotoHouseStoryDraftStore.create();
-    try{return (await store.load(window.__storyWorkspaceTestScope())).payload;}finally{store.close();}
-  });
+  const rejected=await deviceDraft();
   assert.equal(rejected.pending,null,'definitive rejection releases only the frozen request');
   assert.equal(rejected.selection_revision,'0'.repeat(64),'editable recovery keeps the fresh selection revision');
   assert.equal(await page.locator('#story-save-memory').isDisabled(),true,'definitive rejection requires fresh review');

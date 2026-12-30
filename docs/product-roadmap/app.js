@@ -14,8 +14,10 @@
       delivered: "Recorded delivery", source_ready: "Source ready", in_progress: "In progress", planned: "Planned",
       now: "Now", next: "Next", later: "Later", why: "Why it matters", doneWhen: "Done when",
       implementation: "Implemented", gaps: "Still missing", nextStep: "Next step", deliveryNote: "Delivery context", acceptanceNote: "Acceptance context",
-      details: "Implementation, gaps & evidence", closeDetails: "Close details", evidence: "Evidence", source: "Source", local: "Local", windows: "Windows", family: "Family",
-      verified: "Verified", partial: "Partial", pending: "Pending", featureCount: n => `${n} ${n === 1 ? "roadmap item" : "roadmap items"}`,
+      details: "Implementation, gaps & evidence", closeDetails: "Close details", evidence: "Recorded checks", source: "Source", local: "Local", windows: "Windows", family: "Family",
+      historyNote: "These records do not show current service availability.", matches: "Matching records",
+      older: n => "Show older records (" + n + ")", others: n => "Show other records (" + n + ")", fewer: "Show fewer",
+      verified: "Verified", partial: "Partly verified", pending: "Pending", unknown: "Status unrecorded", featureCount: n => `${n} ${n === 1 ? "roadmap item" : "roadmap items"}`,
       noDescription: "No description provided.", notRecorded: "Not recorded in this roadmap.", noNotice: "This roadmap has no runtime-status notice.",
       noticeWarning: "Planning note", noticeInfo: "Status note", noTitle: "Roadmap data unavailable", noBody: "The data.js companion file has not loaded. Open this page alongside its data file.",
       related: "Related notes", areaCount: n => `${n} items`, shippedWarning: "Dated delivery record · not a live-status claim",
@@ -32,8 +34,10 @@
       delivered: "已交付记录", source_ready: "源码已就绪", in_progress: "进行中", planned: "计划中",
       now: "当前重点", next: "下一步", later: "后续", why: "目标价值", doneWhen: "完成标准",
       implementation: "已实现", gaps: "仍有差距", nextStep: "下一步", deliveryNote: "交付背景", acceptanceNote: "验收背景",
-      details: "实现情况、差距与证据", closeDetails: "收起详情", evidence: "证据", source: "源码", local: "本地", windows: "Windows", family: "家庭验收",
-      verified: "已核实", partial: "部分完成", pending: "待核实", featureCount: n => `${n} 项路线图记录`,
+      details: "实现情况、差距与证据", closeDetails: "收起详情", evidence: "已记录的检查", source: "源码", local: "本地", windows: "Windows", family: "家庭验收",
+      historyNote: "这些记录不代表服务当前可用。", matches: "匹配的记录",
+      older: n => "查看更早记录（" + n + "）", others: n => "查看其他记录（" + n + "）", fewer: "收起",
+      verified: "已核实", partial: "部分核实", pending: "待核实", unknown: "未注明状态", featureCount: n => `${n} 项路线图记录`,
       noDescription: "暂无说明。", notRecorded: "路线图中没有记录。", noNotice: "路线图未提供运行状态说明。",
       noticeWarning: "规划提示", noticeInfo: "状态说明", noTitle: "路线图数据不可用", noBody: "data.js 配套文件未加载。请将此页面与数据文件放在一起打开。",
       related: "相关说明", areaCount: n => `${n} 项`, shippedWarning: "有日期的交付记录 · 不代表实时状态",
@@ -46,6 +50,7 @@
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
   let language = "en";
   let activeArea = "all";
+  const expandedHistory = new Set();
 
   try {
     const saved = localStorage.getItem("photohouse-roadmap-language");
@@ -180,7 +185,57 @@
     else values.forEach(value => list.append(node("li", "", value)));
     section.append(list); return section;
   }
-  function renderFeature(feature) {
+  function recordList(records) {
+    const list = node("ol", "evidence-list");
+    for (const item of records) {
+      const row = node("li", "evidence-record");
+      const meta = node("div", "evidence-meta");
+      if (item.at) {
+        const date = node("time", "", item.at);
+        date.dateTime = item.at;
+        meta.append(date);
+      }
+      if (item.kind) meta.append(node("span", "", tr(item.kind) || item.kind));
+      const state = ["verified", "partial", "pending"].includes(item.state) ? item.state : "unknown";
+      meta.append(node("span", "evidence-state " + state, tr(state)));
+      row.append(meta, link(text(item.label), item.href, "evidence-text"));
+      list.append(row);
+    }
+    return list;
+  }
+  function appendHistory(body, feature, query) {
+    // New records are appended. Show the latest addition first for same-day checks.
+    const records = array(feature.evidence).slice().reverse()
+      .sort((a, b) => String(b.at || "").localeCompare(a.at || ""));
+    if (!records.length) return false;
+    const matches = query ? records.filter(item =>
+      [item.at, item.kind, item.state, item.label?.en, item.label?.zh].some(value => normalized(value).includes(query))) : [];
+    const matching = matches.length > 0 && matches.length < records.length && records.length > 3;
+    const visible = matching ? matches : records.slice(0, 3);
+    const more = matching ? records.filter(item => !matches.includes(item)) : records.slice(3);
+    body.append(node("h4", "evidence-heading", tr(matching ? "matches" : "evidence")),
+      node("p", "evidence-note", tr("historyNote")), recordList(visible));
+    if (!more.length) return matches.length > 0;
+    const toggle = node("button", "evidence-toggle");
+    const rest = recordList(more);
+    rest.id = "records-" + feature.id;
+    toggle.type = "button";
+    toggle.setAttribute("aria-controls", rest.id);
+    const renderToggle = () => {
+      rest.hidden = !expandedHistory.has(feature.id);
+      toggle.setAttribute("aria-expanded", String(!rest.hidden));
+      toggle.textContent = rest.hidden ? tr(matching ? "others" : "older")(more.length) : tr("fewer");
+    };
+    toggle.addEventListener("click", () => {
+      if (rest.hidden) expandedHistory.add(feature.id);
+      else expandedHistory.delete(feature.id);
+      renderToggle();
+    });
+    renderToggle();
+    body.append(toggle, rest);
+    return matches.length > 0;
+  }
+  function renderFeature(feature, query, openMatch) {
     const card = node("article", "feature-card"); card.id = feature.id; card.dataset.area = feature.area || ""; card.dataset.stage = feature.stage || ""; card.dataset.priority = feature.priority || "";
     const main = node("div", "feature-main");
     const topline = node("div", "feature-topline"); const tags = node("div", "feature-tags");
@@ -207,22 +262,13 @@
     columns.append(listColumn(tr("implementation"), feature.implementation), listColumn(tr("gaps"), feature.gaps, "gaps"));
     const next = node("section", "detail-column"); next.append(node("h4", "", tr("nextStep")), node("p", "", text(feature.next_step) || tr("notRecorded"))); columns.append(next);
     body.append(columns);
-    const evidence = array(feature.evidence);
-    if (evidence.length) {
-      body.append(node("h4", "", tr("evidence")));
-      const list = node("div", "evidence-list");
-      evidence.forEach(item => {
-        const label = `${tr(item.kind) || item.kind || tr("evidence")}: ${text(item.label)}${item.at ? ` · ${item.at}` : ""}`;
-        const pill = link(label, item.href, safeHref(item.href) ? "evidence-link" : "evidence-label");
-        const dot = node("span", `evidence-state ${item.state || "pending"}`); dot.setAttribute("aria-hidden", "true"); pill.prepend(dot);
-        const state = node("span", "visually-hidden", ` · ${tr(item.state) || tr("pending")}`); pill.append(state); list.append(pill);
-      }); body.append(list);
-    }
-    details.append(body); card.append(details); return card;
+    const hasMatch = appendHistory(body, feature, query);
+    if (hasMatch && openMatch) details.open = true;
+    details.append(body);
+    card.append(details); return card;
   }
 
-  function filteredFeatures() {
-    const query = normalized($("#search-input").value.trim());
+  function filteredFeatures(query) {
     const stage = $("#stage-filter").value;
     const priority = $("#priority-filter").value;
     return array(languageData.features).filter(feature =>
@@ -233,8 +279,10 @@
     );
   }
   function renderFeatures() {
-    const filtered = filteredFeatures();
-    const container = $("#feature-list"); container.replaceChildren(...filtered.map(renderFeature));
+    const query = normalized($("#search-input").value.trim());
+    const filtered = filteredFeatures(query);
+    const container = $("#feature-list");
+    container.replaceChildren(...filtered.map(feature => renderFeature(feature, query, filtered.length === 1)));
     $("#empty-state").hidden = filtered.length > 0;
     $("#result-count").textContent = tr("featureCount")(filtered.length);
     const hasFilters = activeArea !== "all" || $("#stage-filter").value !== "all" || $("#priority-filter").value !== "all" || $("#search-input").value.trim() !== "";

@@ -413,6 +413,8 @@ _PAGE_ORDINALS = {
 }
 _PAGE_ZH = {**ORDINALS, **{'十' + word: 10 + n for word, n in ORDINALS.items() if n < 10}, '二十': 20}
 _FULL_WIDTH_DIGITS = str.maketrans('０１２３４５６７８９', '0123456789')
+_OPEN_PREFIX_EN = r'(?:(?:please|(?:can|could|would) you(?: please)?) )?'
+_OPEN_PREFIX_ZH = r'(?:(?:请|麻烦)你?)?(?:给我|帮我)?'
 
 
 def _ordinal(words):
@@ -425,17 +427,23 @@ def _ordinal(words):
     if command:
         raw = command[1]
         return int(raw) if raw.isdecimal() else _PAGE_NUMBERS.get(raw)
-    command = re.fullmatch(r'(?:please )?(?:open|show) (?:the )?([1-9][0-9]?(?:st|nd|rd|th)|[a-z]+) '
-                           r'(?:item|result|picture|photo|video|clip)', value)
-    if command:
-        raw = command[1]
+    command = re.fullmatch(
+        rf'{_OPEN_PREFIX_EN}(?P<verb>open|show(?: me| us)?) '
+        r'(?:the )?(?P<position>[1-9][0-9]?(?:st|nd|rd|th)|[a-z]+)'
+        r'(?: (?P<noun>one|item|result|picture|photo|video|clip))?(?:,? please)?', value)
+    # “Open the 2nd” is explicit. Preserve the older “show 2nd” shortcut
+    # while leaving “show me the 2nd” available for date refinement.
+    if command and (command['verb'] == 'open' or command['noun']
+                    or re.fullmatch(r'show (?:[1-9]|10)(?:st|nd|rd|th)', value)):
+        raw = command['position']
         if raw[0].isdigit():
             number = int(raw[:-2])
             suffix = 'th' if 11 <= number <= 13 else {1: 'st', 2: 'nd', 3: 'rd'}.get(number % 10, 'th')
             return number if raw.endswith(suffix) else None
         return _PAGE_ORDINALS.get(raw)
-    command = re.fullmatch(r'(?:请)?(?:打开|查看|看) *第 *([1-9][0-9]?|[一二三四五六七八九十]+) *'
-                           r'(?:项|张(?:照片|图片|相片)?|段(?:视频)?|个视频|个结果|条结果)', value)
+    command = re.fullmatch(rf'{_OPEN_PREFIX_ZH}(?:打开|查看|看看?) *第 *'
+                           r'([1-9][0-9]?|[一二三四五六七八九十]+) *'
+                           r'(?:项|张(?:照片|图片|相片)?|段(?:视频)?|个(?:视频|结果)?|条结果)(?:吧|好吗)?', value)
     if command:
         raw = command[1]
         return int(raw) if raw.isdecimal() else _PAGE_ZH.get(raw)
@@ -444,11 +452,23 @@ def _ordinal(words):
     if english:
         raw = english.group(1)
         return {'first': 1, 'second': 2, 'third': 3, 'fourth': 4, 'fifth': 5}.get(raw, int(raw) if raw.isdecimal() else None)
-    match = re.fullmatch(r'(?:请)?(?:打开|查看|看|open|show)(?:第)?([1-9]|10|[一二三四五六七八九十])(?:个|张|条|项|st|nd|rd|th)?(?:结果|照片|视频|photo|video)?', compact)
+    # A suffix must pass the checked English grammar above. The compact
+    # legacy commands must never reinterpret "2st" or "1th" as a position.
+    match = re.fullmatch(r'(?:请)?(?:打开|查看|看|open|show)(?:第)?([1-9]|10|[一二三四五六七八九十])(?:个|张|条|项)?(?:结果|照片|视频|photo|video)?', compact)
     if not match:
         return None
     raw = match.group(1)
     return ORDINALS.get(raw, int(raw) if raw.isdecimal() else None)
+
+
+def _unclear_position(words):
+    """An incomplete numbered open is not a description for the scene model."""
+    value = words.strip().casefold().translate(_FULL_WIDTH_DIGITS)
+    command = re.match(rf'{_OPEN_PREFIX_EN}open (?:the )?([a-z]+|[0-9]+)', value)
+    if command:
+        first = command[1]
+        return first.isdecimal() or first in _PAGE_ORDINALS or first in {'item', 'result', 'number', 'id'}
+    return bool(re.match(rf'{_OPEN_PREFIX_ZH}打开 *第 *[0-9一二三四五六七八九十]', value))
 
 
 def _requested_media(words):
@@ -478,16 +498,51 @@ def _describe_results(words):
     normalized = re.sub(r'\s+', ' ', words.strip().casefold()).rstrip('。.!！?？')
     english = normalized.removeprefix('please ')
     if english in {'describe these results', 'tell me about these results',
+                   'what did you find', 'what did you just find', 'summarize these results',
+                   'can you summarize the results', 'give me a quick recap of the results',
                    'when were these photos taken', 'when were these videos taken',
                    'what date were these photos taken', 'what date were these videos taken',
                    'what dates are recorded for these results'}:
         return True
     chinese = re.sub(r'\s+', '', normalized).removeprefix('请')
     return chinese in {'介绍这些结果', '介绍一下这些结果', '介绍当前结果',
+                       '找到了什么', '你找到了什么', '刚才找到了什么', '刚才找到了哪些',
+                       '总结一下刚才的结果', '简单说说搜索结果',
                        '介绍这些照片', '介绍一下这些照片', '介绍这些视频', '介绍一下这些视频',
                        '讲讲这些结果', '说说这些结果', '这些照片是什么时候拍的',
                        '这些照片是哪天拍的', '这些视频是哪天拍的',
                        '这些视频是什么时候拍的', '这些照片是什么时候的', '这些结果是什么时候的'}
+
+
+def _refers_to_results(words):
+    """A complete recap or position command always needs the current cards.
+
+    A search opener such as "show me" or "帮我看看" must not discard them.
+    """
+    from .result_explanation import open_reference, region_media, region_period
+    from .search_explanation import capture_day_request, describe_count_query, result_date_scope, video_time_question
+    return (_ordinal(words) is not None or _describe_results(words) or describe_count_query(words)
+            or video_time_question(words)
+            or result_date_scope(words) is not None or capture_day_request(words) is not None
+            or open_reference(words) is not None or region_media(words) is not None
+            or region_period(words) is not None)
+
+
+def _capture_period_label(dates, zh):
+    start, end = dates.get('from'), dates.get('to')
+    if not start or not end:
+        return ''
+    first, last = datetime.fromisoformat(start), datetime.fromisoformat(end)
+    year, month = first.year, first.month
+    if start == end:
+        return (f'{year} 年 {month} 月 {first.day} 日' if zh else
+                f'{_MONTH_NAMES[month - 1]} {first.day}, {year}')
+    if (first.day == 1 and (last.year, last.month) == (year, month) and
+            last.day == calendar.monthrange(year, month)[1]):
+        return f'{year} 年 {month} 月' if zh else f'{_MONTH_NAMES[month - 1]} {year}'
+    if (first.month, first.day, last.year, last.month, last.day) == (1, 1, year, 12, 31):
+        return f'{year} 年' if zh else str(year)
+    return f'{start} 至 {end}' if zh else f'{start} to {end}'
 
 
 def _restored_search_reply(result, language, reply_length):
@@ -495,20 +550,7 @@ def _restored_search_reply(result, language, reply_length):
     from .search_explanation import people_scope_notice
     total, filters = result['total'], result['filters']
     zh = language == 'zh'
-    dates = filters.get('date') or {}
-    start, end = dates.get('from'), dates.get('to')
-    period = ''
-    if reply_length != 'brief' and start and end:
-        first, last = datetime.fromisoformat(start), datetime.fromisoformat(end)
-        year, month = first.year, first.month
-        if start == end:
-            period = (f'{year} 年 {month} 月 {first.day} 日' if zh else
-                      f'{_MONTH_NAMES[month - 1]} {first.day}, {year}')
-        elif (first.day == 1 and (last.year, last.month) == (year, month) and
-              last.day == calendar.monthrange(year, month)[1]):
-            period = f'{year} 年 {month} 月' if zh else f'{_MONTH_NAMES[month - 1]} {year}'
-        else:
-            period = f'{start} 至 {end}' if zh else f'{start} to {end}'
+    period = '' if reply_length == 'brief' else _capture_period_label(filters.get('date') or {}, zh)
     media = filters.get('media')
     if not total:
         reply = '已回到上一次搜索，当时没有找到匹配项。' if zh else 'Back to your previous search. It had no matches.'
@@ -522,6 +564,142 @@ def _restored_search_reply(result, language, reply_length):
         when = f' from {period}' if period else ''
         reply = f'{what}{when} again.'
     return (reply + ' ' + people_scope_notice(filters, language)).rstrip()
+
+
+def _capture_day_text(day, zh):
+    year, month, number = map(int, day.split('-'))
+    return (f'{year}年{month}月{number}日' if zh else
+            f'{_MONTH_NAMES[month - 1]} {number}, {year}')
+
+
+def _capture_span_reply(span, scope, filters, language):
+    """Summarize recorded civil days across matching pages, including unknowns."""
+    from .search_explanation import people_scope_notice
+    total, dated, first, last = span
+    zh = language == 'zh'
+    excluded = scope != 'all' and filters.get('media') and scope not in filters['media']
+
+    def spoken(day):
+        return _capture_day_text(day, zh)
+
+    if zh:
+        unit, kind = {'image': ('张', '照片'), 'video': ('段', '视频'), 'all': ('项', '结果')}[scope]
+        subject = f'这{unit}{kind}' if total == 1 else f'这 {total} {unit}{kind}'
+        if not total:
+            result = f'当前查找没有匹配的{kind}。'
+            if excluded:
+                result += f'说“只看{kind}”就能切换，其他条件不变。'
+        elif not dated:
+            result = subject + ('没有记录拍摄日期。' if total == 1 else '都没有记录拍摄日期。')
+        elif first == last and dated == total:
+            result = f'{subject}的拍摄日期{"都" if total > 1 else ""}是 {spoken(first)}。'
+        else:
+            period = (f'只记录了一个拍摄日期 {spoken(first)}' if first == last else
+                      f'最早拍于 {spoken(first)}，最晚拍于 {spoken(last)}')
+            result = f'{subject}中，{period}。'
+            if dated < total:
+                result += f'另有 {total - dated} {unit}没有记录拍摄日期。'
+    else:
+        noun = {'image': 'photo', 'video': 'video', 'all': 'result'}[scope]
+        if not total:
+            result = f'There are no matching {noun}s in this search.'
+            if excluded:
+                result += f' Say “Only {noun}s” to switch and keep the other filters.'
+        elif not dated:
+            result = ('This ' + noun + ' has no recorded capture date.' if total == 1 else
+                      f'None of the {total} {noun}s have a recorded capture date.')
+        elif total == 1:
+            result = f'The recorded capture date for this {noun} is {spoken(first)}.'
+        else:
+            period = (f'the only recorded date is {spoken(first)}' if first == last else
+                      f'recorded dates range from {spoken(first)} to {spoken(last)}')
+            result = f'Across {total} {noun}s, {period}.'
+            if dated < total:
+                missing = total - dated
+                result += ' One has no recorded date.' if missing == 1 else f' {missing} have no recorded date.'
+    return (result + ' ' + people_scope_notice(filters, language)).rstrip()
+
+
+def _calendar_reply(result, scope, filters, language, mode):
+    """Use recorded local calendar dates, never elapsed hours or filter bounds."""
+    from datetime import date
+    from .search_explanation import people_scope_notice
+    total, dated, first, last = result['_capture_span']
+    if not dated or mode == 'span':
+        return _capture_span_reply(result['_capture_span'], scope, filters, language)
+    zh = language == 'zh'
+    start, end = _capture_day_text(first, zh), _capture_day_text(last, zh)
+    kind = {'image': '照片', 'video': '视频', 'all': '结果'}[scope]
+    noun = {'image': 'photo', 'video': 'video', 'all': 'result'}[scope]
+    if mode in ('first', 'last'):
+        when = start if mode == 'first' else end
+        if zh:
+            answer = f'这些{kind}中，{"最早" if mode == "first" else "最晚"}的拍摄日期是 {when}。'
+        else:
+            label = 'earliest' if mode == 'first' else 'latest'
+            subject = f'this {noun}' if total == 1 else f'these {noun}s'
+            answer = f'The {label} recorded date for {subject} is {when}.'
+    elif mode == 'days':
+        n = result['_capture_days']
+        if zh:
+            answer = f'这些{kind}有 {n} 个不同的拍摄日期。' if n > 1 else f'只记录到一个拍摄日期，{start}。'
+        else:
+            subject = f'This {noun}' if total == 1 else f'These {noun}s'
+            answer = (f'{subject} {"has" if total == 1 else "have"} one recorded date, {start}.'
+                      if n == 1 else f'I found {noun}s on {n} different days.')
+    elif mode == 'gap':
+        days = (date.fromisoformat(last) - date.fromisoformat(first)).days
+        if dated < 2:
+            answer = (f'只有一项记录了拍摄日期 {start}，无法比较。' if zh else
+                      f'I can only compare two or more dated items. I found one, from {start}.')
+        elif not days:
+            answer = (f'有记录的拍摄日期都是 {start}。' if zh else
+                      f'All recorded dates are the same, {start}.')
+        else:
+            answer = (f'从 {start} 到 {end}，相隔 {days} 天。' if zh else
+                      f'The earliest and latest dates are {days} day{"s" if days != 1 else ""} apart, '
+                      f'from {start} to {end}.')
+    else:
+        raise AssistantChanged()
+    missing = total - dated
+    if missing:
+        answer += (f'另有 {missing} 项没有记录拍摄日期。' if zh else
+                   ' One has no recorded date.' if missing == 1 else f' {missing} have no recorded date.')
+    return (answer + ' ' + people_scope_notice(filters, language)).rstrip()
+
+
+def _capture_peak_reply(result, scope, filters, language):
+    """Describe the highest daily count, including ties and missing dates."""
+    from .search_explanation import people_scope_notice
+    total, dated, _, _ = result['_capture_span']
+    if not dated:
+        return _capture_span_reply(result['_capture_span'], scope, filters, language)
+    peak, ties, first, last = result['_capture_peak']
+    zh = language == 'zh'
+    start, end = _capture_day_text(first, zh), _capture_day_text(last, zh)
+    if zh:
+        noun = {'image': '张照片', 'video': '段视频', 'all': '项结果'}[scope]
+        if ties == 1:
+            answer = f'{start}最多，共 {peak} {noun}。'
+        elif ties == 2:
+            answer = f'{start}和{end}并列最多，各有 {peak} {noun}。'
+        else:
+            answer = f'有 {ties} 天并列最多，各有 {peak} {noun}。其中最早是{start}，最晚是{end}。'
+        if dated < total:
+            answer += f'另有 {total - dated} {noun}没有记录拍摄日期。'
+    else:
+        kind = {'image': 'photo', 'video': 'video', 'all': 'result'}[scope]
+        counted = f'{peak} {kind}{"s" if peak != 1 else ""}'
+        if ties == 1:
+            answer = f'{start} had the most, with {counted}.'
+        elif ties == 2:
+            answer = f'{start} and {end} tied for the most, with {counted} each.'
+        else:
+            answer = f'{ties} days tied for the most, with {counted} each. The earliest was {start} and the latest was {end}.'
+        if dated < total:
+            missing = total - dated
+            answer += ' One has no recorded date.' if missing == 1 else f' {missing} have no recorded date.'
+    return (answer + ' ' + people_scope_notice(filters, language)).rstrip()
 
 
 def _result_overview(result, language, *, filters=None, reply_length='standard'):
@@ -681,32 +859,301 @@ def _normalize_cards(result):
     return result
 
 
-def _search(engine, token, library, binding, filters, fingerprint=None, cancelled=None, *, count=False):
-    action = 'counted_search' if count else 'search'
-    return _normalize_cards(engine.call(action, token, library, cancelled or (lambda: False),
-                            {'binding': binding, 'filters': filters, 'page': 1,
-                             'page_size': PAGE_SIZE, 'fingerprint': fingerprint}))
+def _search(engine, token, library, binding, filters, fingerprint=None, cancelled=None, *,
+            count=False, entity_words=None, date_scope=None, day_words=None, peak=False, durations=False):
+    action = 'counted_search' if count or date_scope or durations else 'search'
+    params = {'binding': binding, 'filters': filters, 'page': 1,
+              'page_size': PAGE_SIZE, 'fingerprint': fingerprint}
+    if durations:
+        params['durations'] = True
+    if date_scope:
+        params['date_scope'] = date_scope
+        if peak:
+            params['peak'] = True
+        if day_words is not None:
+            params['day_words'] = day_words
+            if entity_words is not None:
+                params['entity_words'] = entity_words
+    elif entity_words is not None and not count and not durations:
+        action = 'search_and_entities'
+        params['words'] = entity_words
+    return _normalize_cards(engine.call(action, token, library, cancelled or (lambda: False), params))
 
 
-def _context_result(engine, token, library, context, cancelled=None, *, count=False):
-    from .assistant_search import SearchRuntime
+def _context_result(engine, token, library, context, cancelled=None, *, count=False, entity_words=None,
+                    region_position=None, region_kind=None, region_words=None, date_scope=None, day_words=None,
+                    peak=False, durations=False):
+    from .assistant_search import SearchRuntime, SearchTally
     if context.get('search_version', 1) != (engine.search_version if isinstance(engine, SearchRuntime) else 1):
         raise AssistantChanged()
     # Singleton lookup contexts use the same bounded wire shape as search. The
     # fingerprint binds the explicit ID and current session/membership/source.
     ids = context['visible_ids']
-    if (context['filters'] == {} and context['total'] == 1 and len(ids) == 1
-            and context['fingerprint'] == d.assistant_asset_fingerprint(context['binding'], ids[0])):
+    singleton = (context['filters'] == {} and context['total'] == 1 and len(ids) == 1
+                 and context['fingerprint'] == d.assistant_asset_fingerprint(context['binding'], ids[0]))
+    if region_position is not None or region_words is not None:
+        result = _normalize_cards(engine.call('search_with_region', token, library, cancelled or (lambda: False),
+            {'binding': context['binding'], 'filters': context['filters'], 'page_size': PAGE_SIZE,
+             'fingerprint': context['fingerprint'], 'asset_id': ids[0] if singleton else None,
+             'position': region_position, 'kind': region_kind, 'region_words': region_words}))
+    elif singleton:
         result = _normalize_cards(engine.call('assistant_asset', token, library, cancelled or (lambda: False),
             {'asset_id': ids[0], 'binding': context['binding'], 'fingerprint': context['fingerprint']}))
-        if count:
-            result['_media_counts'] = {item['kind']: 1 for item in result['items']}
+        if count or date_scope or durations:
+            tally = SearchTally(date_scope, peak=peak, durations=durations)
+            for item in result['items']:
+                tally.observe(item['kind'], item['taken_at'], item['duration_sec'])
+            result = tally.finish(result)
     else:
         result = _search(engine, token, library, context['binding'], context['filters'],
-                         context['fingerprint'], cancelled, count=count)
+                         context['fingerprint'], cancelled, count=count, entity_words=entity_words,
+                         date_scope=date_scope, day_words=day_words, peak=peak, durations=durations)
     if [item['id'] for item in result['items']] != ids or result['total'] != context['total']:
         raise AssistantChanged()
     return result
+
+
+def _capture_day_choice(result, edge):
+    """Resolve one unambiguous recorded date and the number that must survive narrowing."""
+    if edge == 'peak':
+        count, days, first, _ = result['_capture_peak']
+        return (first, count) if days == 1 else (None, 0)
+    _, dated, first, last = result['_capture_span']
+    if edge == 'same':
+        return (first, dated) if first == last else (None, 0)
+    return (first if edge == 'first' else last), result['_day_ties'][edge]
+
+
+def _keep_date_results(current, existing, reply):
+    return {'version': 1, 'kind': 'clarification', 'reply': reply, 'context': current,
+            'filters': current['filters'], 'items': existing['items'], 'total': existing['total'],
+            'has_more': existing['has_more'], 'effect': None}
+
+
+def _capture_period_prompt(current, existing, scope, unit, lang):
+    """Retain all current cards when the last answer spans more than one requested period."""
+    summary = _capture_span_reply(existing['_capture_span'], scope, current['filters'], lang)
+    if lang == 'zh':
+        name = {'day': '哪一天', 'week': '哪一周', 'month': '哪个月', 'year': '哪一年'}[unit]
+        reply = f'{summary}你指的是{name}？原来的结果已保留。'
+    else:
+        reply = f'{summary} Which {unit} do you mean? I kept your current results.'
+    return _keep_date_results(current, existing, reply)
+
+
+def _complete_recorded_day(engine, token, library, current, focus, words, source, lang, reply_length, now):
+    """Recompute the dates before using a direct answer to a day clarification."""
+    from .search_pending import PENDING_TTL_SECONDS
+    from .search_refinement import recorded_day_answer, recorded_day_target, resolve_recorded_day
+    answer = recorded_day_answer(words)
+    target = recorded_day_target(focus['question'])
+    scope = focus['scope']
+    if not answer or not target or scope not in ('all', 'image', 'video'):
+        raise AssistantChanged()
+    existing = _context_result(engine, token, library, current, date_scope=scope,
+                               day_words=(focus['question'], words))
+    source.update(existing)
+    if not 0 <= now - focus['asked_at'] <= PENDING_TTL_SECONDS:
+        return _keep_date_results(current, existing,
+            '这次日期提问已过期。请重新说完整日期和想看的内容。' if lang == 'zh' else
+            'That date question has expired. Please repeat the full date and what to look for.')
+    _, dated, start, end = existing['_capture_span']
+    if not current['filters'] or not existing.get('_day_ties') or not dated or start == end:
+        return _keep_date_results(current, existing,
+            '我没法确定这个日期。请说出完整日期和想看的内容。' if lang == 'zh' else
+            'I couldn’t confirm that day. Please give the full date and what to look for.')
+    day = resolve_recorded_day(answer, start, end)
+    if not day:
+        return _capture_period_prompt(current, existing, scope, 'day', lang)
+    chosen = {**current['filters'], 'date': {'from': day, 'to': day}}
+    media = scope if target == 'keep' else target
+    if media != 'all':
+        chosen['media'] = ['image', 'video'] if media == 'both' else [media]
+    narrowed = {}
+    result = _search_reply(engine, token, library, current['binding'], chosen, narrowed, lang, reply_length)
+    if media == scope and day in (start, end):
+        expected = existing['_day_ties']['first' if day == start else 'last']
+        if result['total'] != expected:
+            return _keep_date_results(current, existing,
+                '那天的部分结果还不能按日期筛选。已保留原来的结果。' if lang == 'zh' else
+                'Some items from that day aren’t searchable by date yet. I kept your current results.')
+    source.clear()
+    source.update(narrowed)
+    return result
+
+
+def _narrow_capture_day(engine, token, library, current, existing, edge, scope, source, lang, reply_length,
+                        *, prior_search, previous_edge, words):
+    """Keep all ties on an actual recorded day. Never expand an exact ID into a library search."""
+    from .search_explanation import people_scope_notice
+    zh = lang == 'zh'
+    span = existing['_capture_span']
+    total, dated, first, last = span
+    original = existing
+    filters = current['filters']
+
+    def unchanged(reply):
+        return _keep_date_results(current, existing, reply)
+
+    if not filters or not dated:
+        return unchanged(_capture_span_reply(span, scope, filters, lang))
+    if not existing.get('_day_ties'):
+        return unchanged('我没法确定这个日期筛选条件。请说出具体日期，原来的结果仍然保留。' if zh else
+                         'I couldn’t apply that date filter. Try a specific date. I kept your current results.')
+    if prior_search is not None:
+        # Comparing recorded days needs a fresh authorized read of the
+        # whole search as well as the selected day. Never return its cards.
+        parent = _context(prior_search, library)
+        base = dict(parent['filters'])
+        base.pop('date', None)
+        media = filters.get('media')
+        if media in (['image'], ['video']) and media != base.get('media'):
+            if media[0] not in base.get('media', ['image', 'video']):
+                raise AssistantChanged()
+            scope = media[0]
+            base['media'] = media
+        if (parent['binding'] != current['binding'] or parent.get('search_version') != engine.search_version
+                or filters != {**base, 'date': {'from': first, 'to': first}} or first != last):
+            raise AssistantChanged()
+        if previous_edge not in ('first', 'last', 'peak') or previous_edge == edge:
+            raise AssistantChanged()
+        original = _context_result(engine, token, library, parent, date_scope=scope, day_words=words,
+                                   peak='peak' in (edge, previous_edge))
+        total, dated, _, _ = original['_capture_span']
+        if not original.get('_day_ties'):
+            raise AssistantChanged()
+        previous_day, previous_count = _capture_day_choice(original, previous_edge)
+        if not dated or filters['date']['from'] != previous_day or current['total'] != previous_count:
+            raise AssistantChanged()
+    day, expected = _capture_day_choice(original, edge)
+    if not day:
+        if edge == 'same':
+            return _capture_period_prompt(current, existing, scope, 'day', lang)
+        answer = _capture_peak_reply(original, scope, filters, lang)
+        return unchanged(answer + ('请说出具体日期，当前结果已保留。' if zh else
+                                   ' Choose a specific date. I kept your current results.'))
+    chosen = {**filters, 'date': {'from': day, 'to': day}}
+    if scope != 'all':
+        chosen['media'] = [scope]
+    if chosen == filters:
+        reply = (_capture_peak_reply(original, scope, filters, lang) if edge == 'peak' else
+                 _capture_span_reply(span, scope, filters, lang))
+        return {'version': 1, 'kind': 'results', 'reply': reply,
+                'context': current, 'filters': filters, 'items': existing['items'],
+                'total': existing['total'], 'has_more': existing['has_more'], 'effect': None}
+    narrowed = {}
+    answer = _search_reply(engine, token, library, current['binding'], chosen, narrowed, lang, reply_length)
+    if answer['total'] != expected:
+        return unchanged('那天的部分结果还不能按日期筛选。已保留原来的结果。' if zh else
+                         'Some items from that day aren’t searchable by date yet. I kept your current results.')
+    source.clear()
+    source.update(narrowed)
+    if edge == 'peak':
+        answer['reply'] = _capture_peak_reply(original, scope, chosen, lang)
+        return answer
+    n = answer['total']
+    date = _capture_day_text(day, zh)
+    media = chosen.get('media')
+    if edge == 'same':
+        reply = _capture_span_reply((n, n, day, day), scope, {}, lang)
+    elif zh:
+        unit = '张照片' if media == ['image'] else '段视频' if media == ['video'] else '项结果'
+        subject = '照片' if scope == 'image' else '视频' if scope == 'video' else ''
+        reply = f'{subject}{"最早" if edge == "first" else "最晚"}的拍摄日期是 {date}。这天有 {n} {unit}。'
+    else:
+        noun = 'photo' if media == ['image'] else 'video' if media == ['video'] else 'result'
+        subject = f' for matching {noun}s' if scope != 'all' else ''
+        reply = (f'The {"earliest" if edge == "first" else "latest"} recorded date{subject} is {date}. '
+                 f'I found {n} {noun}{"s" if n != 1 else ""} from that day.')
+    if dated < total:
+        reply += (f'另有 {total - dated} 项没有记录日期。' if zh else
+                  f' I left out {total - dated} without dates.')
+    answer['reply'] = (reply + ' ' + people_scope_notice(chosen, lang)).rstrip()
+    return answer
+
+
+def _same_region_reply(engine, token, library, words, current, focus, media, source, lang, reply_length,
+                       *, now, period=None):
+    """Use the reviewed region and update only the explicitly requested slots."""
+    existing = None
+    unsupported = period in ('unsupported', 'expired')
+    reply = ('我还不能确定你指的是哪个地区。请说出地点，或先问“第一张照片是在哪儿拍的？”' if lang == 'zh' else
+             'Which region do you mean? Name a place or ask “Where was the first photo taken?”')
+    if period == 'expired':
+        reply = ('这次追问已过期。请重新说出地点、日期和想看的内容。' if lang == 'zh' else
+                 'That question has expired. Please repeat the place, date and what to look for.')
+    elif unsupported:
+        reply = ('请用 1 到 12 周、月或年，比如“同一个地方，往前一周呢？”。其他要求请分别提出。'
+                 if lang == 'zh' else 'Try “Same place, a week earlier?” Use 1 to 12 weeks, months or years, '
+                 'and ask for other changes separately.')
+    if current is not None:
+        position = focus['ordinal'] if focus and focus['topic'] == 'place' else None
+        locations = current['filters'].get('locations', ())
+        # An explicit question about an item takes precedence. Never substitute
+        # the current filter if that item itself lacked an unambiguous answer.
+        lookup = not unsupported and (position is not None or (type(locations) is list and len(locations) == 1))
+        existing = _context_result(engine, token, library, current, region_position=position if lookup else None,
+                                   region_words=words if lookup else None)
+        region = existing.pop('_reviewed_region', None)
+        if region is not None:
+            if locations and region['id'] not in locations:
+                raise AssistantChanged()
+            filters = {**current['filters'], 'locations': [region['id']]}
+            if media is not None:
+                filters['media'] = media
+            reason = None
+            if period is not None:
+                from .search_refinement import capture_period_before
+                prior = filters.get('date')
+                offset = ('month', 2) if period == 'ask' else period
+                bounds, reason = capture_period_before(prior, offset, current_year=now.year)
+                if period == 'ask':
+                    if reason == 'date_reference_invalid_day':
+                        offset = ('week', 1)
+                        _, reason = capture_period_before(prior, offset, current_year=now.year)
+                    if reason is None:
+                        example_en, example_zh = (('Two months earlier', '往前两个月') if offset[0] == 'month'
+                                                  else ('A week earlier', '往前一周'))
+                        label = _capture_period_label(prior, lang == 'zh')
+                        source.update(existing)
+                        return _keep_date_results(current, existing,
+                            f'从 {label} 算起，想往前多久？可以说“{example_zh}”。' if lang == 'zh' else
+                            f'How far back from {label}? Try “{example_en}”.')
+                elif bounds:
+                    filters['date'] = bounds
+            if reason is None:
+                return _search_reply(engine, token, library, current['binding'], filters, source, lang, reply_length,
+                                     same_region=True)
+            if reason == 'date_reference_invalid_day':
+                reply = ('目标时间段没有原范围中的某个日期。请明确新的拍摄日期或日期范围。' if lang == 'zh' else
+                         'One of these dates does not occur in the target period. Specify a new capture date or range.')
+            elif reason == 'month_answer_needs_year':
+                month = period[1][1]
+                reply = (f'你指的是哪一年的{month}月？' if lang == 'zh' else
+                         f'Which year do you mean for {_MONTH_NAMES[month - 1]}?')
+            elif reason == 'month_answer_needs_month':
+                year = period[1][0]
+                reply = (f'你指的是 {year} 年的哪个月？' if lang == 'zh' else f'Which month in {year}?')
+            elif reason == 'conflicting_calendar_month':
+                reply = ('请重新说出要搜索的地点、年份和月份。' if lang == 'zh' else
+                         'Please repeat the search with the place, year and month.')
+            elif reason == 'invalid_month':
+                reply = ('月份应为 1 到 12。请重新指定年份和月份。' if lang == 'zh' else
+                         'Choose a month from January to December and include the year.')
+            elif reason == 'date_reference_not_earlier':
+                reply = ('请选择比当前范围更早的月份，并写明年份。' if lang == 'zh' else
+                         'Choose an earlier month and include the year.')
+            elif period == ('calendar_year', 1):
+                reply = ('请先把拍摄日期限定在同一年内，再查去年同期。' if lang == 'zh' else
+                         'Choose a capture-date range within one year before asking for the same period last year.')
+            else:
+                reply = ('请先指定拍摄日期或有起止日期的范围，再查同一地点更早的照片或视频。' if lang == 'zh' else
+                         'Choose a capture date or a range with a start and end date before looking earlier.')
+        source.update(existing)
+    return {'version': 1, 'kind': 'clarification', 'reply': reply, 'context': current,
+            'filters': current['filters'] if current else None,
+            'items': existing['items'] if existing else [], 'total': existing['total'] if existing else 0,
+            'has_more': existing['has_more'] if existing else False, 'effect': None}
 
 
 def _compared_media(engine, token, library, words, current, prior):
@@ -734,15 +1181,92 @@ def _compared_media(engine, token, library, words, current, prior):
     return {**after, 'media': ['image', 'video']}
 
 
-def _capture_reply(question, current, existing, focus, lang):
-    from .result_explanation import capture_target
+def _adjacent_unavailable(position, lang):
+    if position < 1:
+        return ('已经是本页第一项了。' if lang == 'zh' else
+                'That’s already the first item on this page.')
+    return ('已经是本页最后一项了。' if lang == 'zh' else
+            'That’s already the last item on this page.')
+
+
+def _compared_video_focus(focus, existing, filters, now, language):
+    """Recreate a recent answer from the live result. Stored prose alone cannot select a card."""
+    from .search_explanation import explain_video_time
+    from .search_pending import PENDING_TTL_SECONDS
+    metric = focus['comparison']
+    extreme = existing['_video_extremes'][metric]
+    if not extreme or not 0 <= now - focus['asked_at'] <= PENDING_TTL_SECONDS:
+        return None, None
+    # Old clients and ambiguous follow-ups can have a count or a different
+    # answer under the same wording. Require a complete match in either locale.
+    if not any(focus['answer'] == explain_video_time(existing, filters, locale, metric=metric)
+               for locale in ('zh', 'en')):
+        return None, None
+    _, position, ties = extreme
+    zh = language == 'zh'
+    if existing['_video_duration'][0] != existing['_media_counts']['video']:
+        return None, ('有些视频缺少时长。请按缩略图上的编号打开。' if zh else
+                      'Some videos have no recorded length. Open one by its thumbnail number.')
+    if ties != 1:
+        return None, (f'有 {ties} 段视频并列。请按缩略图上的编号打开。' if zh else
+                      f'{ties} videos are tied. Open one by its thumbnail number.')
+    cards = existing['items']
+    if position > len(cards) and not focus['steps']:
+        page = (position - 1) // existing['page_size'] + 1
+        return None, (f'这段视频在第 {page} 页。先说“翻到第 {page} 页”，再说“打开第 {position} 项”。' if zh else
+                      f'That video is on page {page}. Say “Go to page {page}”, then “Open item {position}”.')
+    if not 1 <= position <= len(cards) or cards[position - 1]['kind'] != 'video':
+        return None, None
+    for step in focus['steps']:
+        position += step
+        if not 1 <= position <= len(cards):
+            return None, None
+    return {'topic': focus['topic'], 'ordinal': position}, None
+
+
+def _capture_reply(question, current, existing, focus, lang, *, region=None):
+    from .result_explanation import capture_target, video_duration_reply
     items = existing['items'] if existing else []
-    position = capture_target(question, items, focus and focus['ordinal'])
-    day = d.taken_day(items[position - 1].get('taken_at')) if position else None
-    if not position:
+    anchor = focus and focus['ordinal']
+    position = capture_target(question, items, anchor)
+    duration = question.get('duration')
+    if duration and position and items[position - 1]['kind'] != 'video':
+        position = None
+    day = d.taken_day(items[position - 1].get('taken_at')) if position and not duration else None
+    if not position and 'step' in question and anchor:
+        adjacent = anchor + question['step']
+        if not 1 <= adjacent <= len(items):
+            reply = _adjacent_unavailable(adjacent, lang)
+        elif duration:
+            reply = (f'第 {adjacent} 项与所问的视频不符。请按列表编号指定视频。' if lang == 'zh' else
+                     f'Item {adjacent} doesn’t match the video requested. Which video number do you mean?')
+        elif question.get('place'):
+            reply = (f'第 {adjacent} 项的类型不同。可以问“第 {adjacent} 项是在哪儿拍的？”'
+                     if lang == 'zh' else
+                     f'Item {adjacent} is a different media type. Try “Where was item {adjacent} taken?”')
+        else:
+            reply = (f'第 {adjacent} 项的类型不同。可以问“第 {adjacent} 项是哪天拍的？”'
+                     if lang == 'zh' else
+                     f'Item {adjacent} is a different media type. Try “When was item {adjacent} taken?”')
+    elif duration and not position:
+        reply = ('请指定当前列表中的视频，比如“第 2 项视频有多长？”'
+                 if lang == 'zh' else 'Which video do you mean? Try “How long is item 2?”')
+    elif duration:
+        reply = video_duration_reply(position, items[position - 1]['duration_sec'], lang)
+    elif not position and question.get('place'):
+        reply = ('请指定当前结果的编号和类型，比如“第 2 项是在哪儿拍的？”'
+                 if lang == 'zh' else 'Which item do you mean? Try “Where was item 2 taken?”')
+    elif not position:
         reply = ('请指定当前结果中显示的编号和对应的类型，比如“第 2 项是什么时候拍的？”'
                  if lang == 'zh' else
                  'Use a matching number and type from the current results, like “When was item 2 taken?”')
+    elif question.get('place'):
+        if region:
+            reply = (f'第 {position} 项匹配的已审核地区是“{region}”。' if lang == 'zh' else
+                     f'Item {position} matches the reviewed region “{region}”.')
+        else:
+            reply = (f'目前无法确认第 {position} 项属于哪个已审核地区。' if lang == 'zh' else
+                     f'I can’t confirm a single reviewed region for item {position}.')
     elif not day:
         reply = (f'第 {position} 项没有记录拍摄日期。' if lang == 'zh' else
                  f'Item {position} has no recorded capture date.')
@@ -750,7 +1274,7 @@ def _capture_reply(question, current, existing, focus, lang):
         year, month, number = map(int, day.split('-'))
         reply = (f'第 {position} 项的拍摄日期是 {year}年{month}月{number}日。' if lang == 'zh' else
                  f'Item {position} was taken on {_MONTH_NAMES[month - 1]} {number}, {year}.')
-    return {'version': 1, 'kind': 'results' if day else 'clarification', 'reply': reply,
+    return {'version': 1, 'kind': 'results' if position and (day or question.get('place') or duration) else 'clarification', 'reply': reply,
             'context': current, 'filters': current['filters'] if current else None, 'items': items,
             'total': existing['total'] if existing else 0,
             'has_more': existing['has_more'] if existing else False, 'effect': None}
@@ -781,18 +1305,42 @@ def _turn_scoped(engine, token, library, words, previous, clock, *, language=Non
     from .search_refinement import query_mode
     history_request = v2 and continuation is None and search_history_action(words) is not None
     both = v2 and continuation is None and asks_for_both(words)
-    if history_request or both:
+    planned_mode = None
+    if v2 and result_focus and result_focus['topic'] in ('peak_day', 'recorded_range'):
+        from .search_refinement import capture_reference_unit
+        if continuation is not None or not previous or not capture_reference_unit(words):
+            raise AssistantChanged()
+        planned_mode = 'refine'
+        new_search = False
+    elif v2 and result_focus and result_focus['topic'] in ('recorded_day_reply', 'region_period_reply'):
+        if continuation is not None or not previous:
+            raise AssistantChanged()
+        planned_mode = 'refine'
+        new_search = False
+    elif v2 and result_focus and result_focus['topic'] == 'month_day':
+        # A short month answer can only narrow this exact private search.
+        from .search_refinement import month_answer, month_question
+        if (continuation is not None or not previous or not month_answer(words)
+                or (result_focus.get('partial') is not None and not month_answer(result_focus['partial']))
+                or not month_question(result_focus['question'], previous['filters'])):
+            raise AssistantChanged()
+        planned_mode = 'refine'
+        new_search = False
+    elif history_request or both or _refers_to_results(words):
         new_search = False
     elif v2 and engine.search_version == 3:
         from .search_intent import intent_mode
-        new_search = intent_mode(words) == 'search'
+        planned_mode = intent_mode(words)
+        new_search = planned_mode == 'search'
         if new_search:
             # An independent new v3 request reads the current authorized
             # library even when a previous result snapshot has gone stale.
             previous = None
+    elif v2:
+        planned_mode = query_mode(words)
+        new_search = planned_mode == 'search'
     else:
-        new_search = (query_mode(words) == 'search' if v2 else
-                  bool(re.match(SEARCH_PREFIX, words.strip().casefold())))
+        new_search = bool(re.match(SEARCH_PREFIX, words.strip().casefold()))
     if (previous is not None and previous.get('search_version', 1) != (engine.search_version if v2 else 1)
             and new_search):
         previous = None
@@ -822,8 +1370,9 @@ def _turn_scoped(engine, token, library, words, previous, clock, *, language=Non
                       'has_more': source.get('has_more', False), 'effect': None}
     else:
         result = _turn_impl(engine, token, library, words, previous, clock, language=language,
-                            source=source, continuation=continuation,
-                            planner_outcome=planner_outcome, reply_length=reply_length, result_focus=result_focus)
+                            source=source, continuation=continuation, planned_mode=planned_mode,
+                            planner_outcome=planner_outcome, reply_length=reply_length, result_focus=result_focus,
+                            prior_search=prior_search)
     if v2:
         result['version'] = engine.search_version
         interpretation = source.get('interpretation')
@@ -838,8 +1387,8 @@ def _turn_scoped(engine, token, library, words, previous, clock, *, language=Non
     return result
 
 
-def _turn_impl(engine, token, library, words, previous, clock, *, language=None, source=None,
-               continuation=None, planner_outcome=None, reply_length='standard', result_focus=None):
+def _turn_impl(engine, token, library, words, previous, clock, *, planned_mode, language=None, source=None,
+               continuation=None, planner_outcome=None, reply_length='standard', result_focus=None, prior_search=None):
     from .assistant_search import SearchRuntime
     search_v2 = isinstance(engine, SearchRuntime)
     search_v3 = search_v2 and engine.search_version == 3
@@ -863,14 +1412,117 @@ def _turn_impl(engine, token, library, words, previous, clock, *, language=None,
             raise AssistantChanged()
     source = {} if source is None else source
     lang = language if language in ('zh', 'en') else _language(words)
+    if search_v2 and result_focus and result_focus['topic'] == 'recorded_day_reply':
+        return _complete_recorded_day(engine, token, library, _context(previous, library),
+                                      result_focus, words, source, lang, reply_length, int(clock()))
     now = datetime.fromtimestamp(clock())
     existing = None
-    from .search_explanation import describe_count_query, explain_count
+    from .search_explanation import (capture_day_request, describe_count_query, explain_count,
+                                     date_summary_request, explain_video_time, video_time_request)
+    from .result_explanation import capture_position, parse_capture_question, region_media, region_period
+    question = parse_capture_question(words) if search_v2 and continuation is None else None
+    period_reply = result_focus if search_v2 and result_focus and result_focus['topic'] == 'region_period_reply' else None
+    if period_reply:
+        result_focus = period_reply['focus']
+    comparison_hint = None
+    if search_v2 and result_focus and 'comparison' in result_focus:
+        if previous is None or continuation is not None:
+            raise AssistantChanged()
+        if question and question['ordinal'] and not question['followup']:
+            result_focus = None  # A new explicit position needs no previous clip.
+        else:
+            existing = _context_result(engine, token, library, previous, durations=True)
+            result_focus, comparison_hint = _compared_video_focus(
+                result_focus, existing, previous['filters'], int(clock()), lang)
+    if search_v2 and continuation is None:
+        if period_reply:
+            from .result_explanation import region_period_answer
+            from .search_pending import PENDING_TTL_SECONDS
+            earlier = region_period(period_reply['question'])
+            partial = period_reply.get('partial')
+            step = region_period_answer(words, partial=partial)
+            if not earlier or earlier[0] != 'ask' or not step:
+                raise AssistantChanged()
+            if not 0 <= int(clock()) - period_reply['asked_at'] <= PENDING_TTL_SECONDS:
+                step = 'expired'
+            period = step, earlier[1]
+        else:
+            period = region_period(words)
+        same_region = period[1] if period is not None else region_media(words)
+        if period is not None or same_region is not None:
+            operands = (tuple(part for part in (period_reply['question'], partial, words) if part is not None)
+                        if period_reply else words)
+            return _same_region_reply(engine, token, library, operands, previous, result_focus, same_region,
+                                      source, lang, reply_length, period=period[0] if period else None, now=now)
+    topic = result_focus and result_focus['topic']
+    if question and question['followup'] and topic in ('place', 'duration'):
+        question = {**question, topic: True}
+    where = question if question and question.get('place') else None
+    region = None
     count_request = search_v2 and describe_count_query(words)
+    metric, relative_length = video_time_request(words) if search_v2 and continuation is None else (None, False)
+    durations = metric is not None
+    date_scope, calendar_mode = date_summary_request(words) if search_v2 and continuation is None else (None, None)
+    peak = calendar_mode == 'peak'
+    day_request = capture_day_request(words) if search_v2 and continuation is None else None
+    anchor_scope = result_focus['scope'] if topic in ('peak_day', 'recorded_range') else None
+    if day_request:
+        inherited = result_focus['scope'] if topic == 'date_span' else None
+        date_scope = day_request[1] or inherited or 'all'
+        peak = day_request[0] == 'peak' and prior_search is None
+    condition_words = re.sub(r'[“"][^“”"]+[”"]', ' ', words) if search_v2 else words
+    if topic == 'month_day':
+        # Only the authorized name resolver receives the short operands.
+        # They remain separate in the transcript and never go to a model.
+        condition_words = ' '.join(filter(None, (result_focus['question'], result_focus.get('partial'), words)))
+        if len(condition_words.encode('utf-8')) > 1024:
+            raise AssistantChanged()
+    current_entities = None
     if previous is not None:
         previous = _context(previous, library)
-        existing = _context_result(engine, token, library, previous, count=count_request)
+        # Only regular follow-ups need the same facets as the page being
+        # restored. Never pass quoted text to name resolution or expose the
+        # internal matches to clients or persisted conversation summaries.
+        combine = (type(engine) is SearchRuntime and continuation is None
+                   and planned_mode in ('refine', 'media_question') and not count_request and not durations)
+        if anchor_scope:
+            from .search_refinement import keeps_recorded_day
+            # Only a different medium or period goes through ordinary planning.
+            # Resolve its wording while revalidating the date answer.
+            same_day = keeps_recorded_day(words, anchor_scope)
+            combine = combine and not same_day
+        if where:
+            position = capture_position(where, len(previous['visible_ids']), result_focus and result_focus['ordinal'])
+            existing = _context_result(engine, token, library, previous,
+                                       region_position=position, region_kind=where['kind'])
+            reviewed = existing.pop('_reviewed_region', None)
+            region = reviewed and reviewed['label']
+        elif existing is None or combine:
+            existing = _context_result(engine, token, library, previous, count=count_request, durations=durations,
+                                       date_scope=anchor_scope or date_scope,
+                                       day_words=words if day_request or anchor_scope else None,
+                                       peak=peak or topic == 'peak_day' or calendar_mode == 'days',
+                                       entity_words=condition_words if combine else None)
+        current_entities = existing.pop('_turn_entities', None)
         source.update(existing)
+        if anchor_scope:
+            from .search_refinement import capture_period, capture_reference_unit
+            # A range can identify one month even if it includes several days.
+            # Never choose its first day or fall back to an older card.
+            edge = 'peak' if topic == 'peak_day' else result_focus.get('edge', 'same')
+            anchor_day, _ = _capture_day_choice(existing, edge)
+            if not existing.get('_day_ties') or same_day or (
+                    anchor_day is None and (edge == 'peak' or not existing['_capture_span'][1])):
+                return _narrow_capture_day(engine, token, library, previous, existing, edge, anchor_scope,
+                                           source, lang, reply_length, prior_search=None, previous_edge=None,
+                                           words=words)
+            if anchor_day is None:
+                unit = capture_reference_unit(words)
+                _, _, start, end = existing['_capture_span']
+                bounds = capture_period(start, unit)
+                if not bounds or bounds != capture_period(end, unit):
+                    return _capture_period_prompt(previous, existing, anchor_scope, unit, lang)
+                anchor_day = start
     if continuation is not None and valid_description:
         from .search_pending import description_context_digest
         try:
@@ -884,8 +1536,20 @@ def _turn_impl(engine, token, library, words, previous, clock, *, language=None,
                                          describe_empty_query, no_results_guidance)
         explain_request = describe_filter_query(words)
         empty_request = describe_empty_query(words)
-        if explain_request or empty_request or count_request:
+        if explain_request or empty_request or count_request or date_scope or durations:
             if existing is None:
+                if durations:
+                    return {'version': 1, 'kind': 'clarification',
+                            'reply': ('请先查找视频，再问我时长。' if lang == 'zh' else
+                                      'Search for videos first, then ask about their lengths.'),
+                            'context': None, 'filters': None, 'items': [], 'total': 0,
+                            'has_more': False, 'effect': None}
+                if date_scope:
+                    return {'version': 1, 'kind': 'clarification',
+                            'reply': ('请先查找照片或视频，再问拍摄日期。' if lang == 'zh' else
+                                      'Search for photos or videos first, then ask when they were taken.'),
+                            'context': None, 'filters': None, 'items': [], 'total': 0,
+                            'has_more': False, 'effect': None}
                 if count_request:
                     return {'version': 1, 'kind': 'clarification',
                             'reply': ('请先查找照片或视频，再问我有多少项。' if lang == 'zh' else
@@ -897,9 +1561,33 @@ def _turn_impl(engine, token, library, words, previous, clock, *, language=None,
                                   'Search for photos or videos first, then ask about the current filters.'),
                         'context': None, 'filters': None, 'items': [], 'total': 0,
                         'has_more': False, 'effect': None}
-            if count_request:
+            if day_request:
+                return _narrow_capture_day(engine, token, library, previous, existing, day_request[0],
+                                           date_scope, source, lang, reply_length,
+                                           prior_search=prior_search, words=words,
+                                           previous_edge=result_focus['edge'] if topic == 'day_series' else None)
+            if peak:
+                reply = _capture_peak_reply(existing, date_scope, previous['filters'], lang)
+            elif date_scope:
+                reply = _calendar_reply(existing, date_scope, previous['filters'], lang, calendar_mode)
+            elif durations:
+                if (relative_length and topic != 'video_length' and previous['filters'].get('media') != ['video']
+                        and existing['_media_counts']['video']):
+                    # A mixed set alone cannot resolve "the shortest one".
+                    # Give a true overview and leave the same cards and picks.
+                    reply = explain_count(existing['total'], existing['_media_counts'], previous['filters'], lang)
+                    if metric == 'total':
+                        reply += (' 想知道视频总时长，可以问“看完这些视频要多久？”' if lang == 'zh' else
+                                  ' For the matching videos, ask “How long to watch these videos?”')
+                    else:
+                        example = '哪段视频最长？' if metric == 'longest' else '哪段视频最短？'
+                        reply += (f' 想比较时长，可以问“{example}”' if lang == 'zh' else
+                                  f' To compare lengths, ask “Which video is the {metric}?”')
+                else:
+                    reply = explain_video_time(existing, previous['filters'], lang, metric=metric)
+            elif count_request:
                 reply = explain_count(existing['total'], existing['_media_counts'],
-                                      previous['filters'], lang)
+                                      previous['filters'], lang, question=words)
             elif explain_request:
                 reply = explain_filters(previous['filters'], existing.get('interpretation', {}), lang)
             elif existing['total'] == 0:
@@ -910,24 +1598,27 @@ def _turn_impl(engine, token, library, words, previous, clock, *, language=None,
             return {'version': 1, 'kind': 'results', 'reply': reply,
                     'context': previous, 'filters': previous['filters'], 'items': existing['items'],
                     'total': existing['total'], 'has_more': existing['has_more'], 'effect': None}
-    if search_v2 and continuation is None:
-        from .result_explanation import parse_capture_question
-        question = parse_capture_question(words)
-        if question and (not question['followup'] or result_focus and result_focus['date_question']):
-            return _capture_reply(question, previous, existing, result_focus, lang)
+    if question:
+        if not question['followup'] or topic in ('date', 'place', 'duration'):
+            return _capture_reply(question, previous, existing, result_focus, lang, region=region)
+        if 'step' in question:
+            # A bare "next one?" never authorizes a new search or an open.
+            return _capture_reply(question, previous, existing, None, lang)
     from .result_explanation import parse_why_result_query, explain_result
     why_result = parse_why_result_query(words)
     if why_result is not None:
         selected = why_result['ordinal']
+        if selected is None and result_focus and continuation is None:
+            selected = result_focus['ordinal']
         if selected is None and existing is not None and existing['total'] == 1 and len(existing['items']) == 1:
             selected = 1
         target = (existing['items'][selected - 1]
                   if existing is not None and selected is not None and 1 <= selected <= len(existing['items'])
                   else None)
         if target is None or (why_result['kind'] is not None and target.get('kind') != why_result['kind']):
-            reply = ('请先查找，再指定当前列表中的第几项；“这张照片”或“这个视频”需要唯一且类型相符的结果。'
+            reply = ('请按当前列表中的编号和类型提问，比如“为什么是第 2 项？”'
                      if lang == 'zh' else
-                     'Search first, then specify a result number in the current list. “This photo” or “this video” needs one result of that type.')
+                     'Use the number and type shown in the current results. Try “Why result 2?”')
             kind = 'clarification'
         else:
             reply = explain_result(target, selected, previous['filters'],
@@ -973,15 +1664,33 @@ def _turn_impl(engine, token, library, words, previous, clock, *, language=None,
         return {'version': 1, 'kind': 'open' if opens else 'results', 'reply': reply,
                 'context': context, 'filters': {}, 'items': found['items'], 'total': 1, 'has_more': False,
                 'effect': {'type': 'open_asset', 'asset_id': asset_id} if opens else None}
+    from .result_explanation import open_reference, open_step
+    reference = open_reference(words) if search_v2 and continuation is None else None
     ordinal = _ordinal(words)
-    if ordinal is not None:
-        card = existing['items'][ordinal - 1] if existing and 1 <= ordinal <= len(existing['items']) else None
-        requested = _requested_media(words)
+    if reference:
+        # Only the private workspace can identify a recently discussed card.
+        # A single match on the current page need not be the referred item.
+        ordinal = result_focus['ordinal'] + open_step(reference) if result_focus else None
+    if reference or ordinal is not None:
+        card = (existing['items'][ordinal - 1] if existing and ordinal is not None
+                and 1 <= ordinal <= len(existing['items']) else None)
+        requested = _requested_media(reference or words)
         if not card or (requested and requested != card['kind']):
             if card:
                 reply = (f'第 {ordinal} 项和你说的类型不符。请按当前列表的编号选择，或先筛选照片或视频。'
                          if lang == 'zh' else
                          f'Item {ordinal} is a different media type. Choose its number in the list, or filter by photos or videos first.')
+            elif reference and ordinal is not None and existing and existing['items']:
+                reply = _adjacent_unavailable(ordinal, lang)
+            elif reference and comparison_hint and not open_step(reference) and requested in (None, 'video'):
+                # Keep the checked results browsable. A clarification has no
+                # page controls and could not follow the navigation advice.
+                return {'version': 1, 'kind': 'results', 'reply': comparison_hint,
+                        'context': previous, 'filters': previous['filters'], 'items': existing['items'],
+                        'total': existing['total'], 'has_more': existing['has_more'], 'effect': None}
+            elif reference and existing and existing['items']:
+                reply = ('你想看第几项？可以说“打开第一项”。' if lang == 'zh' else
+                         'Which result do you mean? Try “open the first one”.')
             else:
                 reply = '请先查找，再从当前结果中选择。' if lang == 'zh' else 'Search first, then choose a visible result.'
             return {'version': 1, 'kind': 'clarification', 'reply': reply,
@@ -995,6 +1704,15 @@ def _turn_impl(engine, token, library, words, previous, clock, *, language=None,
                 'total': existing['total'], 'has_more': existing['has_more'],
                 'effect': {'type': 'open_asset', 'asset_id': asset_id}}
 
+    if _unclear_position(words):
+        reply = ('要打开当前结果，请说“打开第2项”。如果指的是素材编号，请说“打开编号123”。'
+                 if lang == 'zh' else
+                 'For a result in this list, say “Open item 2”. For an asset ID, say “Open asset ID 123”.')
+        return {'version': 1, 'kind': 'clarification', 'reply': reply, 'context': previous,
+                'filters': previous['filters'] if previous else None,
+                'items': existing['items'] if existing else [], 'total': existing['total'] if existing else 0,
+                'has_more': existing['has_more'] if existing else False, 'effect': None}
+
     lower = words.strip().casefold()
     refine = bool(re.match(REFINE_PREFIX, lower) or BARE_FOLLOWUP.fullmatch(lower))
     search = bool(re.match(SEARCH_PREFIX, lower))
@@ -1002,12 +1720,7 @@ def _turn_impl(engine, token, library, words, previous, clock, *, language=None,
     location_answer = None
     answer_entities = None
     if search_v2:
-        from .search_refinement import query_mode, plan_people_answer
-        if search_v3:
-            from .search_intent import intent_mode
-            planned_mode = intent_mode(words)
-        else:
-            planned_mode = query_mode(words)
+        from .search_refinement import plan_people_answer
         if planned_mode == 'media_question':
             planned_mode = 'refine' if previous is not None else 'search'
         refine = refine or planned_mode == 'refine'
@@ -1062,9 +1775,9 @@ def _turn_impl(engine, token, library, words, previous, clock, *, language=None,
         return {'version': 1, 'kind': 'clarification', 'reply': reply, 'context': None,
                 'filters': None, 'items': [], 'total': 0, 'has_more': False, 'effect': None}
 
-    condition_words = re.sub(r'[“"][^“”"]+[”"]', ' ', words) if search_v2 else words
     condition_lower = condition_words.casefold()
-    first = (answer_entities if people_answer is not None else
+    first = (current_entities if current_entities is not None else
+             answer_entities if people_answer is not None else
              engine.call('entities' if search_v2 else 'facets', token, library, lambda: False,
                          {'words': condition_words} if search_v2 else
                          {'facet': 'people', 'page': 1, 'page_size': 100}))
@@ -1074,24 +1787,43 @@ def _turn_impl(engine, token, library, words, previous, clock, *, language=None,
     if continuation is not None and binding != continuation['binding']:
         raise AssistantChanged()
     if search_v2:
-        from .search_refinement import asks_about_that_day, plan_query
+        from .search_refinement import capture_period, capture_reference_unit, plan_query
         active = previous['filters'] if previous else None
-        if result_focus and existing and asks_about_that_day(words, date_question=result_focus['date_question']):
-            # The workspace supplied only a position. Resolve it against the
-            # rechecked page. Never persist a date or edit the prior snapshot.
-            position = result_focus['ordinal']
-            if first['binding'] != previous['binding'] or not 1 <= position <= len(existing['items']):
+        unit = result_focus and capture_reference_unit(words, date_question=topic == 'date' or bool(anchor_scope))
+        if unit and existing:
+            if first['binding'] != previous['binding']:
                 raise AssistantChanged()
-            day = d.taken_day(existing['items'][position - 1].get('taken_at'))
+            if anchor_scope:
+                day = anchor_day
+                if anchor_scope != 'all':
+                    active = {**active, 'media': [anchor_scope]}
+            else:
+                position = result_focus['ordinal']
+                if not 1 <= position <= len(existing['items']):
+                    raise AssistantChanged()
+                day = d.taken_day(existing['items'][position - 1].get('taken_at'))
             if day:
-                active = {**active, 'date': {'from': day, 'to': day}}
+                # A week can extend past date.max. Keep a partial range in
+                # that case so the planner asks instead of reusing another week.
+                bounds = capture_period(day, unit) or {'from': day, 'to': day}
+                active = {**active, 'date': bounds}
+        month_plan = None
+        if topic == 'month_day':
+            from .assistant_query_plan import QueryPlan
+            from .search_pending import PENDING_TTL_SECONDS
+            from .search_refinement import plan_month_answer
+            if binding != previous['binding']:
+                raise AssistantChanged()
+            if not 0 <= int(clock()) - result_focus['asked_at'] <= PENDING_TTL_SECONDS:
+                month_plan = QueryPlan(1, 'clarification', active, 'month_answer_expired')
+            else:
+                month_plan = plan_month_answer(result_focus['question'], words, now=now, entities=first,
+                                               previous_filters=active, partial=result_focus.get('partial'))
         if search_v3:
             from .search_intent import plan_query as plan_intent
-            plan = plan_intent(words, now=now, entities=first,
-                               previous_filters=active,
-                               planner=engine.intent_planner,
-                               redacted_span=continuation.get('redacted_span')
-                               if continuation is not None else None)
+            plan = month_plan or plan_intent(
+                words, now=now, entities=first, previous_filters=active, planner=engine.intent_planner,
+                redacted_span=continuation.get('redacted_span') if continuation is not None else None)
             # Ready plans normally proceed to the bound search, which rechecks
             # current membership/source and supplies its own interpretation.
             # Clarifications have no final search, so replay their authorized
@@ -1109,10 +1841,8 @@ def _turn_impl(engine, token, library, words, previous, clock, *, language=None,
                     raise AssistantChanged()
                 plan = QueryPlan(3, 'ready', dict(plan.filters, date=continuation['date']))
         else:
-            plan = (people_answer if people_answer is not None else
-                    location_answer if location_answer is not None else
-                    plan_query(words, now=now, entities=first,
-                               previous_filters=active, refine=refine))
+            plan = month_plan or people_answer or location_answer or plan_query(
+                words, now=now, entities=first, previous_filters=active, refine=refine)
             if planner_outcome is not None:
                 planner_outcome.update(status=plan.status, reason=plan.reason,
                                        binding=binding)
@@ -1165,9 +1895,32 @@ def _turn_impl(engine, token, library, words, previous, clock, *, language=None,
             elif plan.reason == 'date_context_unavailable':
                 reply = ('当前查找尚未限定拍摄日期。请告诉我想查哪个日期或月份。' if lang == 'zh' else
                          'This search has no capture-date filter yet. Which date or month should I use?')
+            elif plan.reason == 'month_day_reference_unavailable':
+                reply = ('你指的是哪个月的哪一天？请说出完整日期，例如“只看2024年9月2日”。其他条件会保留。'
+                         if lang == 'zh' else
+                         'Which month and day? Try “Only September 2, 2024”. I’ll keep your other filters.')
+            elif plan.reason == 'month_answer_needs_year':
+                reply = '是哪一年？' if lang == 'zh' else 'Which year?'
+            elif plan.reason == 'month_answer_needs_month':
+                reply = '是哪个月？' if lang == 'zh' else 'Which month?'
+            elif plan.reason == 'month_answer_outside_range':
+                reply = ('这一天不在当前时间范围内。要换个时间，请说完整日期。' if lang == 'zh' else
+                         'That day falls outside the current range. Give me a full date to switch dates.')
+            elif plan.reason == 'month_answer_expired':
+                reply = ('这次日期提问已过期。请重新说完整日期和想看的内容。' if lang == 'zh' else
+                         'That date question has expired. Please repeat the full date and what to look for.')
+            elif plan.reason == 'unsupported_month_day':
+                reply = ('请先选一天，例如“只看2号”，再补充其他条件。'
+                         if lang == 'zh' else 'Choose one day first, like “Just the 2nd”, then add another filter.')
+            elif plan.reason == 'unsupported_period_part':
+                reply = ('请先选好月份，再说“只看第一周”或“下旬的视频”。' if lang == 'zh' else
+                         'Choose a month first, then try “just the first week” or “videos from the second week”.')
             elif plan.reason == 'unsupported_adjacent_day_refinement':
                 reply = ('请先说“前一天”或“后一天”，再单独调整其他条件。' if lang == 'zh' else
                          'Try “the day before” or “the next day” first, then adjust the other filters.')
+            elif plan.reason == 'unsupported_adjacent_week_refinement':
+                reply = ('请先说“上一周”或“下一周”，再单独调整其他条件。' if lang == 'zh' else
+                         'Try “the previous week” or “the following week” first, then change the other filters.')
             elif plan.reason == 'unsupported_adjacent_month_refinement':
                 reply = ('请先切换到前一个月或后一个月，再单独调整其他查找条件。' if lang == 'zh' else
                          'Move to the previous or following month first, then change the other filters separately.')
@@ -1175,8 +1928,14 @@ def _turn_impl(engine, token, library, words, previous, clock, *, language=None,
                 reply = ('请先选定一个完整的拍摄月份，再切换到前一个月或后一个月。' if lang == 'zh' else
                          'Choose one full capture month before moving to the previous or following month.')
             elif plan.reason == 'month_reference_unavailable':
-                reply = ('当前日期范围跨越多个月，请先选定要沿用的月份。' if lang == 'zh' else
-                         'Your current dates cover several months. Choose the month you want to reuse.')
+                reply = ('请先选定一个完整的拍摄月份，或先问某一项是什么时候拍的。' if lang == 'zh' else
+                         'Choose one full capture month or ask when a particular item was taken first.')
+            elif plan.reason == 'week_reference_unavailable':
+                reply = ('你指的是哪一周？一周从周一到周日。可以先问某一项是什么时候拍的。' if lang == 'zh' else
+                         'Which week do you mean? Weeks run Monday to Sunday. Try asking when an item was taken first.')
+            elif plan.reason == 'year_reference_unavailable':
+                reply = ('请先选定一个完整的拍摄年份，或先问某一项是什么时候拍的。' if lang == 'zh' else
+                         'Choose one full capture year or ask when a particular item was taken first.')
             elif plan.reason == 'day_reference_unavailable':
                 reply = ('当前范围包含多天。请选定一天，或指定沿用整个日期范围。' if lang == 'zh' else
                          'Your current range contains several days. Choose one day or ask to reuse the same dates.')
@@ -1376,7 +2135,7 @@ def _turn_impl(engine, token, library, words, previous, clock, *, language=None,
     return _search_reply(engine, token, library, binding, filters, source, lang, reply_length)
 
 
-def _search_reply(engine, token, library, binding, filters, source, lang, reply_length):
+def _search_reply(engine, token, library, binding, filters, source, lang, reply_length, *, same_region=False):
     from .assistant_search import SearchRuntime
     # A mixed result can start with a full page of just one type.
     # Count all authorized matches in the same read.
@@ -1391,6 +2150,27 @@ def _search_reply(engine, token, library, binding, filters, source, lang, reply_
     if mixed and result['total']:
         from .search_explanation import explain_count
         reply = explain_count(result['total'], result['_media_counts'], filters, lang)
+    elif (isinstance(engine, SearchRuntime) and reply_length is None and result['total'] == 1
+          and len(result['items']) == 1 and result['items'][0]['kind'] in ('image', 'video')):
+        # The automatic voice response can identify a single hit directly.
+        # Keep private filters and labels out of the spoken confirmation.
+        from .search_explanation import people_scope_notice
+        card = result['items'][0]
+        video = card['kind'] == 'video'
+        if lang == 'zh':
+            reply = ('在那个地区' if same_region else '') + ('找到 1 段视频' if video else '找到 1 张照片')
+        else:
+            reply = ('I found 1 video' if video else 'I found 1 photo') + (' from that region' if same_region else '')
+        day = d.taken_day(card.get('taken_at'))
+        if day:
+            year, month, number = map(int, day.split('-'))
+            reply += (f'，记录日期为 {year}年{month}月{number}日。' if lang == 'zh' else
+                      f'{", " if same_region else " "}dated {_MONTH_NAMES[month - 1]} {number}, {year}.')
+        else:
+            reply += '，没有记录日期。' if lang == 'zh' else '. No date was recorded.'
+        if not same_region:
+            reply += '可以说“打开第1项”。' if lang == 'zh' else ' Say “Open item 1” to view it.'
+        reply = (reply + ' ' + people_scope_notice(filters, lang)).rstrip()
     elif result['total'] == 0 and isinstance(engine, SearchRuntime):
         from .search_explanation import no_results_guidance
         reply = no_results_guidance(filters, lang)

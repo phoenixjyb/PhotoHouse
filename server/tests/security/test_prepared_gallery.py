@@ -3,25 +3,25 @@ from dataclasses import replace
 import unittest
 from unittest.mock import patch
 
-from test_protected_prepared_video import ProtectedPreparedVideoTests
+import test_protected_prepared_video as protected
 
 
 class PreparedGalleryTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        ProtectedPreparedVideoTests.setUpClass()
+        protected.ProtectedPreparedVideoTests.setUpClass()
 
     @classmethod
     def tearDownClass(cls):
-        ProtectedPreparedVideoTests.tearDownClass()
+        protected.ProtectedPreparedVideoTests.tearDownClass()
 
     def setUp(self):
-        self.fixture = ProtectedPreparedVideoTests()
+        self.fixture = protected.ProtectedPreparedVideoTests()
         self.fixture.setUp()
         self.addCleanup(self.fixture.doCleanups)
         self.e = self.fixture.e
         self.provider = self.fixture.provider
-        for name, kind in [('mime', 'TEXT'), ('width', 'INTEGER'), ('height', 'INTEGER'),
+        for name, kind in [('width', 'INTEGER'), ('height', 'INTEGER'),
                            ('duration_sec', 'REAL'), ('taken_at', 'TEXT')]:
             self.e.mutate(f'ALTER TABLE assets ADD COLUMN {name} {kind}')
         self.e.mutate("UPDATE assets SET mime='video/mp4'")

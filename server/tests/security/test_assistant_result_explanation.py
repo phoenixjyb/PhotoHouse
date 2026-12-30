@@ -17,6 +17,101 @@ from app.access.assistant_workspace_store import initialize_v2
 from phone_discovery_fixture import TOKEN, OTHER, NOW
 
 
+class OpenReferenceTests(unittest.TestCase):
+    def test_duration_questions_are_closed_video_only_references(self):
+        for words, ordinal, step in (
+                ('Jude, how long is it?', None, None),
+                ('How long is the video?', None, None),
+                ('这一段有多长？', None, None),
+                ('Please tell me how long this clip is', None, None),
+                ('Can you tell me how long the first clip is?', 1, None),
+                ('What’s the duration of the 12th video?', 12, None),
+                ('How long does the next one last?', None, 1),
+                ('小贾，请问第 2 项视频有多长时间？', 2, None),
+                ('第二段视频的时长是多少？', 2, None),
+                ('上一段有几分钟？', None, -1),
+                ('它有多久？', None, None),
+                ('时长呢？', None, None)):
+            with self.subTest(words=words):
+                question = result_explanation.parse_capture_question(words)
+                self.assertEqual(question, {'ordinal': ordinal, 'kind': 'video', 'duration': True,
+                                            'followup': False, **({'step': step} if step else {})})
+        for words in ('How long ago was it taken?', 'How long is the first photo?', 'How long is the 11st clip?',
+                      'What is the length of item 2 and item 4?', 'How long is that video and share it',
+                      '"How long is it?"', '第十十段视频多长', '第三张照片几分钟', '它是多久以前拍的？',
+                      '这段视频多长然后播放', '找时长几分钟的视频', '把这段视频发给爸爸', '时长呢\n'):
+            with self.subTest(words=words):
+                self.assertIsNone(result_explanation.parse_capture_question(words))
+
+    def test_spoken_video_length_rounds_once_and_does_not_invent_zero(self):
+        length = result_explanation.video_duration_reply
+        for seconds, english, chinese in (
+                (0, 'no recorded video length', '没有记录时长'),
+                (None, 'no recorded video length', '没有记录时长'),
+                (0.6, 'less than a second', '不到 1 秒'),
+                (1, 'is 1 second long', '长 1 秒'),
+                (59.5, 'about 1 minute long', '长约 1 分钟'),
+                (3599.9, 'about 1 hour long', '长约 1 小时'),
+                (7321, 'is 2 hours 2 minutes 1 second long', '长 2 小时 2 分钟 1 秒')):
+            with self.subTest(seconds=seconds):
+                self.assertIn(english, length(2, seconds, 'en'))
+                self.assertIn(chinese, length(2, seconds, 'zh'))
+
+    def test_same_region_request_requires_a_media_choice_without_extra_conditions(self):
+        for words, media in (
+                ('Jude, show me photos from there', ['image']),
+                ('还有哪些照片？', None),
+                ('看看那里拍的视频', ['video']),
+                ('那里还有哪些照片？', ['image']),
+                ('在那儿录制的视频', ['video']),
+                ('Are there any clips filmed there?', ['video']),
+                ('Can I see photos and videos from the same place?', ['image', 'video']),
+                ('看看在同一个地方拍的照片和视频', ['image', 'video'])):
+            with self.subTest(words=words):
+                self.assertEqual(result_explanation.region_media(words), media)
+        for words in ('there', 'not photos from there', 'Videos from there last year', 'photos from here',
+                      'photos from there or Tokyo', 'photos from there and send to Mom', 'videos from\nthere',
+                      'find "pictures from there"', '“看看那里拍的视频”', '不要那里的照片', '帮我分享那里的视频',
+                      '只看那里拍的照片和去年九月的视频', '那里附近的照片', '家附近的视频'):
+            with self.subTest(words=words):
+                self.assertIsNone(result_explanation.region_media(words))
+
+    def test_place_questions_require_one_visible_reference_and_no_other_action(self):
+        for words in ('Where was item 21 taken?', '第 21 张在哪里拍的？'):
+            with self.subTest(words=words):
+                question = result_explanation.parse_capture_question(words)
+                self.assertTrue(question['place'])
+                self.assertIsNone(result_explanation.capture_position(question, 20, 1))
+        for words in ('Where was the 11st photo shot?',
+                      'Where was that taken and send it', '这张在哪拍的并分享', '"Where was it taken?"',
+                      'Where is my photo?', '这张照片和第二张是在哪里拍的？'):
+            with self.subTest(words=words):
+                self.assertIsNone(result_explanation.parse_capture_question(words))
+        self.assertEqual(result_explanation.parse_capture_question('Jude, can you tell me where the next clip was filmed?'),
+                         {'ordinal': None, 'step': 1, 'kind': 'video', 'place': True, 'followup': False})
+
+    def test_only_an_explicit_single_command_can_open_a_reference(self):
+        for words in ('打开那一张', '请把它打开。', '帮我看看这段视频', 'Could you open it?',
+                      'Show me that photo', 'Open this clip, please', 'open that ｖｉｄｅｏ',
+                      'Could you open the next photo?', '请把上一张照片打开', '打开后一段视频'):
+            with self.subTest(words=words):
+                self.assertIsNotNone(result_explanation.open_reference(words))
+        for words in (None, 'that one', 'Do not open it', '打开这张再分享给奶奶', '别打开它',
+                      'Open it or the next one', 'Open that video and save', 'Show me these',
+                      'Open that one from last year', 'Why that photo?', '"open it"', 'open\nit',
+                      'Next one', '上一张呢', 'Show the next page', '打开下一张并分享',
+                      'Open the next one and send it', 'Do not open the previous one'):
+            with self.subTest(words=words):
+                self.assertIsNone(result_explanation.open_reference(words))
+
+    def test_relative_date_questions_are_distinct_from_calendar_and_mixed_commands(self):
+        for words in ('The next day', '下一周呢？', '上个月呢', 'What about the previous month?',
+                      '下两张呢？', '下一张呢，帮我发出去', 'When was the next one taken and by whom?',
+                      'What about the next one or the one before it?', '第 2 张和下一张呢？'):
+            with self.subTest(words=words):
+                self.assertIsNone(result_explanation.parse_capture_question(words))
+
+
 class V1WhyResultHttpTests(unittest.TestCase):
     setUp = v1_fixture.AssistantHttpTests.setUp
     connection = v1_fixture.AssistantHttpTests.connection

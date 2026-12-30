@@ -56,6 +56,39 @@ deleted by a late completion from an older operation.
 This is an encrypted recovery journal for an explicitly saved local draft, not
 automatic persistence of every editor or a separate source of story truth.
 
+## Web recovery changes under review
+
+An author can arrange 48 frames across 12 chapters. The same chapter text
+used to occupy space twice during a save, once in the editable draft and
+once in the request. A long story could fit the device draft and then fail
+before reaching the library.
+
+Web keeps the existing format for editable drafts and small requests. If a
+pending request would take the record over 128 KiB, it stores the original
+request once with a version 2 marker and an empty chapter slot. On resume,
+the editor reconstructs the chapters from that exact request, validates the
+full record, and rechecks access to every frame. The slot limit and scope
+checks still apply. Older Web builds cannot resume a compact pending save.
+Use the updated editor to resolve it before reverting to an older build.
+
+If a first save cannot write its recovery record, nothing is sent. The
+author can still edit or copy the wording. If another tab changed the
+draft, copy any local edits first, return to Stories, choose **Check draft
+again**, then resume and review the current version. If a previous request
+may already have reached the library, retry it only after authorization
+returns. Resume always waits for an explicit action to send it.
+
+The local browser check uses generated media and a temporary database.
+With the browser test environment from [Web development](WEB_DEVELOPMENT.md),
+run the following from the repository root.
+
+~~~sh
+PH_LONG_STORY_RECOVERY=1 node server/tests/security/test_story_draft_resume_browser.cjs
+PH_STORY_INTERRUPTION=conflict node server/tests/security/test_story_draft_resume_browser.cjs
+PH_STORY_INTERRUPTION=source node server/tests/security/test_story_draft_resume_browser.cjs
+PH_STORY_INTERRUPTION=session node server/tests/security/test_story_draft_resume_browser.cjs
+~~~
+
 ## Acceptance and delivery
 
 Qualify process/page recreation, exact wording/order, changed/revoked sources,

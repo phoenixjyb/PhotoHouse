@@ -45,6 +45,29 @@ def ready(query, spans):
 
 
 class SearchIntentTests(unittest.TestCase):
+    def test_all_media_is_not_a_scene_and_masking_cannot_create_it(self):
+        for words, clue, quantifier in (
+                ('Find all the photos of Mira in 2032 wearing red', 'wearing red', 'all'),
+                ('找Mira在2032年穿红衣的所有照片', '穿红衣', '所有')):
+            with self.subTest(words=words):
+                planner = Proposal(ready(words, [(clue, [clue])]))
+                result = plan_query(words, now=NOW, entities=entities(labels=['Mira'], people=['301']),
+                                    previous_filters=None, planner=planner)
+                self.assertEqual(result.status, 'ready', result)
+                self.assertEqual(result.filters['media'], ['image'])
+                self.assertEqual(result.filters['people'], {'ids': ['301'], 'match': 'any'})
+                self.assertEqual(result.filters['date']['from'], '2032-01-01')
+                self.assertEqual(result.filters['descriptive']['concepts'][0]['surface'], clue)
+                view = planner.calls[0][0]
+                self.assertNotIn(quantifier, view)
+                self.assertEqual(view.index(clue), words.index(clue))
+        for words, clue in (('Find all guests photos', 'guests'), ('找所有人的照片', '人的')):
+            with self.subTest(words=words):
+                planner = Proposal(ready(words, [(clue, [clue])]))
+                result = plan_query(words, now=NOW, entities=entities(),
+                                    previous_filters=None, planner=planner)
+                self.assertEqual((result.status, result.reason), ('clarification', 'invalid_intent'))
+
     def test_person_led_disposal_construction_preserves_every_covered_condition(self):
         cases = (
             ('找示例儿童把绿色卡片放进纸盒的2031年6月视频包含“spring fair”',

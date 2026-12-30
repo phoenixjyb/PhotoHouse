@@ -12,6 +12,148 @@ from app.access.assistant_speech import LocalAssistantTts
 
 
 class OverviewFormattingTests(unittest.TestCase):
+    def test_watch_time_names_the_set_or_requires_a_video_conversation(self):
+        from app.access.search_explanation import video_time_request
+        for words in ('How long would it take to watch all these videos?',
+                      'How long to watch those clips?', 'How much time do I need to watch the videos?',
+                      '请问，看完这些视频要多久？', '把这些短片都看完需要多长时间？', '这些视频全部看完得几分钟？'):
+            self.assertEqual(video_time_request(words), ('total', False), words)
+        for words, metric in (("Which one's the longest?", 'longest'), ('Which is shortest?', 'shortest'),
+                              ('Which one runs the longest?', 'longest'), ('那哪一段最短呢？', 'shortest'),
+                              ('How long to watch them all?', 'total'), ('那全看完呢？', 'total'),
+                              ('那全部看完要多久？', 'total')):
+            self.assertEqual(video_time_request(words), (metric, True), words)
+        for words in ('How long to watch my selected clips?', 'How long to watch all these videos at 2x?',
+                      'How long to watch them all and open the first?', 'Which is shortest in May?',
+                      '把我选的这些视频都看完要多久', '看完这些视频要多久，发给妈妈', '全看完了', '播放最长的那段',
+                      'How long to watch this video?', '那要多久？', '“看完这些视频要多久”'):
+            self.assertEqual(video_time_request(words), (None, False), words)
+
+    def test_calendar_questions_count_civil_dates_without_implying_unrecorded_days(self):
+        from app.access.assistant_search import SearchTally
+        from app.access.search_explanation import date_summary_request
+        for words, expected in (
+                ('请问，最早的视频是什么时候录制的？', ('video', 'first')),
+                ('When was the most recent picture taken?', ('image', 'last')),
+                ('请问，这些照片 一共 拍了几天？', ('image', 'days')),
+                ('How far apart are the earliest and latest dates?', ('all', 'gap')),
+                ('What was the latest date?', ('all', 'last'))):
+            self.assertEqual(date_summary_request(words), expected, words)
+        for words in ('When was the first video recorded?', 'When was my oldest pick taken?',
+                      'How many days did we take photos at home?', '我选的照片拍了几天？',
+                      '这些照片相隔几天，打开第一张', '最早和最晚相差几个月？',
+                      '“这些视频录了几天”', 'Show the latest photo', None):
+            self.assertEqual(date_summary_request(words), (None, None), words)
+
+        def answer(tally, mode, language='en'):
+            result = tally.finish({'total': sum(tally.counts.values())})
+            return assistant._calendar_reply(result, 'video', {}, language, mode)
+        tally = SearchTally('video', peak=True)
+        tally.observe('image', '1990-01-01')
+        tally.observe('video', None)
+        self.assertIn('no recorded capture date', answer(tally, 'first'))
+        tally.observe('video', '2024-02-28T23:50:00-04:00')
+        self.assertIn('I found one', answer(tally, 'gap'))
+        self.assertIn('one recorded date', answer(tally, 'days'))
+        tally.observe('video', '2024-02-28')
+        self.assertIn('same', answer(tally, 'gap'))
+        tally.observe('video', '2024-03-01')
+        self.assertIn('2 days apart', answer(tally, 'gap'))
+        self.assertIn('2 个不同的拍摄日期', answer(tally, 'days', 'zh'))
+        for mode in ('days', 'gap', 'first', 'last'):
+            self.assertIn('One has no recorded date', answer(tally, mode))
+            self.assertNotIn('1990', answer(tally, mode))
+
+    def test_longest_shortest_use_recorded_values_before_rounding_and_exclude_unrelated_actions(self):
+        from app.access.assistant_search import SearchTally
+        from app.access.search_explanation import explain_video_time, video_time_request
+        for words, expected in [
+                ('Which of these videos is longest?', ('longest', False)),
+                ('Of these videos, which is the shortest?', ('shortest', False)),
+                ('请问，最长的视频是哪一段？', ('longest', False)),
+                ('这些视频中，哪一个时长最短？', ('shortest', False)),
+                ('最短的视频有多久？', ('shortest', False)),
+                ('And the shortest one?', ('shortest', True)),
+                ('那最长的呢？', ('longest', True))]:
+            self.assertEqual(video_time_request(words), expected, words)
+        for words in ('Which of my selected clips is shortest?', 'Which video is longest in April?',
+                      '我选的视频哪个最长？', '哪段视频最长？给我分享一下', 'Play the shortest clip',
+                      'Which story is longest?', 'How long is my second pick?', '"Which clip is longest?"'):
+            self.assertEqual(video_time_request(words), (None, False), words)
+        tally = SearchTally(durations=True)
+        tally.observe('image', None, 500)
+        for seconds in (0, 3.12, None, 3.13, 3.13, 0.8):
+            tally.observe('video', None, seconds)
+        result = tally.finish({'total': 7, 'page_size': 20})
+        reply = explain_video_time(result, {}, 'en', metric='longest')
+        self.assertIn('2 videos tie for longest at about 3 seconds. The first is item 5', reply)
+        self.assertIn('2 have no recorded length', reply)
+        self.assertIn('最短的是第 7 项，时长不到 1 秒', explain_video_time(result, {}, 'zh', metric='shortest'))
+
+    def test_video_totals_sum_only_valid_lengths_once_and_distinguish_picks(self):
+        from app.access.assistant_search import SearchTally
+        from app.access.search_explanation import explain_video_time, video_time_question
+        for q in ('How long are all these clips combined?', 'Please, how long are these videos in total?',
+                  'What’s the total duration of those videos?', '这些视频一共多长？', '这些视频的总时长是多少？',
+                  '请问，所有 视频 加起来 有多久？', '这些视频总共多长时间？', 'How much video did we record?',
+                  '这些视频一共多少分钟？', 'How long are these videos altogether?'):
+            self.assertTrue(video_time_question(q), q)
+        for q in ('How long are my selected videos?', 'How long is the second video?', '我选的视频一共多长？',
+                  'How long are these videos in July?', '这些视频总共多长，打开第一段', '这些照片一共多长？',
+                  '“这些视频多长？”', 'All videos', 'How long are these videos and share them', '第2段视频有多久？',
+                  None, False):
+            self.assertFalse(video_time_question(q), q)
+        self.assertNotIn('_video_duration', SearchTally().finish({'total': 0}))
+        invalid = [None, '', '3', 0, -1, True, 1e9 + 1, float('inf'), float('nan')]
+        for lengths in ((.2, .6, .7), (.7, .6, .2)):
+            tally = SearchTally(durations=True)
+            tally.observe('image', None, 999)
+            photos = tally.finish({'total': 1})
+            self.assertIn('No videos matched', explain_video_time(photos, {}, 'en'))
+            for value in invalid:
+                tally.observe('video', None, value)
+            unknown = tally.finish({'total': 1 + len(invalid)})
+            self.assertIn('没有记录时长', explain_video_time(unknown, {}, 'zh'))
+            for value in lengths:
+                tally.observe('video', None, value)
+            result = tally.finish({'total': 4 + len(invalid)})
+            self.assertEqual(result['_video_duration'], (3, 1.5))
+            self.assertIn('3 total about 2 seconds', explain_video_time(result, {}, 'en'))
+            self.assertIn('9 段没有记录时长', explain_video_time(result, {}, 'zh'))
+
+    def test_busiest_day_counts_only_declared_scope_and_names_ties_without_guessing(self):
+        from app.access.assistant_search import SearchTally
+        from app.access.search_explanation import result_date_request
+        for words, scope in (('Which day had the most photos?', 'image'),
+                             ('请问，哪天录的视频最多？', 'video'),
+                             ('When did we take the most pictures?', 'image'),
+                             ('On what day did I record the most videos?', 'video'),
+                             ('这些视频哪天录得最多？', 'video'),
+                             ('这些里面哪一天拍得最多？', 'all'),
+                             ('What was the busiest day?', 'all')):
+            self.assertEqual(result_date_request(words), (scope, True))
+        for text in ('Which day had the most photos in August?', 'Which day had the most photos and share them',
+                     'Which day had the most photos of me?', '这些照片哪天录得最多？', '哪天录的最多',
+                     '“哪天拍的照片最多”', '找包含“哪天拍的照片最多”的照片', '哪天拍的照片最多，打开第一张'):
+            self.assertEqual(result_date_request(text), (None, False))
+        self.assertIsNone(SearchTally('image').per_day)
+        tally = SearchTally('image', peak=True)
+        for day in ('2024-03-31', '2024-02-29', '2024-01-01', '2024-03-31', None, '2024-02-29'):
+            tally.observe('image', day)
+        for _ in range(5):
+            tally.observe('video', '2024-01-01')
+        result = tally.finish({'total': 11})
+        self.assertEqual(result['_capture_peak'], (2, 2, '2024-02-29', '2024-03-31'))
+        en = assistant._capture_peak_reply(result, 'image', {}, 'en')
+        self.assertIn('February 29, 2024 and March 31, 2024 tied', en)
+        self.assertIn('2 photos each', en)
+        self.assertIn('One has no recorded date', en)
+        self.assertNotIn('January', en)
+        tally.observe('image', '2024-01-01')
+        self.assertIn('3 天并列', assistant._capture_peak_reply(tally.finish({'total': 12}), 'image', {}, 'zh'))
+        tally.observe('image', '2024-01-01')
+        self.assertEqual(tally.finish({'total': 13})['_capture_peak'], (3, 1, '2024-01-01', '2024-01-01'))
+
     def test_restored_search_speaks_the_period_and_count_without_private_terms(self):
         filters = {'date': {'from': '2024-02-01', 'to': '2024-02-29'},
                    'media': ['video'], 'people': {'ids': ['301'], 'match': 'all'},
@@ -156,17 +298,23 @@ class ContextualOverviewTests(unittest.TestCase):
         first = self.turn('找示例儿童的照片').json()
         self.assertEqual(len(first['items']), 2)
         for words in ('Open item 2', 'open result number two.', 'Open the second item',
-                      'open the 2nd result!', '打开第２项。', '打开第二张。'):
+                      'open the 2nd result!', '打开第２项。', '打开第二张。',
+                      'Open the 2nd', 'Please open the second', 'Could you open the second?',
+                      'Open 2nd, please.', '麻烦帮我打开第二个吧', 'show 2nd'):
             with self.subTest(words=words):
                 result = self.turn(words, first['context']).json()
                 self.assertEqual(result['effect'], {'type': 'open_asset', 'asset_id': first['items'][1]['id']})
                 self.assertEqual(result['context'], first['context'])
         for words in ('Open item 0', 'open item 02', 'open item 3', 'open the 2st result',
+                      'the second', 'Open the 2nd on the 5th', 'open 2st', 'open 1th', '打开第2st', 'show 2st',
+                      'open the 2th', 'open the 02nd', 'Open the 2nd and share it', 'Open the 2 1st',
+                      'show me the first one and save it', 'do not show me the first one',
+                      '帮我看看第一张并分享', '“帮我看看第一张”', '别给我看第一张', 'open number two',
                       'do not open item 1', 'open item 2 and save', 'open item 1 or 2',
                       '打开第2项然后搜索', '打开第 2 0 项', '“打开第1项”', '不要打开第二项'):
             with self.subTest(words=words):
                 self.assertIsNone(self.turn(words, first['context']).json()['effect'])
-        for words in ('open item 1', '打开第二项。'):
+        for words in ('open item 1', '打开第二项。', 'Open the 2nd', 'please open the second'):
             self.assertIsNone(self.turn(words).json()['effect'])
         for words in ('Open item twenty', 'open the twentieth result', 'open the 20th item',
                       '打开第20项', '打开第二十张。'):
@@ -235,6 +383,22 @@ class DurableOverviewTests(unittest.TestCase):
     thread = workspace_fixture.AssistantWorkspaceTurnHttpTests.thread
     turn = workspace_fixture.AssistantWorkspaceTurnHttpTests.turn
     update = workspace_fixture.AssistantWorkspaceTurnHttpTests.update
+
+    def test_natural_private_recap_reopens_same_cards_without_replaying_open(self):
+        headers = workspace_fixture.AssistantWorkspaceTurnHttpTests.enable_search(self)
+        thread = self.thread()['thread_id']
+        first = self.turn(thread, text='找照片', headers=headers).json()
+        recap = self.turn(thread, revision=first['revision'], text='What did you find?', headers=headers).json()
+        self.assertEqual(recap['result']['context'], first['result']['context'])
+        self.assertEqual(recap['result']['items'], first['result']['items'])
+        self.assertIsNone(recap['result']['effect'])
+        request = workspace_fixture.new_id()
+        opened = self.turn(thread, request, recap['revision'], '帮我看看第二张', headers=headers).json()
+        self.assertEqual(opened['result']['effect'], {'type': 'open_asset', 'asset_id':first['result']['items'][1]['id']})
+        reply = self.request('GET', f'/threads/{thread}/requests/{request}?library_id=family-a', headers=headers).json()
+        self.assertTrue(reply['recovered'])
+        self.assertIsNone(reply['result']['effect'])
+        self.assertEqual(reply['result']['context'], first['result']['context'])
 
     def test_durable_followup_and_recovery_preserve_reply_without_effects(self):
         thread = self.thread()['thread_id']

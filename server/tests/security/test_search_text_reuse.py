@@ -110,10 +110,43 @@ class TextReuseTests(unittest.TestCase):
             for _ in range(5):
                 self.assertTrue(text.match_text(sources, filters, query_cache=cache)[0])
         self.assertEqual(sum(c.args == ('海边合影',) for c in calls.call_args_list), 1)
-        self.assertEqual(calls.call_count, 11)  # one query, every current source
+        self.assertEqual(calls.call_count, 1)  # both literal hits prove full coverage
         with patch.object(text, '_tokens', wraps=original) as calls:
             text.match_text(sources, filters)
         self.assertEqual(sum(c.args == ('海边合影',) for c in calls.call_args_list), 1)
+
+    def test_full_coverage_never_tokenizes_unrelated_prose_on_either_side(self):
+        for query, content in (
+                ('park', 'the park near home'),
+                ('ｐａｒｋ', 'a playground (Park) in the city'),
+                ('海边', '一家人在海边旅行' * 800),
+                ('合影', 'a合影b'),
+                ('city 海边 2024', 'our city 海边 2024 photos'),
+                ('abc中def', '▶abc中def◀'),
+                ('abc', 'abcdef then abc'),
+                ('!!!', 'hello !!!')):
+            with self.subTest(query=query):
+                sources = row([('edited_caption', content)])
+                filters = text.normalize_filters({'text': query})
+                expected = old_match(sources, filters)
+                with patch.object(text, '_tokens', wraps=text._tokens) as calls:
+                    self.assertEqual(text.match_text(sources, filters), expected)
+                    calls.assert_called_once_with(filters['text'])
+
+    def test_embedded_words_still_check_each_source_without_caching_quality(self):
+        sources = row([('edited_caption', 'party'), ('photo_memory', 'cartons')])
+        filters = {'text': 'art'}
+        cache = text.TextQueryCache(engine='python')
+        with patch.object(text, '_tokens', wraps=text._tokens) as calls:
+            for _ in range(5):
+                self.assertEqual(text.match_text(sources, filters, query_cache=cache), old_match(sources, filters))
+            self.assertEqual(calls.call_count, 11)  # one query, every current source
+        for query, content in (('art', 'my_art'), ('art', 'art中'),
+                               ('α2', 'α2a'), ('海边a', '海边ab'), ('a中b', 'ca中b')):
+            with self.subTest(query=query):
+                sources = row([('photo_memory', content)])
+                self.assertEqual(text.match_text(sources, {'text': query}, query_cache=cache),
+                                 old_match(sources, {'text': query}))
 
     def test_no_match_or_immediate_cancel_does_not_prepare_tokens(self):
         sources = row([('photo_memory', 'city garden')])

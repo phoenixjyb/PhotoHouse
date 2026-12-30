@@ -62,7 +62,7 @@ class ImportIsolationTests(unittest.TestCase):
                 self.assertIs(main.app.state.selected_story_drafts_enabled, False)
                 self.assertIs(main.app.state.selected_story_ui_enabled, False)
                 self.assertIs(main.app.state.oral_history_intake_enabled, False)
-                self.assertEqual(len(main.app.routes), 197)
+                self.assertEqual(len(main.app.routes), 198)
                 self.assertEqual(main.app.router.on_startup, [])
                 self.assertEqual(main.app.router.on_shutdown, [])
                 self.assertEqual(logging.getLogger().handlers, handlers)
@@ -212,7 +212,7 @@ class ClosedApplicationTests(unittest.TestCase):
         actual = [(method, route.path) for route in self.app.routes for method in route.methods]
         self.assertEqual(len(actual), len(set(actual)))
         self.assertEqual(set(actual), expected)
-        self.assertEqual(len(actual), 197)
+        self.assertEqual(len(actual), 198)
         for method, path in actual:
             sample = (path.replace('{ident}', '11111111-1111-4111-8111-111111111111')
                       .replace('{upload_id}', '1'*32)
@@ -300,6 +300,30 @@ class ClosedApplicationTests(unittest.TestCase):
         self.assert_private(icon)
         self.assertEqual(self.client.post('/ui/photohouse-icon.svg').status_code, 403)
         self.assertEqual(self.client.get('/ui/../assets', follow_redirects=False).status_code, 401)
+
+    def test_shell_labels_are_paired_and_keep_the_same_placeholders(self):
+        shell = self.client.get('/ui').text
+        script = self.client.get('/ui/app.js').text
+
+        def unique(pairs):
+            table = dict(pairs)
+            self.assertEqual(len(table), len(pairs), 'A translation would be overwritten')
+            return table
+
+        # Read the literal English/Chinese pairs without executing the application.
+        start = re.search(r'\bconst words\s*=\s*(?=\{)', script)
+        self.assertIsNotNone(start)
+        words, _ = json.JSONDecoder(object_pairs_hook=unique).raw_decode(script, start.end())
+        markup = set(re.findall(r'\bdata-i18n="([^"]+)"', shell))
+        literals = set(re.findall(r"""\bt\(['"](\w+)['"]\)""", script))
+        self.assertTrue(markup and literals)
+        self.assertEqual((markup | literals) - words.keys(), set())
+        for key, pair in words.items():
+            self.assertIsInstance(pair, list, key)
+            self.assertEqual(len(pair), 2, key)
+            self.assertTrue(all(isinstance(v, str) and v.strip() for v in pair), key)
+            en, zh = pair
+            self.assertCountEqual(re.findall(r'\{\w+\}', en), re.findall(r'\{\w+\}', zh), key)
 
     def test_safe_ui_has_strict_csp_and_legacy_deep_links_drop_private_query(self):
         response = self.client.get('/ui')

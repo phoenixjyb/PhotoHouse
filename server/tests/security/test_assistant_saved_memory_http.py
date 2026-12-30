@@ -244,6 +244,38 @@ class AssistantSavedMemoryHttpTests(unittest.TestCase):
         kinds = {item['type'] for exchange in history.json()['exchanges'] for item in exchange['cards']}
         self.assertTrue({'story', 'memoir'} <= kinds)
 
+    def test_spoken_topic_search_needs_opt_in_and_supports_cross_language_followup(self):
+        story, memoir = self._seed_story_and_memoir()
+        self.enable()
+        phrase = '请帮我找一下关于picnic的故事。'
+        plain = self.turn(self.thread()['thread_id'], text=phrase)
+        self.assertEqual(plain.status_code, 200, plain.text)
+        self.assertNotIn('memory_cards', plain.json()['result'])
+        for words, expected in (
+            (phrase, [story['id']]),
+            ('Do we have any saved stories about picnic?', [story['id']]),
+            ('Show me my saved memoirs about picnic.', [memoir['id']]),
+            ('有没有关于picnic的回忆录？', [memoir['id']]),
+            ('Can you find our saved memories about picnic?', [story['id'], memoir['id']]),
+        ):
+            with self.subTest(words=words):
+                thread, search = self.thread()['thread_id'], new_id()
+                found = self.turn(thread, request_id=search, text=words, accepts=ACCEPTS)
+                self.assertEqual(found.status_code, 200, found.text)
+                result = found.json()['result']
+                self.assertEqual(result['kind'], 'memory_cards')
+                ids = [card['id'] for card in result['memory_cards']]
+                self.assertCountEqual(ids, expected)
+                self.assertIsNone(result['effect'])
+                follow = self.turn(thread, revision=1, accepts=ACCEPTS,
+                    text='Introduce these memories' if words.endswith(('？', '。')) else '介绍这些回忆',
+                    memory_parent={'request_id': search, 'revision': 1})
+                self.assertEqual(follow.status_code, 200, follow.text)
+                overview = follow.json()['result']
+                self.assertEqual([card['id'] for card in overview['memory_cards']], ids)
+                self.assertIsNone(overview['effect'])
+                self.assertNotIn('picnic', overview['reply'])
+
     def test_followups_reuse_latest_ordered_cards_and_keep_source_text_transient(self):
         stories = [
             self.helper._save_story('A picnic memory', 'FIRST SOURCE NARRATION'),
