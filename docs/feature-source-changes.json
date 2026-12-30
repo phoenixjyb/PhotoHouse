@@ -49660,6 +49660,101 @@
       "authorization_changed": false,
       "schema_changed": false,
       "notes": "Keep conflicting intentions apart when recalling similar events. Restore saved search cards in inline and dialog views, discard old panel replies and check keyboard focus, account switches and story language in Edge."
+    },
+    {
+      "feature": "approved-upload-photo-preview-20261230",
+      "source_commit": "2005d1f4a9f9f9aae09d001bbb568bf6b1b000a9",
+      "files": [
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": "16a0d888acfa2e1c1af1248a59e102eafa60e72436067a0b35f77d1b2b9aae2d",
+          "sha256": "120108859596e627a6da90c831acab6413d88a86ce8bf7b0cebffbb90d5f42c8"
+        },
+        {
+          "path": "server/backend/app/access/media.py",
+          "before_sha256": "593a698a0f4024ce1cdedd1de8c0e2dc78b83c05533d11721cc435d7243059ab",
+          "sha256": "5ff84ad87c55e404f585a79027f8fb8846c36cd0e6eca3047da9025df90af10d"
+        },
+        {
+          "path": "server/backend/app/access/upload_transport.py",
+          "before_sha256": "552278987dd93e0d390bdf249f1bc294d8eeb4d3ffb94c83b3aa066d83f24433",
+          "sha256": "a0a0a4c1de09208de697e577d165d0fd0122db6f7d1a2b5d1d3aa6b8cc1500ee"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "75aee1e74dba494aaec485e5661ffc479630ec66950dce0c6837ceb2f4758edc",
+          "sha256": "d749ea79aa7acdd907dc0568c9af4fc4bb482e133fb797c1391889e97621c13a"
+        },
+        {
+          "path": "server/tests/security/test_heic_upload.py",
+          "before_sha256": "fcda131fd3537098ead0a8df432359bd30da33c4b832a353513b8de2c0521f61",
+          "sha256": "f4a31c3f842d600e415a251cfb34237c350e45519f1130e4c6f5b8370d0c3563"
+        },
+        {
+          "path": "server/tests/security/test_upload_updates.py",
+          "before_sha256": "dca1441d3a7cf0be1b82a769f59f4f03891cdc92c12755358f9484842f3c2624",
+          "sha256": "26e14e6a883f25067d117933c8670883be10899f90c0c48df39fd0843e63afae"
+        },
+        {
+          "path": "server/tests/security/test_video_upload_review_browser.cjs",
+          "before_sha256": "65e83eaccea7ff840666a06d91fe52a0d06cb0151c79d258722619913038fb0c",
+          "sha256": "d863926e3d79bb51aef9c51d0276f56db60f151763330a809a2967bbd8037917"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Let a contributor open a private on-demand thumbnail while preserving separate completion notices and video approval behavior."
+    },
+    {
+      "feature": "fixed-media-startup-20261230",
+      "source_commit": "9e92a9f33fc4898afbe8e51beb3944128437473b",
+      "files": [
+        {
+          "path": "server/scripts/staging_app.py",
+          "before_sha256": "f17c5ae727bb779d257983092b4a8bc01fb8b6d418830388059f83fa3466c170",
+          "sha256": "bbf3df1faa6fc4773bde543d58a487555186cdcd154eb8bf86f4187dfb48d8cd"
+        },
+        {
+          "path": "server/tests/security/test_staging_launcher.py",
+          "before_sha256": "1f8a809248bdae3f546a1a5f0ef17007b1262a26e197b911869297eb70f09257",
+          "sha256": "4be3a28479bc82923d1fdbf9e1568d68b6bd5ea280e9e9d47d9854ce23c7f251"
+        },
+        {
+          "path": "tools/check.py",
+          "before_sha256": "95b0680ac873d95d79c3bc1344a4d376bc6a9cffb6a408b6b5b74ad0fdddf019",
+          "sha256": "eeca36ee48cfef0a95e6cd36b124f907eebbceeb25e89ab97d3948d946de1e64"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Support a zero-argument app factory alongside the existing cache-aware startup path. Refuse unsupported options before serving."
+    },
+    {
+      "feature": "family-release-record-20261230",
+      "source_commit": "d17cd2c56ce13ef05a8f44a5a505ff202fef3af5",
+      "files": [
+        {
+          "path": "docs/product-roadmap/data.js",
+          "before_sha256": "2aedae0e94cb71cf2906e7de1da546279154251f300afd44ebcf748971d5381b",
+          "sha256": "6e6e90425bcbe0873ba7faf1bdc38ae9d9252e9fd653d2711eb07acadd7fd3a4"
+        },
+        {
+          "path": "docs/product-roadmap/roadmap.md",
+          "before_sha256": "33d1e06abf82b9148e8ab48feee33b83667d83842673aed6d34693d9fead0845",
+          "sha256": "94cfbd41ce46c99fba5ff1ad110de995bf80c5912e43c99f25ab49db9179a57c"
+        },
+        {
+          "path": "tools/test_product_roadmap_browser.cjs",
+          "before_sha256": "320da228ee6db63a21e26520f600a14d560251e953157e4bdda353f237e7efc6",
+          "sha256": "8c465f780825805975fe06d9e2dad1f18ba733264dd239450e1f3c55fc56c742"
+        }
+      ],
+      "runtime_changed": false,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Update the bilingual roadmap, companion and browser checks for the December rollout and local preview."
     }
   ]
 }
