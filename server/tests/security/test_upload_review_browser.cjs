@@ -7,11 +7,22 @@ const root=path.resolve(__dirname,'../..');
 const artifacts=process.env.PH_BROWSER_ARTIFACTS||fs.mkdtempSync(path.join(os.tmpdir(),'upload-review-browser-'));
 fs.mkdirSync(artifacts,{recursive:true});
 const bridge=spawn(process.env.PH_BROWSER_PYTHON||path.join(root,'.venv/bin/python'),[path.join(__dirname,'upload_review_browser_bridge.py')],{cwd:root,stdio:['pipe','pipe','pipe']});
-let next=0,readyResolve;const ready=new Promise(r=>readyResolve=r),pending=new Map();
+let next=0;const pending=new Map(),ready=new Promise((resolve,reject)=>pending.set(0,{resolve,reject}));
 bridge.stderr.on('data',v=>process.stderr.write(v));
-createInterface({input:bridge.stdout}).on('line',line=>{const m=JSON.parse(line);if(m.ready)readyResolve(m);else{pending.get(m.id)?.(m);pending.delete(m.id);}});
-function rpc(m){return new Promise(resolve=>{const id=++next;pending.set(id,resolve);bridge.stdin.write(JSON.stringify({...m,id})+'\n');});}
+createInterface({input:bridge.stdout}).on('line',line=>{
+  const m=JSON.parse(line),id=m.ready?0:m.id;
+  pending.get(id)?.resolve(m);pending.delete(id);
+});
+bridge.once('exit',()=>{
+  for(const item of pending.values())item.reject(new Error('Review fixture exited'));
+  pending.clear();
+});
+function rpc(m){return new Promise((resolve,reject)=>{
+  if(bridge.exitCode!==null||bridge.signalCode)return reject(new Error('Review fixture offline'));
+  const id=++next;pending.set(id,{resolve,reject});bridge.stdin.write(JSON.stringify({...m,id})+'\n');
+});}
 let loseApproval=false,posts=0;const approvals=[];const errors=[],outside=[],requests=[];
+let loseRejection=false;const rejections=[];
 let browser;
 (async()=>{
   const seed=await ready;
@@ -25,6 +36,10 @@ let browser;
     const result=await rpc({method:request.method(),path:url.pathname+url.search,headers,body:(request.postDataBuffer()||Buffer.alloc(0)).toString('base64')});
     requests.push([request.method(),url.pathname,result.status]);
     if(url.pathname.endsWith('/approve')){approvals.push({url:url.pathname,body:request.postDataJSON()});posts++;if(loseApproval){loseApproval=false;return route.abort();}}
+    if(url.pathname.endsWith('/reject')){
+      rejections.push({url:url.pathname,body:request.postDataJSON(),status:result.status});
+      if(loseRejection){loseRejection=false;return route.abort();}
+    }
     const outputHeaders={...result.headers};delete outputHeaders['content-length'];delete outputHeaders['content-encoding'];
     await route.fulfill({status:result.status,headers:outputHeaders,body:Buffer.from(result.body,'base64')});
   });
@@ -103,6 +118,7 @@ let browser;
   assert.ok((await heading.textContent()).includes(itemIds[0]));
   assert.ok(await heading.evaluate(el=>document.activeElement===el),'focus must not trigger the next approval');
   assert.ok(await page.locator('#upload-review-notes').isHidden(),'legacy receipts have no cross-library notes');
+  assert.ok(await page.locator('#upload-review-reject').isHidden(),'unaddressed uploads stay reviewable elsewhere');
   assert.equal(await skip.textContent(),'跳过');
   await page.waitForFunction(()=>document.querySelector('#upload-review-preview img')?.naturalWidth>0);
   await page.screenshot({path:path.join(artifacts,'owner-review-sequence-zh.png')});
@@ -143,6 +159,71 @@ let browser;
   // gallery first asks for groups and only falls back to assets on a 404.
   assert.deepEqual(galleryReads().slice(beforeGallery.length),[['/photo-stacks/gallery',404],['/assets',200]]);
   console.log('PASS explicit page review, keyboard focus, skip, exact retry, one on-demand gallery read');
+  const pair=await rpc({command:'addressed-pair'});
+  await page.locator('#uploads-refresh').click();
+  await page.waitForFunction(()=>document.querySelectorAll('.upload-card').length===3);
+  const reject=page.locator('#upload-review-reject'),confirmReject=page.locator('#upload-review-confirm-reject');
+  const oldPosts=posts,previousReads=galleryReads();
+  const dialog=page.locator('#upload-review-dialog');
+  const fits=()=>dialog.evaluate(el=>el.scrollWidth<=el.clientWidth&&
+    [...el.querySelectorAll('.upload-review-actions button')].filter(b=>!b.hidden).every(b=>
+      b.offsetHeight>=44&&b.scrollWidth<=b.clientWidth+1));
+  await pageReview.click();
+  await heading.filter({hasText:pair.video}).waitFor();
+  await reject.click();
+  assert.ok(await approve.isHidden());
+  assert.match(await page.locator('#upload-reject-copy').textContent(),/私密保留/);
+  await skip.click();
+  assert.ok(await reject.evaluate(el=>document.activeElement===el));
+  assert.equal(rejections.length,0);
+  await page.keyboard.press('Enter');
+  await confirmReject.waitFor();
+  assert.ok(await fits());
+  await page.screenshot({path:path.join(artifacts,'reject-video-zh.png')});
+  loseRejection=true;
+  await confirmReject.click();
+  await confirmReject.filter({hasText:'重试拒绝'}).waitFor();
+  assert.ok(await approve.isHidden());
+  assert.ok(await skip.isDisabled());
+  assert.ok((await heading.textContent()).includes(pair.video));
+  await confirmReject.click();
+  await heading.filter({hasText:pair.photo}).waitFor();
+  assert.equal(rejections.length,2);
+  assert.equal(rejections[0].status,200);
+  assert.deepEqual(rejections[0],rejections[1]);
+  await skip.click();
+  await heading.filter({hasText:itemIds[1]}).waitFor();
+  await skip.click();
+  await page.locator('#uploads-status').filter({hasText:'已批准 0 项，拒绝 1 项，跳过 2 项'}).waitFor();
+  assert.equal(await page.locator('.upload-card').count(),2);
+  assert.equal(await page.locator('[data-upload-id="'+pair.video+'"]').count(),0);
+  assert.equal(posts,oldPosts);
+  assert.deepEqual(galleryReads(),previousReads);
+  await page.setViewportSize({width:1200,height:860});
+  await page.locator('#language').click();
+  await page.waitForFunction(()=>document.documentElement.lang==='en'&&document.querySelectorAll('.upload-card').length===2);
+  await page.locator('[data-upload-id="'+pair.photo+'"] button.primary').click();
+  await reject.waitFor();
+  await page.waitForFunction(()=>document.querySelector('#upload-review-preview img')?.naturalWidth>0);
+  assert.ok(await fits());
+  await page.screenshot({path:path.join(artifacts,'review-addressed-en.png')});
+  await page.setViewportSize({width:360,height:760});
+  await page.evaluate(()=>document.documentElement.style.fontSize='150%');
+  assert.ok(await fits());
+  await reject.click();
+  await confirmReject.scrollIntoViewIfNeeded();
+  assert.ok(await fits());
+  await page.screenshot({path:path.join(artifacts,'reject-photo-en-large.png')});
+  await confirmReject.click();
+  await page.locator('#uploads-status').filter({hasText:'Upload rejected'}).waitFor();
+  assert.equal(posts,oldPosts);
+  assert.equal(rejections.length,3);
+  assert.equal(await page.locator('[data-upload-id="'+pair.photo+'"]').count(),0);
+  await page.evaluate(()=>document.documentElement.style.removeProperty('font-size'));
+  await page.setViewportSize({width:390,height:844});
+  await page.locator('#language').click();
+  await page.waitForFunction(()=>document.documentElement.lang==='zh-CN'&&document.querySelectorAll('.upload-card').length===1);
+  console.log('PASS explicit rejection, cancel, exact retry, skipped photos retained, single and batch review');
   // Revocation while the final confirmation is open must clear all private UI.
   await page.locator('.upload-card button.primary').first().click();
   await page.locator('#upload-review-dialog').waitFor({state:'visible'});
@@ -157,4 +238,7 @@ let browser;
   assert.deepEqual(errors,[]);assert.deepEqual(outside,[]);
   console.log(JSON.stringify({passed:['private inbox preview','target confirmation','desktop and phone layout','lost approval response then idempotent retry','approved photo appears in gallery','revoked session clears private inbox and dialog'],artifacts}));
   await context.close();
-})().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{if(browser)await browser.close();bridge.stdin.write(JSON.stringify({command:'quit'})+'\n');bridge.stdin.end();});
+})().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{
+  if(browser)await browser.close();
+  if(bridge.stdin.writable)bridge.stdin.end(JSON.stringify({command:'quit'})+'\n');
+});

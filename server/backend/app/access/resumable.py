@@ -185,12 +185,14 @@ class Transfers:
                 fresh = self.row(db, token, row['id'], access)
                 if fresh['state'] != 'complete' or fresh['asset_id'] != row['asset_id']:
                     raise TransportError(409, 'Upload changed')
-                upload = access._one('''SELECT u.state,u.approval_mode,m.library_id
-                    FROM access_uploads u LEFT JOIN access_asset_libraries m
+                upload = access._one('''SELECT u.state,u.approval_mode,m.library_id,a.status
+                    FROM access_uploads u JOIN assets a ON a.id=u.asset_id LEFT JOIN access_asset_libraries m
                     ON m.asset_id=u.asset_id WHERE u.asset_id=?''', (row['asset_id'],))
                 if upload is None:
                     raise TransportError(409, 'Upload changed')
-                if upload['state'] == 'assigned' and upload['library_id'] == destination:
+                if upload['status'] not in (None, 'active'):
+                    result['approval_state'] = 'unavailable'
+                elif upload['state'] == 'assigned' and upload['library_id'] == destination:
                     try:
                         access._member(token, destination)
                     except AccessDenied:

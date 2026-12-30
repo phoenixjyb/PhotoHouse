@@ -1157,7 +1157,16 @@
 	"uploadBytes":["bytes","字节"],
 	"uploadCentre":["Upload centre","上传中心"],
 	"uploadCheckInbox":["Approval unconfirmed. Check the refreshed list.","暂时无法确认批准结果，请查看刷新后的列表。"],
-	"uploadConflict":["This upload changed. Review it again before approving.","上传内容已变化，请重新审核后再批准。"],
+	"uploadConflict":["This upload changed. Refresh the list before reviewing it again.","上传内容已变化，请刷新列表后重新审核。"],
+	"uploadReject":["Reject upload","拒绝上传"],
+	"uploadRejectPrompt":["Reject {item}? It will leave this queue and stay out of the gallery. The original stays private. You can’t undo this here.","拒绝{item}？此项将从审核列表移除，不会加入家庭相册。原文件将私密保留。此操作无法在这里撤销。"],
+	"uploadConfirmReject":["Confirm rejection","确认拒绝"],
+	"uploadBackToReview":["Back to review","返回审核"],
+	"uploadRejected":["Upload rejected. The original stays private.","已拒绝上传，原文件已私密保留。"],
+	"uploadRetryReject":["Retry rejection","重试拒绝"],
+	"uploadRejectUncertain":["Rejection unconfirmed. Retry this decision or close to refresh the list.","尚未确认拒绝结果。请重试，或关闭以刷新列表。"],
+	"uploadRejectCheck":["Rejection unconfirmed. Check the refreshed list.","暂时无法确认拒绝结果，请查看刷新后的列表。"],
+	"uploadDecisions":["Approved {approved} · Rejected {rejected} · Skipped {skipped}. Skipped items stay in review.","已批准 {approved} 项，拒绝 {rejected} 项，跳过 {skipped} 项。跳过的内容仍待审核。"],
 	"uploadDimensions":["dimensions","尺寸"],
 	"uploadEmpty":["No uploads are waiting for review.","暂无等待审核的上传。"],
 	"uploadKeepWork":["Finish your uploads or story before going to the gallery.","请先完成当前上传或故事编辑，再前往相册。"],
@@ -9221,6 +9230,8 @@
 	const dialog=$('upload-review-dialog'),title=$('upload-review-title');
 	const preview=$('upload-review-preview'),status=$('upload-review-status');
 	const approve=$('upload-review-approve'),back=$('upload-review-cancel'),exit=$('upload-review-close');
+	const reject=$('upload-review-reject'),confirmReject=$('upload-review-confirm-reject');
+	const rejectCopy=$('upload-reject-copy'),approvalCopy=$('upload-review-copy');
 	const notes=$('upload-review-notes'),noteList=$('upload-review-notes-list'),more=$('upload-review-more');
 	const launch=$('uploads-review-page'),view=$('uploads-view-approved');
 	let active=null,notesRequest=null,lastApproval=null,clipRequest=null,clipURL=null;
@@ -9299,6 +9310,8 @@
 	function clearItem(){
 	  clearClip();
 	  clearNotes();notes.open=false;notes.hidden=true;
+	  rejectCopy.textContent='';rejectCopy.hidden=reject.hidden=confirmReject.hidden=true;
+	  approvalCopy.hidden=approve.hidden=false;
 	  const queue=uploadState.previewQueue;
 	  queue.pending=queue.pending.filter(job=>job.container!==preview);
 	  if(queue.container===preview)queue.cancel?.();
@@ -9313,9 +9326,17 @@
 	}
 	function phase(s,value){
 	  s.phase=value;
-	  const sending=value==='approving',loading=value==='loading';
-	  approve.disabled=sending||loading;
-	  back.disabled=sending||loading||value==='uncertain'&&s.page;
+	  const sending=value==='approving'||value==='rejecting',loading=value==='loading';
+	  const rejecting=['confirmReject','rejecting','uncertainReject'].includes(value);
+	  reject.hidden=value!=='ready'||!s.rejectPlan;
+	  approve.hidden=approvalCopy.hidden=rejecting;
+	  approve.disabled=sending||loading||rejecting;
+	  confirmReject.hidden=rejectCopy.hidden=!rejecting;
+	  confirmReject.disabled=sending||!rejecting;
+	  confirmReject.textContent=t(value==='uncertainReject'?'uploadRetryReject':'uploadConfirmReject');
+	  dialog.setAttribute('aria-describedby','upload-review-meta '+(rejecting?rejectCopy.id:approvalCopy.id)+' upload-review-status');
+	  back.disabled=sending||loading||value==='uncertainReject'||value==='uncertain'&&s.page;
+	  back.textContent=t(rejecting?'uploadBackToReview':s.page?'uploadSkip':'cancel');
 	  exit.disabled=sending;
 	  approve.textContent=t(value==='uncertain'?'uploadRetryApproval':'approveUpload');
 	  dialog.setAttribute('aria-busy',String(sending||loading));
@@ -9357,6 +9378,7 @@
 		 review.current_readers<0||review.current_original_readers<0||
 		 review.current_original_readers>review.current_readers)throw new Error('Invalid upload review');
 	  s.plan=review.plan;
+	  s.rejectPlan=typeof review.reject_plan==='string'&&review.reject_plan!==s.plan?review.reject_plan:null;
 	  const progress=$('upload-review-progress');
 	  progress.textContent=s.page?webUploadText('uploadReviewPosition',{number:s.index+1,total:s.items.length}):t('uploadReview');
 	  title.textContent=t(item.kind==='video'?'video':'photo')+' '+item.id;
@@ -9369,7 +9391,6 @@
 	  $('upload-review-copy').replaceChildren(line,warning,readers);
 	  notes.hidden=review.notes_available!==true;
 	  status.textContent='';
-	  back.textContent=t(s.page?'uploadSkip':'cancel');
 	  phase(s,'ready');
 	  if(item.kind==='video')offerClip(s,item);
 	  else renderUploadPreview(preview,item);
@@ -9379,7 +9400,7 @@
 	}
 	async function next(s){
 	  if(!current(s))return;
-	  clearItem();s.plan=null;phase(s,'loading');
+	  clearItem();s.plan=s.rejectPlan=null;phase(s,'loading');
 	  if(s.index===s.items.length){await finish(s);return;}
 	  const item=s.items[s.index],path='/admin/uploads/'+encodeURIComponent(item.id)+'/review';
 	  status.textContent=$('uploads-status').textContent=t('uploadLoading');
@@ -9387,10 +9408,9 @@
 	  const timeout=setTimeout(()=>s.controller.abort(),30000);
 	  try{
 		let review;
-		try{review=await request(libraryPath(path,{version:'2'}),options);}
-		catch(error){
-		  if(error.status!==400||!current(s))throw error;
-		  review=await request(libraryPath(path),options);
+		for(const version of ['3','2',null]){
+		  try{review=await request(libraryPath(path,version?{version}:{}),options);break;}
+		  catch(error){if(!version||error.status!==400||!current(s))throw error;}
 		}
 		if(!current(s))return;
 		display(s,item,review);$('uploads-status').textContent='';
@@ -9404,7 +9424,7 @@
 	  if(state.locked||state.busy||!state.library||active||!$('uploads-panel').open||
 		 !uploadState.items.length||item&&!uploadState.items.includes(item))return;
 	  const s=active={items:item?[item]:uploadState.items.slice(),page:!item,
-		index:0,approved:[],skipped:0,epoch:state.generation,load:uploadState.load,
+		index:0,approved:[],skipped:0,rejected:0,epoch:state.generation,load:uploadState.load,
 		account:state.profile.account_id,library:state.library,controller:new AbortController()};
 	  void next(s);
 	}
@@ -9426,44 +9446,62 @@
 	async function finish(s,notice=null){
 	  if(!current(s))return;
 	  const approved=s.approved.length?{epoch:s.epoch,library:s.library,id:s.approved.at(-1)}:null;
-	  const uncertain=s.phase==='uncertain';
+	  const uncertain=s.phase==='uncertain'||s.phase==='uncertainReject';
 	  reset();
 	  if(!notice&&!s.page&&approved&&!personalWork()){await reveal(approved);return;}
-	  if(!notice&&!approved&&!uncertain&&!s.page){launch.hidden=uploadState.items.length<2;return;}
-	  const summary=s.page?webUploadText('uploadReviewSummary',{approved:s.approved.length,skipped:s.skipped}):'';
-	  const message=notice|| (uncertain?'uploadCheckInbox':!s.page&&approved?'uploadApproved':null);
+	  if(!notice&&!approved&&!s.rejected&&!uncertain&&!s.page){launch.hidden=uploadState.items.length<2;return;}
+	  const summary=s.page?webUploadText(s.rejected?'uploadDecisions':'uploadReviewSummary',
+		{approved:s.approved.length,rejected:s.rejected,skipped:s.skipped}):'';
+	  const message=notice||(uncertain?(s.phase==='uncertainReject'?'uploadRejectCheck':'uploadCheckInbox'):
+		!s.page&&s.rejected?'uploadRejected':!s.page&&approved?'uploadApproved':null);
 	  await loadUploads(null,{summary,approved,message});
 	}
-	async function confirm(){
+	async function confirm(rejecting=false){
 	  const s=active;
-	  if(!current(s)||!s.plan||!['ready','uncertain'].includes(s.phase)||!dialog.open)return;
-	  const item=s.items[s.index];phase(s,'approving');status.textContent=t('working');
+	  if(!current(s)||!dialog.open)return;
+	  const plan=rejecting?s.rejectPlan:s.plan;
+	  const allowed=rejecting?['confirmReject','uncertainReject']:['ready','uncertain'];
+	  if(!plan||!allowed.includes(s.phase))return;
+	  const item=s.items[s.index];phase(s,rejecting?'rejecting':'approving');status.textContent=t('working');
 	  if(item.kind==='video'){clearClip();preview.replaceChildren();}
 	  const controller=s.controller,timeout=setTimeout(()=>controller.abort(),60000);
 	  try{
-		const result=await request(libraryPath('/admin/uploads/'+encodeURIComponent(item.id)+'/approve'),
-		  {method:'POST',body:{plan:s.plan},epoch:s.epoch,signal:controller.signal});
+		const action=rejecting?'/reject':'/approve';
+		const result=await request(libraryPath('/admin/uploads/'+encodeURIComponent(item.id)+action),
+		  {method:'POST',body:{plan},epoch:s.epoch,signal:controller.signal});
 		if(!current(s))return;
-		if(result?.asset_id!==item.id||result.library_id!==s.library||result.state!=='assigned')
-		  throw new Error('Unconfirmed approval');
+		if(result?.asset_id!==item.id||result.library_id!==s.library||result.state!==(rejecting?'rejected':'assigned'))
+		  throw new Error('Unconfirmed review');
 	  }catch(error){
 		if(!current(s))return;
 		if(error.status===401||error.status===403){reset();await failure(error,s.epoch);return;}
 		if(error.status===409){await finish(s,'uploadConflict');return;}
 		// A lost response may follow a successful write. Never advance, even
 		// if another item is waiting. An explicit retry uses the same plan.
-		s.controller=new AbortController();phase(s,'uncertain');status.textContent=t('uploadUncertain');
+		s.controller=new AbortController();phase(s,rejecting?'uncertainReject':'uncertain');
+		status.textContent=t(rejecting?'uploadRejectUncertain':'uploadUncertain');
 		return;
 	  }finally{clearTimeout(timeout);}
-	  s.approved.push(item.id);s.index++;
+	  if(rejecting)s.rejected++;else s.approved.push(item.id);
+	  s.index++;
 	  await next(s);
 	}
 	function close(){
 	  const s=active;
-	  if(current(s)&&s.phase!=='approving')void finish(s);
+	  if(current(s)&&!['approving','rejecting'].includes(s.phase))void finish(s);
 	}
+	onClick(reject,()=>{
+	  const s=active;
+	  if(!current(s)||s.phase!=='ready'||!s.rejectPlan||!dialog.open)return;
+	  preview.querySelector('video')?.pause();
+	  rejectCopy.textContent=webUploadText('uploadRejectPrompt',{item:title.textContent});
+	  phase(s,'confirmReject');
+	  rejectCopy.focus();
+	});
+	onClick(confirmReject,event=>{if(event.detail<2)void confirm(true);});
 	onClick(back,()=>{
 	  const s=active;
+	  if(current(s)&&s.phase==='confirmReject'){phase(s,'ready');reject.focus();return;}
 	  if(!current(s)||!s.page){close();return;}
 	  if(s.phase!=='ready')return;
 	  s.index++;s.skipped++;void next(s);
