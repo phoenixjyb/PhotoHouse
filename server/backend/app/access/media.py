@@ -114,11 +114,16 @@ class MediaRuntime:
                 opened.close()
             raise
 
-    def preview_bytes(self, access, token, library, object_id, variant):
+    @property
+    def on_demand_photos(self):
+        """Configuration only. A preview request still needs a fresh authorized open."""
         from ..photo_delivery import PhotoCache
-        if not isinstance(self.photo_cache, PhotoCache):
-            raise TransportError(503, 'Photo delivery unavailable')
-        if any(self.photo_cache.root.is_relative_to(p) or p.is_relative_to(self.photo_cache.root) for p in self.original_roots):
+        return isinstance(self.photo_cache, PhotoCache) and not any(
+            self.photo_cache.root.is_relative_to(p) or p.is_relative_to(self.photo_cache.root)
+            for p in self.original_roots)
+
+    def preview_bytes(self, access, token, library, object_id, variant):
+        if not self.on_demand_photos:
             raise TransportError(503, 'Photo delivery unavailable')
         opened, info, extension = self.open_file(access, token, library, object_id, 'display_source', 256)
         try:

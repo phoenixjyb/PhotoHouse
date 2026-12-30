@@ -1,20 +1,20 @@
 /* Public product records only. No runtime polling or household data. */
 window.PHOTOHOUSE_ROADMAP = {
   "schema_version": 1,
-  "updated_at": "2026-12-29",
+  "updated_at": "2026-12-30",
   "snapshot_label": {
-    "en": "29 December 2026 · Family sharing and Jude",
-    "zh": "2026 年 12 月 29 日 · 家人分享与小贾"
+    "en": "30 December 2026 · Family sharing and Jude",
+    "zh": "2026 年 12 月 30 日 · 家人分享与小贾"
   },
   "runtime_notice": {
     "severity": "info",
     "title": {
-      "en": "Family sharing and Jude updates await Windows rollout",
-      "zh": "家人分享和小贾搜索的更新待部署到 Windows"
+      "en": "Windows update for family sharing and Jude",
+      "zh": "家人分享与小贾更新已部署到 Windows"
     },
     "body": {
-      "en": "Local tests covered resumable uploads, video previews before approval and reopening stories in the chosen order. Jude now asks for a missing month or year and can suggest story frames from Search. Windows and family device checks are pending.",
-      "zh": "本地已验证断点续传、批准前预览视频和重开故事时保留画面顺序。小贾会追问缺少的月份或年份，还能从搜索结果中建议故事画面。仍待在 Windows 和家人的设备上验证。"
+      "en": "The 30 December release includes resumable uploads, Upload updates and Jude’s saved searches. A test photo passed review on Windows. A real iPhone transfer and spoken follow-ups still need a household trial.",
+      "zh": "12 月 30 日发布了断点续传、上传动态和小贾的历史搜索功能。Windows 测试中，一张模拟照片已通过审核。仍需家人用真实 iPhone 试传并测试语音追问。"
     }
   },
   "areas": [
@@ -266,7 +266,7 @@ window.PHOTOHOUSE_ROADMAP = {
     {
       "id": "family-contributions",
       "area": "intake",
-      "stage": "source_ready",
+      "stage": "delivered",
       "priority": "now",
       "title": {
         "en": "Invite relatives to share photos, videos and stories",
@@ -294,6 +294,10 @@ window.PHOTOHOUSE_ROADMAP = {
           "zh": "点相册上方的铃铛打开「上传动态」，查看自己在当前相册库最近通过审核的上传。即使审核通知已读，照片可查看或视频可播放时也会再次出现未读圆点。已读标记仅保存在此浏览器中。"
         },
         {
+          "en": "In the local version, choose “Preview now” after approval. You can close the gallery while the larger preview is prepared. Look for “Photo ready to view” in Upload updates.",
+          "zh": "在本地测试版中，照片通过审核后，点「立即预览」就能先看。关掉相册也不影响后台处理。较大的预览图生成后，「上传动态」会显示「照片已可查看」。"
+        },
+        {
           "en": "In local testing, Upload updates tells you when video preparation has stopped. The original is saved. With playback preparation enabled, an authorized owner can find the video number and upload date in Upload review. Choose “Check playback again” to see the latest status without restarting the job.",
           "zh": "在本地测试版中，如果视频播放准备已停止，「上传动态」会提示你。原视频已保存。启用播放准备功能后，有审核权限的相册主人可在「上传审核」中核对视频编号和上传时间。「重新检查播放状态」只会更新状态，不会重新处理视频。"
         },
@@ -312,21 +316,25 @@ window.PHOTOHOUSE_ROADMAP = {
       ],
       "gaps": [
         {
+          "en": "On Windows, test background previews for manually approved photos alongside automatic imports. Check that both queues keep moving and that each photo appears once.",
+          "zh": "还需在 Windows 上同时测试手动审核通过的照片和自动导入的照片，确认两类照片都能持续生成缩略图，每张只出现一次。"
+        },
+        {
           "en": "A real iPhone transfer over a changing connection and playback of the approved video still need a household test.",
           "zh": "还需用家里的 iPhone 在切换网络时试传，并在视频审核通过后确认能正常播放。"
         }
       ],
       "next_step": {
-        "en": "After deployment, invite a relative, interrupt a video, resume it and check for one receipt. Approve the batch item by item, then reopen the story from a second account.",
-        "zh": "部署后邀请一位家人，中断视频上传再续传，确认只有一份回执。逐项审核后，用另一账号打开保存的故事。"
+        "en": "Invite a relative with an iPhone. Interrupt a video upload, resume it and check for one receipt. Approve each item, then reopen the story from a second account.",
+        "zh": "邀请一位使用 iPhone 的家人，中断视频上传再续传，确认只有一份回执。逐项审核后，用另一账号打开保存的故事。"
       },
       "delivery_note": {
-        "en": "PRs #167–172 merged invitation, upload, story, on-device preview and recovery improvements. PR #173 merged the upload centre and reviewer video preview. Upload updates are local work awaiting rollout.",
-        "zh": "邀请、上传、故事、本机预览和续传改进已通过 PR #167–172 合入主分支。上传中心和审核视频预览已通过 PR #173 合入。上传动态仍为本地开发，等待部署。"
+        "en": "Windows includes invitations and upload recovery from PRs #167–172, the upload centre from #173 and Upload updates from #174. “Preview now” and background previews for manually approved photos are in local review.",
+        "zh": "Windows 版本已包含 PR #167–172 的邀请与上传恢复、#173 的上传中心和 #174 的上传动态。「立即预览」和手动审核后的后台缩略图生成功能仍在本地评审中。"
       },
       "acceptance_note": {
-        "en": "Windows deployment and an iPhone trial are pending. After getting a receipt, check approval and playback separately.",
-        "zh": "待部署到 Windows 并在 iPhone 上试用。收到上传回执后，还要分别确认审核结果和播放状态。"
+        "en": "A real iPhone trial is pending. This release did not enable automatic video preparation. Check approval and playback separately.",
+        "zh": "仍需用真实 iPhone 试用。本次发布未启用视频自动转码，收到上传回执后还要分别确认审核结果和播放状态。"
       },
       "evidence": [
         {
@@ -363,6 +371,33 @@ window.PHOTOHOUSE_ROADMAP = {
             "zh": "Mac 上的 Edge 与 WebKit · 小贾先显示 2 项待审核，审核后显示 2 项已通过。协作者从「我的上传」选取测试视频和照片，保存并重新打开故事后，顺序与选择一致。"
           },
           "at": "2026-12-29",
+          "state": "verified"
+        },
+        {
+          "kind": "windows",
+          "label": {
+            "en": "PR #174 · A generated HEIC upload resumed once, stayed private until approval and opened upright. Windows served the release over HTTPS.",
+            "zh": "PR #174 · 测试用 HEIC 照片续传成功，批准前保持私密，打开后方向正确。Windows 已通过 HTTPS 提供该版本。"
+          },
+          "at": "2026-12-30",
+          "state": "verified"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Edge and WebKit on Mac · A 512-pixel preview opened by touch and keyboard. The later ready notice opened the 720-pixel thumbnail.",
+            "zh": "Mac 上的 Edge 与 WebKit · 通过触摸和键盘打开 512 像素预览，就绪提醒出现后打开了 720 像素缩略图。"
+          },
+          "at": "2026-12-30",
+          "state": "verified"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "Mac · A generated HEIC upload went from “Photo approved” to “Photo ready to view”. Both preview sizes opened. A repeat run created no duplicates.",
+            "zh": "Mac · 测试用 HEIC 照片的状态从「照片已通过审核」变为「照片已可查看」。两种尺寸的预览都能打开，再次运行没有产生重复项。"
+          },
+          "at": "2026-12-30",
           "state": "verified"
         }
       ]
@@ -926,8 +961,8 @@ window.PHOTOHOUSE_ROADMAP = {
         "zh": "在手机上问一张照片的拍摄地点，再问那里更早的视频。用中英文分两次说出月份和年份。核对日期、人物、地点和最后一条回复下方的视频。"
       },
       "delivery_note": {
-        "en": "PRs #165 and #166 are merged. Follow-ups about a specific picture and corrections to names or places have passed local tests. Windows and microphone checks are pending.",
-        "zh": "PR #165 和 #166 已合并。围绕具体画面的追问和人物、地点更正已通过本地测试，仍待在 Windows 和真实麦克风上验证。"
+        "en": "The Windows release includes the follow-up fixes from PRs #165 and #166. A household microphone test is still pending.",
+        "zh": "Windows 版本已包含 PR #165 和 #166 的追问修复。仍需用家里的麦克风实际测试。"
       },
       "acceptance_note": {
         "en": "Test with real user phrasing without hardcoding a demonstration.",
@@ -1049,6 +1084,15 @@ window.PHOTOHOUSE_ROADMAP = {
             "zh": "Edge 和 WebKit · 26 轮对话，其中 13 轮为模拟语音，验证先说月份或先说年份都能补全日期，并能回到上次有结果的搜索"
           },
           "at": "2026-12-28",
+          "state": "verified"
+        },
+        {
+          "kind": "windows",
+          "label": {
+            "en": "PR #174 · In generated searches, “Only videos” and “只看视频” kept September and the selected person.",
+            "zh": "PR #174 · 使用测试数据追问「只看视频」或「Only videos」后，小贾保留了九月和选定的人物。"
+          },
+          "at": "2026-12-30",
           "state": "verified"
         }
       ]
@@ -2044,8 +2088,8 @@ window.PHOTOHOUSE_ROADMAP = {
           "zh": "经过验证的网页独立部署流程可更新符合条件的静态文件，无需重启 API。"
         },
         {
-          "en": "In the local version, a compact page bar makes more room for the first preview. At large text sizes, the arrows keep their screen reader labels.",
-          "zh": "本地版本缩小翻页栏，为首张预览留出空间。放大文字时，翻页按钮仍有可供读屏使用的标签。"
+          "en": "A compact page bar makes more room for the first preview. At large text sizes, the arrows keep their screen reader labels.",
+          "zh": "紧凑翻页栏为首张预览留出空间。放大文字时，翻页按钮仍有可供读屏使用的标签。"
         }
       ],
       "gaps": [
@@ -2059,8 +2103,8 @@ window.PHOTOHOUSE_ROADMAP = {
         "zh": "测量首批相册缩略图显示耗时，并收集桌面和手机使用小贾通话界面的具体反馈。"
       },
       "delivery_note": {
-        "en": "PR #160 brought mobile reader controls and Jude reply positioning to Windows. The compact page bar and recovery screens are still in local testing.",
-        "zh": "PR #160 已在 Windows 上更新移动端阅读控件和小贾回复定位。紧凑翻页栏和恢复界面仍在本地测试。"
+        "en": "PR #160 brought mobile reader controls and Jude reply positioning to Windows. The 30 December web release includes the compact page bar and recovery screens. Check both on a signed-in phone.",
+        "zh": "PR #160 已在 Windows 上更新移动端阅读控件和小贾回复定位。12 月 30 日发布的网页已包含紧凑翻页栏和恢复界面，仍需在手机上登录试用。"
       },
       "acceptance_note": {
         "en": "Local rendering, HTTPS and family/device taste remain distinct.",
@@ -2282,6 +2326,24 @@ window.PHOTOHOUSE_ROADMAP = {
             "en": "Native Windows locked dependency install and data-drive isolation",
             "zh": "Windows 原生锁定依赖安装与数据盘隔离验证"
           }
+        },
+        {
+          "kind": "windows",
+          "label": {
+            "en": "PR #174 · The previous service recovered after a startup failure. The corrected release passed 26 HTTPS checks. A full power cycle is still untested.",
+            "zh": "PR #174 · 首次启动失败后，旧服务已恢复。修正后发布的版本通过 26 项 HTTPS 检查，尚未实测断电重启。"
+          },
+          "at": "2026-12-30",
+          "state": "verified"
+        },
+        {
+          "kind": "local",
+          "label": {
+            "en": "The launcher supports both startup interfaces in local tests and rejects unsupported photo settings before starting the server.",
+            "zh": "本地启动测试兼容新旧两种接口。若启动接口不支持指定的照片设置，系统会在启动服务前拒绝该配置。"
+          },
+          "at": "2026-12-30",
+          "state": "verified"
         }
       ]
     }

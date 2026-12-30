@@ -1,7 +1,9 @@
 """An iPhone still through the real decoder, private receipt, review and gallery."""
 import hashlib
 from io import BytesIO
+import json
 from pathlib import Path
+import subprocess
 import sys
 import unittest
 from unittest.mock import patch
@@ -91,6 +93,16 @@ class HeicUploadTests(unittest.TestCase):
             self.assertGreater(preview.getpixel((10, 10))[0], 130)
 
     def test_resume_review_approve_and_view_without_converting_original(self):
+        def reviewed_count():
+            # Exercise the separate worker against the real migrated upload schema.
+            command = [sys.executable, '-I', '-B', str(ROOT / 'scripts/run_family_thumbnail_batch.py'),
+                       '--database', str(self.f.path), '--originals-root', str(self.f.originals),
+                       '--derived-root', str(self.f.root / 'derived'), '--stop-file', str(self.f.root / 'stop'),
+                       '--intake-account', 'intake', '--library', 'family-a', '--since', '0',
+                       '--include-reviewed-photos']
+            probe = subprocess.run(command, capture_output=True, text=True, timeout=15, check=True)
+            return json.loads(probe.stdout)['reviewed']
+
         endpoint = self.transfer(self.data, filename='IMG_9120.HEIF')
         received = self.finish(endpoint)
         self.assertEqual(received.status_code, 200, received.text)
@@ -106,6 +118,7 @@ class HeicUploadTests(unittest.TestCase):
         jobs = 'SELECT type,state FROM tasks WHERE json_extract(payload_json, "$.asset_id")=? ORDER BY type'
         self.assertEqual([tuple(row) for row in self.f.rows(jobs, (int(asset),))],
                          [('phash', 'awaiting_review'), ('thumb', 'awaiting_review')])
+        self.assertEqual(reviewed_count(), 0)
         review = self.client.post(f'/admin/uploads/{asset}/review?library=family-a',
                                   headers=self.owner, json={})
         self.assertEqual(review.status_code, 200, review.text)
@@ -124,6 +137,19 @@ class HeicUploadTests(unittest.TestCase):
             receipt = self.client.get(history, headers=self.member)
             self.assertEqual(receipt.status_code, 200, receipt.text)
             self.assertEqual(receipt.json()['items'][0]['kind'], 'image')
+        updates = '/uploads?updates_for=family-a&version=2'
+        preview = f'/assets/{asset}/thumbnail?library=family-a&size=256'
+        notice = self.client.get(updates, headers=self.member)
+        self.assertEqual(notice.headers.get('x-photohouse-photo-preview'), 'on-demand-v1')
+        self.assertEqual(notice.json()['items'][0]['stage'], 'approved')
+        with self.cache.slot:
+            self.assertEqual(self.client.get(preview, headers=self.member).status_code, 429)
+        self.check_preview(preview, self.member, 512)
+        self.assertEqual(self.client.get(updates, headers=self.member).json(), notice.json())
+        self.assertEqual(reviewed_count(), 1)
+        self.assertEqual([tuple(row) for row in self.f.rows(jobs, (int(asset),))],
+                         [('phash', 'pending'), ('thumb', 'pending')])
+        self.assertEqual(Path(path).read_bytes(), self.data)
         self.check_preview(f'/assets/{asset}/thumbnail?library=family-a', self.member, 512)
         self.check_preview(f'/assets/{asset}/display?library=family-a', self.member, 4096)
         self.assertNotEqual(self.client.get(f'/assets/{asset}/display?library=family-b',

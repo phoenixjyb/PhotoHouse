@@ -1,5 +1,6 @@
 """Exercise dispatcher ownership and the native fallback on generated media."""
 import hashlib
+import json
 from contextlib import closing
 from pathlib import Path
 import subprocess
@@ -64,6 +65,98 @@ class FamilyThumbnailBatchTests(unittest.TestCase):
         result = subprocess.run([sys.executable, '-I', '-B', batch.__file__, '--help'],
                                 capture_output=True, text=True, check=True, timeout=10)
         self.assertIn('--renderer-sha256', result.stdout)
+
+    def test_reviewed_preflight_requires_an_explicit_opt_in_and_keeps_intake_scope(self):
+        self.task('thumb')
+        self.add_photo(2, account='relative')
+        self.add_photo(3, account='another-intake')
+        self.db.execute("UPDATE access_uploads SET approval_mode='manual' WHERE asset_id=2")
+        self.db.commit()
+        command = [sys.executable, '-I', '-B', batch.__file__, '--database', str(self.dbpath),
+                   '--originals-root', str(self.originals), '--derived-root', str(self.derived),
+                   '--stop-file', str(self.stop), '--intake-account', 'intake',
+                   '--library', 'family', '--since', '100']
+
+        def preflight(*args):
+            return subprocess.run([*command, *args], capture_output=True, text=True, timeout=10)
+
+        before = self.dbpath.read_bytes()
+        self.assertEqual(json.loads(preflight().stdout), {'preflight': 'passed', 'claimable': 1})
+        self.assertNotEqual(preflight('--include-reviewed').returncode, 0)
+        both = preflight('--include-reviewed-photos')
+        self.assertEqual(both.returncode, 0, both.stdout)
+        self.assertEqual(json.loads(both.stdout), {'preflight': 'passed', 'claimable': 2,
+                                                 'automatic': 1, 'reviewed': 1})
+        self.assertEqual(self.dbpath.read_bytes(), before)
+        self.assertEqual(list(self.derived.iterdir()), [self.stage])
+
+    def test_review_backlog_shares_the_cap_and_cannot_crowd_out_intake(self):
+        reviewed = [self.add_photo(i, account='relative') for i in range(2, batch.BATCH_SIZE + 3)]
+        self.db.execute("UPDATE access_uploads SET approval_mode='manual' WHERE asset_id<>1")
+        intake = self.task('thumb')
+        self.scope = (*self.scope, True)
+        first = batch.candidates(self.db, self.scope)
+        self.assertEqual([row[0] for row in first], [intake, *reviewed[:batch.BATCH_SIZE - 1]])
+        with patch.object(batch.cpu, 'run_child', side_effect=self.render), \
+             patch.object(batch.cpu, 'sha_and_verify'):
+            result = self.run_dispatch(first)
+        self.assertEqual(result['completed'], batch.BATCH_SIZE)
+        self.assertEqual([row[0] for row in batch.candidates(self.db, self.scope)],
+                         reviewed[batch.BATCH_SIZE - 1:])
+
+    def test_duplicate_asset_keys_cannot_redirect_a_scoped_task(self):
+        task = self.task('thumb')
+        self.add_photo(2, account='other')
+        self.db.execute('UPDATE tasks SET payload_json=? WHERE id=?',
+                        ('{"asset_id":1,"asset_id":2}', task))
+        self.assertEqual(batch.candidates(self.db, self.scope), [])
+
+    def test_reviewed_photos_need_a_current_single_library_assignment_and_receipt(self):
+        self.db.execute("INSERT INTO access_libraries VALUES ('other','active')")
+        self.add_photo(2, account='relative', library='other')
+        for asset in range(3, 12):
+            self.add_photo(asset, account='relative')
+        self.db.execute("UPDATE access_uploads SET approval_mode='manual'")
+        self.db.execute("UPDATE access_uploads SET state='incoming' WHERE asset_id=3")
+        self.db.execute("UPDATE access_uploads SET created_at=99 WHERE asset_id=4")
+        self.db.execute("UPDATE access_uploads SET sha256='stale' WHERE asset_id=5")
+        self.db.execute("UPDATE access_uploads SET approval_mode=NULL WHERE asset_id=6")
+        self.db.execute("UPDATE access_uploads SET destination_library_id='other' WHERE asset_id=7")
+        self.db.execute("INSERT INTO access_asset_libraries VALUES (8,'other')")
+        self.db.execute("UPDATE assets SET mime='video/mp4' WHERE id=9")
+        self.db.execute("UPDATE tasks SET state='awaiting_review' WHERE json_extract(payload_json,'$.asset_id')=10")
+        self.db.execute("UPDATE tasks SET cancel_requested=1 WHERE json_extract(payload_json,'$.asset_id')=11")
+        valid = self.add_photo(12, account='relative')
+        self.db.execute("UPDATE access_uploads SET approval_mode='manual' WHERE asset_id=12")
+        self.assertEqual(batch.candidates(self.db, self.scope), [])
+        self.scope = (*self.scope, True)
+        self.assertEqual([r[0] for r in batch.candidates(self.db, self.scope)], [valid])
+        self.db.execute("UPDATE access_libraries SET state='inactive' WHERE id='family'")
+        self.assertEqual(batch.candidates(self.db, self.scope), [])
+
+    def test_changed_review_receipt_blocks_both_publication_and_retry(self):
+        self.scope = (*self.scope, True)
+        self.db.execute("UPDATE access_uploads SET approval_mode='manual',account_id='relative'")
+        self.task('thumb')
+        rows = batch.candidates(self.db, self.scope)
+        self.assertEqual(len(rows), 1)
+        prepare = batch.prepare
+
+        def change_during_render(row, **kwargs):
+            rendered = prepare(row, **kwargs)
+            with closing(batch.cpu.connect(self.dbpath, readonly=False)) as db, db:
+                db.execute("UPDATE access_uploads SET account_id='different-relative'")
+            return rendered
+
+        with patch.object(batch, 'prepare', side_effect=change_during_render), \
+             patch.object(batch.cpu, 'run_child', side_effect=self.render), \
+             patch.object(batch.cpu, 'sha_and_verify'):
+            self.assertEqual(self.run_dispatch(rows)['completed'], 0)
+        with patch.object(batch, 'prepare', side_effect=ValueError('decode')):
+            self.assertEqual(self.run_dispatch(rows)['completed'], 0)
+        self.assertEqual(self.db.execute('SELECT state,retry_count,last_error FROM tasks').fetchall(),
+                         [('pending', 0, None)])
+        self.assertFalse((self.derived / 'thumbnails').exists())
 
     def test_parallel_render_and_scoped_publication(self):
         first = self.task('thumb')
@@ -160,6 +253,58 @@ class FamilyThumbnailBatchTests(unittest.TestCase):
                 image.load()
                 self.assertEqual((image.format, image.size), ('JPEG', (edge, height)))
         self.assertEqual(original.read_bytes(), content)
+
+    def test_reviewed_heic_retries_once_then_publishes_without_changing_original(self):
+        if not batch.cpu.heic_decoder_available():
+            self.skipTest('Pinned HEIC decoder required for generated fixture')
+        task = self.add_photo(2, mime=batch.cpu.HEIC_MIME, account='relative')
+        self.db.execute("UPDATE access_uploads SET approval_mode='manual' WHERE asset_id=2")
+        self.db.commit()
+        original = self.originals / '2.heic'
+        content = original.read_bytes()
+        self.scope = (*self.scope, True)
+        with patch.object(batch.cpu, 'render_pillow_thumbnail', side_effect=ValueError('decoder')), \
+             patch.object(batch.cpu, 'sha_and_verify'):
+            failed = self.run_dispatch(batch.candidates(self.db, self.scope))
+        self.assertEqual((failed['failed'], failed['completed']), (1, 0))
+        self.assertEqual(self.db.execute('SELECT state,retry_count FROM tasks WHERE id=?', (task,)).fetchone(),
+                         ('pending', 1))
+        self.assertFalse((self.derived / 'thumbnails').exists())
+        self.assertEqual(batch.candidates(self.db, self.scope), [])
+
+        # Advance the synthetic retry time and use a fresh staging directory.
+        self.db.execute('UPDATE tasks SET scheduled_at=CURRENT_TIMESTAMP WHERE id=?', (task,))
+        self.db.commit()
+        self.stage = self.derived / 'retry'
+        self.stage.mkdir()
+        with patch.object(batch.cpu, 'MIN_FREE_RAM', 0):
+            retry = self.run_dispatch(batch.candidates(self.db, self.scope))
+        self.assertEqual((retry['completed'], retry['pillow'], retry['failed']), (1, 1, 0))
+        self.assertEqual(self.db.execute('SELECT state,last_error FROM tasks WHERE id=?', (task,)).fetchone(),
+                         ('finished', None))
+        self.assertEqual(self.run_dispatch(batch.candidates(self.db, self.scope))['attempted'], 0)
+        self.assertEqual(len(list((self.derived / 'thumbnails').rglob('*.jpg'))), 2)
+        self.assertEqual(original.read_bytes(), content)
+
+    def test_truncated_jpegs_trigger_fallback_before_the_task_can_finish(self):
+        self.task('thumb')
+
+        def partial_output(*args):
+            self.render(*args)
+            large = Path(args[0][2]) / '1024.jpg'
+            large.write_bytes(large.read_bytes()[:-16])
+            return {}
+
+        def fallback(path, stage, *_args):
+            self.render(('pillow', path, stage), None, None, None, None)
+
+        with patch.object(batch.cpu, 'run_child', side_effect=partial_output), \
+             patch.object(batch.cpu, 'render_pillow_thumbnail', side_effect=fallback), \
+             patch.object(batch.cpu, 'sha_and_verify'):
+            result = self.run_dispatch(batch.candidates(self.db, self.scope))
+        self.assertEqual((result['rust'], result['pillow'], result['completed']), (0, 1, 1))
+        with Image.open(self.derived / 'thumbnails' / '1024' / '1.jpg') as image:
+            image.load()
 
     def test_failed_native_output_falls_back_before_publication(self):
         self.task('thumb')

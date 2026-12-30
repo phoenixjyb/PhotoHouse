@@ -19,6 +19,7 @@ from .transport import (TransportError, _body, _runtime, _single,
 from .resumable import CHUNK_BYTES, Transfers, WEB_RECOVERY
 from .upload import MAX_UPLOAD_BYTES, UploadRuntime
 from .library import LibraryRoute, _integer
+from .media import MediaRuntime
 from .upload_preparation import UploadPreparation
 from .upload_updates import upload_updates
 
@@ -123,8 +124,15 @@ async def own_uploads(request: Request):
         page = _integer(query.get('page', '1'), 100000)
         version = _integer(query.get('version', '1'), 2)
         media = getattr(request.app.state, 'media_runtime', None)
-        return JSONResponse(await run_in_threadpool(upload_updates, upload, token,
-                                                    query['updates_for'], page, media, version=version))
+        updates = await run_in_threadpool(upload_updates, upload, token,
+                                          query['updates_for'], page, media, version=version)
+        # Offer a foreground action only. An on-demand preview never turns an
+        # approval into a ready notification or starts a decoder during polling.
+        headers = {}
+        if (version == 2 and isinstance(media, MediaRuntime) and media.on_demand_photos
+                and any(item['kind'] == 'image' and item['stage'] == 'approved' for item in updates['items'])):
+            headers['X-PhotoHouse-Photo-Preview'] = 'on-demand-v1'
+        return JSONResponse(updates, headers=headers)
     if query.keys() - {'page', 'notes_for'}:
         raise TransportError(400, 'Invalid request')
     page = _integer(query.get('page', '1'), 100000)

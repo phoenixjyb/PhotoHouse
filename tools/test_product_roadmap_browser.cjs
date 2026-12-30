@@ -99,7 +99,8 @@ async function checkHistory(page, url) {
  assert.equal(await page.locator('#literal-search details').getAttribute('open'),'');
  assert.match(await page.locator('#literal-search').innerText(),/结构化照片搜索/);
  await page.locator('#stage-filter').selectOption('source_ready');
- assert.equal(await page.locator('.feature-card').count(),4);
+ assert.equal(await page.locator('.feature-card').count(),3);
+ assert.equal(await page.locator('#family-contributions').count(),0);
  await page.locator('#search-input').fill('cloud');assert.equal(await page.locator('.feature-card').count(),1);
  await page.locator('[data-language=en]').click();assert.equal(await page.locator('#search-input').inputValue(),'cloud');assert.equal(await page.locator('.feature-card').count(),1);
  await page.locator('#clear-filters').click();
@@ -120,27 +121,30 @@ async function checkHistory(page, url) {
  await page.locator('#empty-state button').click();assert.equal(await page.locator('.feature-card').count(),27);
  await page.goto(url+'?lang=en#family-contributions');
  const sharing=page.locator('#family-contributions');
- assert.equal(await sharing.getAttribute('data-stage'),'source_ready');
+ assert.equal(await sharing.getAttribute('data-stage'),'delivered');
  assert.equal(await sharing.locator('details').getAttribute('open'),'');
- assert.match(await sharing.innerText(),/Windows deployment and an iPhone trial are pending/);
+ assert.match(await sharing.innerText(),/A real iPhone trial is pending/);
+ assert.match(await sharing.innerText(),/did not enable automatic video preparation/);
  await page.locator('#search-input').fill('HEIC');
  assert.equal(await page.locator('.feature-card').count(),1);
- // The fourth record gives direct evidence matches their own list. Check
- // what the search brings forward before opening the other records.
+ // Keep the local worker check distinct from the Windows upload and browser tests.
  const matching=sharing.locator('.evidence-record:visible');
- assert.equal(await matching.count(),1);
- assert.match(await matching.innerText(),/HEIC/);
+ assert.equal(await matching.count(),3);
+ assert.match(await matching.first().innerText(),/Mac.*HEIC.*Photo approved.*Photo ready to view/);
+ assert.match(await matching.nth(1).innerText(),/#174.*HEIC/);
+ assert.match(await matching.last().innerText(),/Chromium and WebKit.*HEIC/);
  await sharing.locator('.evidence-toggle[aria-expanded=false]').click();
  for(const [language,width,title] of [['en',1280,'Invite relatives'],['zh',390,'邀请亲友'],['en',320,'Invite relatives']]){
    await page.setViewportSize({width,height:950});
    await page.locator('[data-language='+language+']').click();
    const text=await sharing.innerText();
    assert.ok(text.includes(language==='en'?'Did my uploads get through?':'我的上传怎么样了？'));
-   assert.equal(await matching.count(),4);
+   assert.equal(await matching.count(),7);
+   assert.ok((await matching.first().innerText()).includes(language==='en'?'Photo ready to view':'照片已可查看'));
    assert.ok(text.includes(language==='en'?'two files waiting for review':'2 项待审核'));
-   const updates=language==='en'?['Upload centre','silent video preview','4 seconds','awaiting rollout','two queued files','video preparation has stopped','video number and upload date']:
-     ['上传中心','预览视频','4 秒','等待部署','队列中的两个文件','视频播放准备已停止','视频编号和上传时间'];
-   for(const word of [title,'HEIC','16 GiB','25 MiB','48','#167–172','129 MiB','2026-12-29',...updates])assert.ok(text.includes(word),word);
+   const updates=language==='en'?['Upload centre','silent video preview','4 seconds','“Preview now” and background previews for manually approved photos are in local review','two queued files','video preparation has stopped','video number and upload date']:
+     ['上传中心','预览视频','4 秒','「立即预览」和手动审核后的后台缩略图生成功能仍在本地评审中','队列中的两个文件','视频播放准备已停止','视频编号和上传时间'];
+   for(const word of [title,'HEIC','16 GiB','25 MiB','48','#167–172','129 MiB','2026-12-29','2026-12-30','#174',...updates])assert.ok(text.includes(word),word);
    assert.equal(await page.locator('#search-input').inputValue(),'HEIC');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    // A native select can silently clip its label without widening the page.
@@ -163,6 +167,10 @@ async function checkHistory(page, url) {
    const box=await sharing.boundingBox();
    assert.ok(box.y>=0&&box.y+Math.min(box.height,850)<=950,'family card in view at '+width+'px '+JSON.stringify(box));
    await screenshot(page,'ph-sharing-'+language+'-'+width+'.png');
+   if(screenshots){
+     await matching.first().evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+     await screenshot(page,'ph-sharing-ready-'+language+'-'+width+'.png');
+   }
    if(width<=390){
      await sharing.getByText(updates.at(-1)).first().evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
      await screenshot(page,'ph-playback-review-'+language+'.png');

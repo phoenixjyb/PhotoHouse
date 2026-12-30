@@ -10,6 +10,7 @@ from contextlib import closing, contextmanager
 import hashlib
 from importlib.metadata import PackageNotFoundError, version
 from importlib.util import find_spec
+from itertools import islice
 import json
 import os
 from pathlib import Path
@@ -164,15 +165,20 @@ def heic_decoder_available():
         return False
 
 
-def matching_candidates(db, task_rows=None, *, limit=None):
-    result = []
+def approved_task_assets(db, task_rows):
+    """Yield input rows alongside verified assets, retaining caller-specific scope fields."""
     heic_available = None
-    for row in (eligible(db) if task_rows is None else task_rows):
+    for row in task_rows:
         try:
-            payload = json.loads(row[2])
-        except (TypeError, ValueError):
+            # SQLite reads the first occurrence of a repeated key. A dict would
+            # silently keep the last and could select a different person's upload.
+            payload = json.loads(row[2], object_pairs_hook=tuple)
+        except (TypeError, ValueError, RecursionError):
             continue
-        if type(payload) is not dict or set(payload) != {'asset_id'} or type(payload['asset_id']) is not int:
+        if type(payload) is not tuple or len(payload) != 1:
+            continue
+        key, asset_id = payload[0]
+        if key != 'asset_id' or type(asset_id) is not int or not 0 < asset_id < 2**63:
             continue
         asset = db.execute('''SELECT a.id,a.path,a.file_size,a.hash_sha256,a.mime,a.status
             FROM assets a JOIN access_uploads u ON u.asset_id=a.id AND u.state='assigned'
@@ -180,7 +186,7 @@ def matching_candidates(db, task_rows=None, *, limit=None):
             JOIN access_asset_libraries m ON m.asset_id=a.id
             JOIN access_libraries l ON l.id=m.library_id AND l.state='active'
             WHERE a.id=? AND (SELECT count(*) FROM access_asset_libraries x WHERE x.asset_id=a.id)=1''',
-            (payload['asset_id'],)).fetchone()
+            (asset_id,)).fetchone()
         if not asset:
             continue
         if asset[4] == HEIC_MIME:
@@ -188,10 +194,12 @@ def matching_candidates(db, task_rows=None, *, limit=None):
                 heic_available = heic_decoder_available()
             if not heic_available:
                 continue
-        result.append((*row, *asset))
-        if len(result) == limit:
-            break
-    return result
+        yield row, asset
+
+
+def matching_candidates(db, task_rows=None, *, limit=None):
+    rows = eligible(db) if task_rows is None else task_rows
+    return [(*row, *asset) for row, asset in islice(approved_task_assets(db, rows), limit)]
 
 
 def preflight(database, originals, derived, stop_file):
@@ -432,10 +440,12 @@ def validate_thumbnails(stage):
         candidate = stage / f'{variant}.jpg'
         if not candidate.is_file() or candidate.is_symlink() or candidate.stat().st_size > maximum:
             raise ValueError('thumbnail_validation')
-        with Image.open(candidate) as image:
-            image.verify()
+        # Pillow's JPEG verify() can accept truncated scan data. Check the
+        # dimensions before decoding the bounded preview, just as the viewer does.
+        with Image.open(candidate, formats=['JPEG']) as image:
             if image.format != 'JPEG' or max(image.size) > edge:
                 raise ValueError('thumbnail_validation')
+            image.load()
         pending.append((candidate, variant))
     return pending
 

@@ -8,7 +8,14 @@ Workers process uploads that have been explicitly approved and mapped to an acti
 
 ## Source-only package
 
-`build_approved_worker_package.py` reads a full immutable 40-character Git commit and selects exactly 21 source and contract-document files. It creates a deterministic archive containing no family media, credentials, configuration, model weights, dependencies or activation instructions. The archive manifest records per-file hashes and remains marked unactivated.
+`build_approved_worker_package.py` reads a full immutable 40-character Git commit and selects the fixed file list in the builder. It creates a deterministic archive containing no family media, credentials, configuration, model weights, dependencies or activation instructions. The archive manifest records per-file hashes and remains marked unactivated.
+
+The archive includes the Family thumbnail dispatcher and its Windows Job helper.
+The default dispatcher selects automatic uploads from the named intake account.
+With `--include-reviewed-photos`, that same batch can also select manual approvals
+from contributors to the named library. Both paths enforce the upload time cutoff
+and single active library mapping. Run the read-only preview of the batch first.
+The renderer binary, its digest and the protected launcher remain separate.
 
 Run packaging from a clean local source checkout, with the output parent already present and an unused absolute output path:
 
@@ -16,10 +23,12 @@ Run packaging from a clean local source checkout, with the output parent already
 python scripts/build_approved_worker_package.py --commit <40-character-commit> --out <absolute-new-package-path>
 ```
 
-The schema smoke selector defaults to `a0c9d2e4f817`. An operator may explicitly select `b1d7e4a9c230` for the synthetic schema case. The selector does not migrate a production database or change a worker's installed schema:
+The schema smoke selector defaults to `a0c9d2e4f817`. Use the same
+[supported revision](APPROVED_WORKER_TARGET_SCHEMA_V1.md) for the synthetic
+test and the archive. For example, to test the F2 fixture run
 
 ```sh
-python scripts/qualify_approved_workers_windows.py --ffmpeg <existing-ffmpeg-path> --ffprobe <existing-ffprobe-path> [--schema-revision a0c9d2e4f817|b1d7e4a9c230]
+python scripts/qualify_approved_workers_windows.py --ffmpeg <existing-ffmpeg-path> --ffprobe <existing-ffprobe-path> --schema-revision f2a8c5d1e640
 ```
 
 The canary output contract requires decoded image derivatives and video metadata/frame outputs before a result can count as complete. See [canary output requirements](APPROVED_WORKER_CANARY_OUTPUTS_V1.md).

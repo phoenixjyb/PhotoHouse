@@ -207,6 +207,29 @@ class UploadUpdatesTests(unittest.TestCase):
         render.assert_not_called()
         self.assertFalse(cache.root.exists())
 
+    def test_on_demand_preview_is_an_optional_action_for_approved_photos_only(self):
+        header = 'x-photohouse-photo-preview'
+        url = UPDATES + '&version=2'
+        self.upload('unapproved', assigned=False)
+        self.video(self.upload('movie'))
+        cache = PhotoCache(self.f.root / 'preview-cache')
+        self.configure_media(photo_cache=cache)
+        self.assertNotIn(header, self.client.get(url, headers=self.headers).headers)
+        photo = self.upload('approved')
+        self.assertNotIn(header, self.client.get(UPDATES, headers=self.headers).headers)
+        with patch.object(PhotoCache, 'render_opened', side_effect=AssertionError('poll rendered a photo')):
+            response = self.client.get(url, headers=self.headers)
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual('on-demand-v1', response.headers.get(header))
+            self.assertEqual(['approved', 'approved'], [i['stage'] for i in response.json()['items']])
+            self.assertFalse(cache.root.exists())
+        self.assertNotIn(header, self.client.get(url).headers)
+        self.configure_media()
+        self.assertNotIn(header, self.client.get(url, headers=self.headers).headers)
+        self.configure_media(photo_cache=cache)
+        self.thumbnail(photo, 1024)
+        self.assertNotIn(header, self.client.get(url, headers=self.headers).headers)
+
     def test_prepared_video_really_plays_and_ready_requires_current_source_and_index(self):
         asset = self.upload('video')
         source, raw = self.video(asset)

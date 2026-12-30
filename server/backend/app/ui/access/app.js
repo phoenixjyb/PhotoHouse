@@ -1134,6 +1134,8 @@
 	"updatesNew":["New","新动态"],
 	"updatesOpen":["Open photo","打开照片"],
 	"updatesPhoto":["Photo ready to view","照片已可查看"],
+	"updatesPhotoApproved":["Photo approved","照片已通过审核"],
+	"updatesPreviewNow":["Preview now","立即预览"],
 	"updatesPlay":["Play video","播放视频"],
 	"updatesPlaybackStopped":["Video approved · Playback preparation stopped","视频已通过审核，播放准备已停止"],
 	"updatesPlaybackStoppedHelp":["Your upload is saved. Ask the library owner to check video preparation.","视频已保存，请联系相册库主人检查播放准备情况。"],
@@ -1744,7 +1746,7 @@
 	}
 	function render(){
 	  if(!enabled()||!snapshot)return;
-	  const {page,items,has_more}=snapshot,seen=markers(),content=document.createDocumentFragment();
+	  const {page,items,has_more,onDemand}=snapshot,seen=markers(),content=document.createDocumentFragment();
 	  // Keep the viewer on this page's ready photos, in the contributor's
 	  // receipt order. Videos always open separately and wait for Play.
 	  const photos=items.filter(item=>item.kind==='image'&&item.stage==='ready')
@@ -1755,10 +1757,12 @@
 	  for(const item of items){
 		const video=item.kind==='video',ready=item.stage==='ready',isNew=!seen.has(item.key);
 		const playbackStopped=item.stage==='playback_stopped';
+		const canPreview=onDemand&&!video&&item.stage==='approved';
 		const row=el('li'),copy=el('div');
 		const title=el('strong'),detail=el('span');
 		const name=assetLabel({id:item.asset_id,kind:item.kind});
-		title.textContent=t(playbackStopped?'updatesPlaybackStopped':ready?(video?'updatesVideo':'updatesPhoto'):(video?'updatesWaitVideo':'updatesWaitPhoto'));
+		const pendingPhoto=canPreview?'updatesPhotoApproved':'updatesWaitPhoto';
+		title.textContent=t(playbackStopped?'updatesPlaybackStopped':ready?(video?'updatesVideo':'updatesPhoto'):(video?'updatesWaitVideo':pendingPhoto));
 		detail.textContent=name+' · '+date.format(item.created_at*1000);
 		if(isNew){
 		  row.className='unread';
@@ -1766,14 +1770,17 @@
 		  if(ready)previews++;else if(playbackStopped)stopped++;else approvals++;
 		}
 		copy.append(title,detail);row.append(copy);row.dataset.asset=item.asset_id;row.dataset.stage=item.stage;
-		if(ready){
-		  const open=el('button');open.className='primary';open.type='button';
-		  open.textContent=t(video?'updatesPlay':'updatesOpen');
+		if(ready||canPreview){
+		  const open=el('button');open.className=canPreview?'quiet':'primary';open.type='button';
+		  open.textContent=t(canPreview?'updatesPreviewNow':video?'updatesPlay':'updatesOpen');
 		  open.setAttribute('aria-label',open.textContent+' · '+name);
 		  onClick(open,()=>{
 			if(!row.isConnected||!enabled()||state.busy||$('viewer').open||!abandonStory())return;
 			const asset={id:item.asset_id,kind:item.kind};
-			if(video)void openAsset(asset);
+			// A temporary preview is a single, explicit viewer request. Keep
+			// both the prepared sequence and the later ready dot independent.
+			if(canPreview)void openAsset(asset,{origin:'uploadPreview'});
+			else if(video)void openAsset(asset);
 			else void openAsset(asset,{sequence:photos,origin:'uploadUpdates'});
 		  });
 		  row.append(open);
@@ -1822,8 +1829,10 @@
 	  const timeout=setTimeout(()=>controller.abort(),15000);
 	  try{
 		const path='/uploads?'+new URLSearchParams({updates_for:library,page:String(page)});
-		const options={epoch,signal:controller.signal};
-		let version=noticeVersion,data;
+		let version=noticeVersion,data,onDemand=false;
+		const options={epoch,signal:controller.signal,onResponse:response=>{
+		  onDemand=version===2&&response.ok&&response.headers.get('X-PhotoHouse-Photo-Preview')==='on-demand-v1';
+		}};
 		try{data=await request(path+(version===2?'&version=2':''),options);}
 		catch(error){
 		  if(version!==2||error.status!==400||!current())throw error;
@@ -1842,11 +1851,11 @@
 		  return {...item,approval,key};
 		}));
 		if(!current())return;
-		const same=snapshot?.page===page&&snapshot?.has_more===data.has_more&&
+		const same=snapshot?.page===page&&snapshot.onDemand===onDemand&&snapshot.has_more===data.has_more&&
 		  items.length===snapshot?.items.length&&items.every((item,i)=>snapshot.items[i].key===item.key);
 		if(!items.length)clear();
 		else{
-		  snapshot={...data,items};
+		  snapshot={...data,items,onDemand};
 		  if(!same||!automatic)render();
 		}
 		delay=same&&automatic?Math.min(300000,delay*2):60000;
@@ -8079,7 +8088,10 @@
 		if(stale(epoch)||viewerGeneration!==state.viewerGeneration||!$('viewer').open)return;
 	  }
 	  else {
-		const url=await previewURL(item.id,epoch);
+		// Use the gallery thumbnail directly while background work is pending.
+		// A speculative HEAD would itself start the decoder. Keep this URL
+		// distinct from the prepared 1024 preview that WebKit can reuse later.
+		const url=origin==='uploadPreview'?safeMediaURL(item.id,'thumbnail',{size:'256'}):await previewURL(item.id,epoch);
 		if(stale(epoch)||viewerGeneration!==state.viewerGeneration||!$('viewer').open)return;
 		showPhoto(detail.asset,url);
 	  }

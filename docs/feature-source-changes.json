@@ -49660,6 +49660,196 @@
       "authorization_changed": false,
       "schema_changed": false,
       "notes": "Keep conflicting intentions apart when recalling similar events. Restore saved search cards in inline and dialog views, discard old panel replies and check keyboard focus, account switches and story language in Edge."
+    },
+    {
+      "feature": "approved-upload-photo-preview-20261230",
+      "source_commit": "2005d1f4a9f9f9aae09d001bbb568bf6b1b000a9",
+      "files": [
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": "16a0d888acfa2e1c1af1248a59e102eafa60e72436067a0b35f77d1b2b9aae2d",
+          "sha256": "120108859596e627a6da90c831acab6413d88a86ce8bf7b0cebffbb90d5f42c8"
+        },
+        {
+          "path": "server/backend/app/access/media.py",
+          "before_sha256": "593a698a0f4024ce1cdedd1de8c0e2dc78b83c05533d11721cc435d7243059ab",
+          "sha256": "5ff84ad87c55e404f585a79027f8fb8846c36cd0e6eca3047da9025df90af10d"
+        },
+        {
+          "path": "server/backend/app/access/upload_transport.py",
+          "before_sha256": "552278987dd93e0d390bdf249f1bc294d8eeb4d3ffb94c83b3aa066d83f24433",
+          "sha256": "a0a0a4c1de09208de697e577d165d0fd0122db6f7d1a2b5d1d3aa6b8cc1500ee"
+        },
+        {
+          "path": "server/backend/app/ui/access/app.js",
+          "before_sha256": "75aee1e74dba494aaec485e5661ffc479630ec66950dce0c6837ceb2f4758edc",
+          "sha256": "d749ea79aa7acdd907dc0568c9af4fc4bb482e133fb797c1391889e97621c13a"
+        },
+        {
+          "path": "server/tests/security/test_heic_upload.py",
+          "before_sha256": "fcda131fd3537098ead0a8df432359bd30da33c4b832a353513b8de2c0521f61",
+          "sha256": "f4a31c3f842d600e415a251cfb34237c350e45519f1130e4c6f5b8370d0c3563"
+        },
+        {
+          "path": "server/tests/security/test_upload_updates.py",
+          "before_sha256": "dca1441d3a7cf0be1b82a769f59f4f03891cdc92c12755358f9484842f3c2624",
+          "sha256": "26e14e6a883f25067d117933c8670883be10899f90c0c48df39fd0843e63afae"
+        },
+        {
+          "path": "server/tests/security/test_video_upload_review_browser.cjs",
+          "before_sha256": "65e83eaccea7ff840666a06d91fe52a0d06cb0151c79d258722619913038fb0c",
+          "sha256": "d863926e3d79bb51aef9c51d0276f56db60f151763330a809a2967bbd8037917"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Let a contributor open a private on-demand thumbnail while preserving separate completion notices and video approval behavior."
+    },
+    {
+      "feature": "fixed-media-startup-20261230",
+      "source_commit": "9e92a9f33fc4898afbe8e51beb3944128437473b",
+      "files": [
+        {
+          "path": "server/scripts/staging_app.py",
+          "before_sha256": "f17c5ae727bb779d257983092b4a8bc01fb8b6d418830388059f83fa3466c170",
+          "sha256": "bbf3df1faa6fc4773bde543d58a487555186cdcd154eb8bf86f4187dfb48d8cd"
+        },
+        {
+          "path": "server/tests/security/test_staging_launcher.py",
+          "before_sha256": "1f8a809248bdae3f546a1a5f0ef17007b1262a26e197b911869297eb70f09257",
+          "sha256": "4be3a28479bc82923d1fdbf9e1568d68b6bd5ea280e9e9d47d9854ce23c7f251"
+        },
+        {
+          "path": "tools/check.py",
+          "before_sha256": "95b0680ac873d95d79c3bc1344a4d376bc6a9cffb6a408b6b5b74ad0fdddf019",
+          "sha256": "eeca36ee48cfef0a95e6cd36b124f907eebbceeb25e89ab97d3948d946de1e64"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Support a zero-argument app factory alongside the existing cache-aware startup path. Refuse unsupported options before serving."
+    },
+    {
+      "feature": "family-release-record-20261230",
+      "source_commit": "d17cd2c56ce13ef05a8f44a5a505ff202fef3af5",
+      "files": [
+        {
+          "path": "docs/product-roadmap/data.js",
+          "before_sha256": "2aedae0e94cb71cf2906e7de1da546279154251f300afd44ebcf748971d5381b",
+          "sha256": "6e6e90425bcbe0873ba7faf1bdc38ae9d9252e9fd653d2711eb07acadd7fd3a4"
+        },
+        {
+          "path": "docs/product-roadmap/roadmap.md",
+          "before_sha256": "33d1e06abf82b9148e8ab48feee33b83667d83842673aed6d34693d9fead0845",
+          "sha256": "94cfbd41ce46c99fba5ff1ad110de995bf80c5912e43c99f25ab49db9179a57c"
+        },
+        {
+          "path": "tools/test_product_roadmap_browser.cjs",
+          "before_sha256": "320da228ee6db63a21e26520f600a14d560251e953157e4bdda353f237e7efc6",
+          "sha256": "8c465f780825805975fe06d9e2dad1f18ba733264dd239450e1f3c55fc56c742"
+        }
+      ],
+      "runtime_changed": false,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Update the bilingual roadmap, companion and browser checks for the December rollout and local preview."
+    },
+    {
+      "feature": "reviewed-family-thumbnail-batch-20261230",
+      "source_commit": "f0e3563a8df289cfaab1d4a25c12ca53eba830e3",
+      "files": [
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": "120108859596e627a6da90c831acab6413d88a86ce8bf7b0cebffbb90d5f42c8",
+          "sha256": "8a53c77c6a3a15fdbbbd27c92070e7418fc4b6002a635dd924d0d88c452cafde"
+        },
+        {
+          "path": "rust/family-thumbnail/README.md",
+          "before_sha256": "7c9e6c007b02c327436c113abf7068750044c220da552b9dd2bda666d5f72413",
+          "sha256": "182ae26933377197965c01388b1e2521c7dc9bbd1cbfb40ca281baacae8c0b60"
+        },
+        {
+          "path": "server/docs/security/APPROVED_UPLOAD_PROCESSING_V37.md",
+          "before_sha256": "2cfb5cb3f5eadabede2a4a9a759ea9574b0958a05af140b2b29c30bda2328000",
+          "sha256": "e7055f427d644b81b80006d91cbcc232254cbb14f3e135e6aeae01a4ca491d0a"
+        },
+        {
+          "path": "server/docs/security/APPROVED_WORKER_TARGET_SCHEMA_V1.md",
+          "before_sha256": "1025253dfddd338189572d72907537207e6323fcbfb0aebd419c31bf582dae72",
+          "sha256": "5efbb41109740cbbfd27c499433b7d8dc08d4627bf2e6ca9e4d734d0d1c1440c"
+        },
+        {
+          "path": "server/scripts/build_approved_worker_package.py",
+          "before_sha256": "85d38a2fcab28a1826d481c3f1bf2ad1a06e194f1860456056975670e2357cd8",
+          "sha256": "6e94e3eaad08548eb370947004bda073b5352056903d5c4143c8375bae3c85c6"
+        },
+        {
+          "path": "server/scripts/run_approved_cpu_worker.py",
+          "before_sha256": "5ca091531dda2cc821d2a37d6b63affaa07d51ab1cae0f14af40c9e266839b3e",
+          "sha256": "eab807ba8bb12d2733c9cf8e90b1005976a928d420334b6cc72f5ab86b0be5eb"
+        },
+        {
+          "path": "server/scripts/run_family_thumbnail_batch.py",
+          "before_sha256": "057b0ba6b25c0230ee11a58e0e73500dee291a54840977787d3b3a864399d38d",
+          "sha256": "f80162366fcf8927e61744b4d696c7fa536c5a682404a4cc1d8f8310bad47919"
+        },
+        {
+          "path": "server/tests/security/test_approved_cpu_worker.py",
+          "before_sha256": "a9b446317b029aefa43aee2047501b8d6f798e9f8c0195336915a5d091b4d252",
+          "sha256": "7eb4e37ec000b7a5d8b30538c430621fd4da2b51594109049e6a11cad4bb3818"
+        },
+        {
+          "path": "server/tests/security/test_approved_worker_package.py",
+          "before_sha256": "cc7affdda3090159c8e7a219e1b10c54b79b8f30de4e7bd2b9d4f6ea079d2fab",
+          "sha256": "64e0cfa6510dacfe06b82846913c3319f7497768dd40b0c675f7412cdcf398a5"
+        },
+        {
+          "path": "server/tests/security/test_family_thumbnail_batch.py",
+          "before_sha256": "8e8a95fe785439912cc57f9fd67df77b41e169a9453ac3d65dbcb818ad08401c",
+          "sha256": "cd15fdbe071277324fa2f216a7b961fe1517b7efd4caa0b9c98df53b872e72ba"
+        },
+        {
+          "path": "server/tests/security/test_heic_upload.py",
+          "before_sha256": "f4a31c3f842d600e415a251cfb34237c350e45519f1130e4c6f5b8370d0c3563",
+          "sha256": "edb22bb4383f0097193c47db6bb502006a596dd389f9677ebdf12d977a82eb09"
+        }
+      ],
+      "runtime_changed": true,
+      "authorization_changed": true,
+      "schema_changed": false,
+      "notes": "Opt in to manual approvals in the same library and upload window. Share the existing batch limit and check the receipt again before publication. Default intake and viewer permissions stay unchanged."
+    },
+    {
+      "feature": "family-thumbnail-readiness-record-20261230",
+      "source_commit": "175cd4c0fbecaf63055f45c51d182729a6269587",
+      "files": [
+        {
+          "path": "docs/FAMILY_CONTRIBUTIONS.md",
+          "before_sha256": "8a53c77c6a3a15fdbbbd27c92070e7418fc4b6002a635dd924d0d88c452cafde",
+          "sha256": "140ec3ab057e47ce4636841efe8bf23cd3617618d0fabb581b127a745fbb909b"
+        },
+        {
+          "path": "docs/product-roadmap/data.js",
+          "before_sha256": "6e6e90425bcbe0873ba7faf1bdc38ae9d9252e9fd653d2711eb07acadd7fd3a4",
+          "sha256": "cdb143f10917f24237e4c3d1e5c286a6d418ed61f0f58ca2bf74d3ada54b738e"
+        },
+        {
+          "path": "docs/product-roadmap/roadmap.md",
+          "before_sha256": "94cfbd41ce46c99fba5ff1ad110de995bf80c5912e43c99f25ab49db9179a57c",
+          "sha256": "de876e1c629fd540f588bf7d694b77586a6ac93d54dd262c1e20c05c80d80071"
+        },
+        {
+          "path": "tools/test_product_roadmap_browser.cjs",
+          "before_sha256": "8c465f780825805975fe06d9e2dad1f18ba733264dd239450e1f3c55fc56c742",
+          "sha256": "ad3f365a1b1a760944acfb9e468a82f07ca231d22bf001925884bd379a07941a"
+        }
+      ],
+      "runtime_changed": false,
+      "authorization_changed": false,
+      "schema_changed": false,
+      "notes": "Use the exact photo status labels in both languages and distinguish the local worker check from Windows delivery."
     }
   ]
 }

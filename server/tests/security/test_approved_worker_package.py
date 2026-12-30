@@ -16,6 +16,19 @@ import build_approved_worker_package as package
 
 
 class ApprovedWorkerPackageTests(unittest.TestCase):
+    def test_packaged_family_batch_loads_without_the_checkout(self):
+        files = {name: (ROOT / name).read_bytes() for name in package.FILES}
+        data = package.package_bytes('a' * 40, files, schema_revision='f2a8c5d1e640')
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                archive.extractall(root)
+            result = subprocess.run([sys.executable, '-I', '-B', 'scripts/run_family_thumbnail_batch.py',
+                                     '--help'], cwd=root, capture_output=True, text=True, timeout=15)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('--include-reviewed-photos', result.stdout)
+            self.assertTrue((root / 'scripts/home_media_worker.py').is_file())
+
     def test_packaged_config_import_has_its_runtime_path_dependency(self):
         files = {name: (ROOT / name).read_bytes() for name in package.FILES}
         data = package.package_bytes('a' * 40, files)

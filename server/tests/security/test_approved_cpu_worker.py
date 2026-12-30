@@ -268,6 +268,14 @@ class ApprovedCpuWorkerTests(unittest.TestCase):
             installed.return_value = '1.9.0'
             self.assertTrue(worker.heic_decoder_available())
 
+    def test_malformed_or_ambiguous_asset_ids_are_never_claimed(self):
+        for payload in ('{"asset_id":2,"asset_id":1}', '{"asset_id":true}', '{"asset_id":1.0}',
+                        '{"asset_id":9223372036854775808}', '[["asset_id",1]]', '{"asset_id":"1"}'):
+            task = self.task('thumb')
+            self.db.execute('UPDATE tasks SET payload_json=? WHERE id=?', (payload, task))
+        valid = self.task('thumb')
+        self.assertEqual([r[0] for r in worker.matching_candidates(self.db)], [valid])
+
     def test_heic_thumb_and_phash_remain_pending_without_decoder(self):
         self.db.execute("UPDATE assets SET mime='image/heic'")
         self.task('thumb')
